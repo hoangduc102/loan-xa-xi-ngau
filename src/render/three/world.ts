@@ -7,7 +7,8 @@
 // fight itself never shifts by a pixel.
 
 import * as THREE from 'three';
-import { CAKE_MAPS, MAPS } from '../../game/maps.ts';
+import { CAKE_MAPS, MAPS, sceneOf, YARD } from '../../game/maps.ts';
+import type { Yard } from '../../game/yard.ts';
 import { arena } from '../../game/sim.ts';
 import type { State } from '../../game/types.ts';
 import type { Camera } from '../contracts.ts';
@@ -159,7 +160,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       }
     }
     if (!piece) {
-      piece = blocks.get(map) ?? settle(createBlocks(map));
+      piece = blocks.get(map) ?? settle(createBlocks(MAPS[map]!.ground ?? []));
       blocks.set(map, piece);
       return piece;
     }
@@ -173,12 +174,22 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
     }
     return piece;
   };
+  let yard: Yard | null = null;
+  let yardPiece: Piece | null = null;
+  const yardOf = (s: State): Piece => {
+    if (yardPiece && s.yard === yard) return yardPiece;
+    yard = s.yard;
+    return (yardPiece = settle(createBlocks(yard!.plats)));
+  };
   let shown: (Piece | null)[] = [];
   let at = -1;
   let own: Piece | null = null;
   /** Shows what belongs to this map and moves it. */
   const show = (map: number, t: number, s: State) => {
-    if (map !== at || (map >= CAKE_MAPS && !arenas.has(map))) {
+    if (map === YARD) {
+      at = map;
+      own = yardOf(s);
+    } else if (map !== at || (map >= CAKE_MAPS && !arenas.has(map))) {
       at = map;
       own = map < CAKE_MAPS ? null : arenaOf(map);
     }
@@ -202,7 +213,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
     const key = `${s.mapFrom} ${s.map} ${s.mapK}`;
     if (key === lit) return;
     lit = key;
-    const [a, b] = [MOODS[s.mapFrom]!, MOODS[s.map]!];
+    const [a, b] = [MOODS[sceneOf(s.mapFrom, s.yard)]!, MOODS[sceneOf(s.map, s.yard)]!];
     const slides = s.map < CAKE_MAPS && s.mapFrom < CAKE_MAPS;
     const k = slides ? s.mapK * s.mapK * (3 - 2 * s.mapK) : s.mapK >= 0.5 ? 1 : 0;
     air.color.lerpColors(a.top, b.top, k);
@@ -235,7 +246,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       light(s);
       const map = arena(s);
-      nextPart(map < CAKE_MAPS || !makers.has(map));
+      nextPart(map < CAKE_MAPS || map === YARD || !makers.has(map));
       show(map, t, s);
       renderer.render(scene, camera);
     },

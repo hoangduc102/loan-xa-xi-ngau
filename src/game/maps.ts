@@ -1,6 +1,8 @@
 // The arenas. The first three share the cake and only rearrange it (sim.ts slides the pieces
 // around); the others have ground of their own.
 
+import { yardMap, type Yard } from './yard.ts';
+
 export interface PlatDef {
   x0: number;
   x1: number;
@@ -20,6 +22,8 @@ export interface MapDef {
 }
 
 export const CAKE_MAPS = 3;
+/** The number of the home-made arena of a match, one after the built-in ones. */
+export const YARD = 7;
 
 export const MAPS: readonly MapDef[] = [
   { name: 'Sàn bánh ban ngày', spawnY: -430, gravity: 1 },
@@ -86,6 +90,16 @@ export const MAPS: readonly MapDef[] = [
     ],
   },
 ];
+
+/** The rules of a place; `yard` is the home-made arena of the match, if there is one. */
+export function mapDef(map: number, yard: Yard | null): MapDef {
+  if (map !== YARD || !yard) return MAPS[map] ?? MAPS[0]!;
+  if (made?.of !== yard) made = { of: yard, def: yardMap(yard) };
+  return made.def;
+}
+let made: { of: Yard; def: MapDef } | null = null;
+/** Whose landscape, light and song a place has. */
+export const sceneOf = (map: number, yard: Yard | null): number => (map === YARD ? yard?.scene ?? 0 : map);
 
 /** Where a drifting platform is at a tick: 0 → 1 → 0, slowing down at the ends. No sines. */
 export function drift(p: PlatDef, tick: number): number {

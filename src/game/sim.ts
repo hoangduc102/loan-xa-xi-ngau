@@ -5,19 +5,20 @@
 // replay or roll back ticks later without touching these rules.
 
 import {
-  BALLOON_TICKS, BAND_LENGTH, BAND_TICKS, BLAST, BOMB_RADIUS, BOMB_TICKS, BUFF_TICKS, BUN_SCALE, BURN_EVERY, CHARS, CRACK_TICKS,
-  DANCE_TICKS, DARK_TICKS, DEFAULT_RULES, DRAG_TICKS, DURIAN_FUSE, DURIAN_RADIUS, ENERGY_FULL, EVENT_WARNING, HALF_W, HEIGHT,
-  ICE_TICKS, ITEM_WEIGHTS, LAYOUTS, MAGNET_TICKS, MAP_TICKS, MIRROR_TICKS, MIX_TICKS, OIL_TICKS, PARTY_TICKS, PLATS, SHOTS, SKILL_COOLDOWN, SPLIT_GAP,
+  BALLOON_TICKS, BAND_LENGTH, BAND_TICKS, BLAST, BOMB_RADIUS, BOMB_TICKS, BUFF_TICKS, BUN_SCALE, BURN_EVERY, CALL_TICKS, CHARS, CRACK_TICKS,
+  DANCE_TICKS, DARK_TICKS, DEFAULT_RULES, DIE_SHOWN, DIE_TICKS, DRAG_TICKS, DUO_COST, DUO_FREEZE, DUO_NEAR, DURIAN_FUSE, DURIAN_RADIUS, ENERGY_FULL, EVENT_WARNING, HALF_W, HEIGHT,
+  ICE_TICKS, ITEM_WEIGHTS, LAYOUTS, MAGNET_TICKS, MAP_TICKS, MIRROR_TICKS, MIX_TICKS, OIL_TICKS, PARTY_TICKS, PLATS, RAGE, SHOTS, SKILL_COOLDOWN, SPLIT_GAP,
   SPLIT_TICKS, SWAP_TICKS, TINY_SCALE, TINY_TICKS, ULT_FREEZE, WEAPONS, WEAPON_USES, WIND_TICKS, type ShotSpec,
 } from './data.ts';
-import { CAKE_MAPS, drift as drifted, MAPS, type PlatDef } from './maps.ts';
+import { CAKE_MAPS, drift as drifted, mapDef, MAPS, YARD, type PlatDef } from './maps.ts';
 import type { Hit, Move } from './moves.ts';
 import {
   ATK, ATTACK, BALLOON, BAND, BOMB, BUN, CHARM, CHILI, CRACKER, DEAD, DODGE, DODGING, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE,
   GUN, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE, LEFT, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, MORPH, OIL, OUT, OVER, PAN,
-  READY, RIGHT, ROD, ROOSTER, SKILL, SPC, SPEAKER, STUN, SWITCH, TAPE, TEA, TICKET, ULT, UP, VINYL,
+  READY, RIGHT, ROD, ROOSTER, SKILL, SPC, SPEAKER, STUN, SURPRISES, SWITCH, TAPE, TEA, TICKET, ULT, UP, VINYL,
   type CharId, type Crate, type Ev, type Fighter, type Item, type Plat, type Rules, type Shot, type ShotKind, type Slot, type State,
 } from './types.ts';
+import { beat, FAN, JAR, SLING, SPIKES, SPRING, STOVE, type Yard } from './yard.ts';
 
 const GRAVITY = 0.6;
 const STUN_GRAVITY = 0.42;
@@ -65,7 +66,7 @@ function spot(plats: readonly Plat[], i: number, count: number, squeeze = 1): { 
 function dropIn(s: State, i: number, inv: number): void {
   const f = s.fighters[i]!;
   f.x = spot(s.plats, i, s.fighters.length, 0.6).x;
-  f.y = MAPS[s.map]!.spawnY;
+  f.y = mapDef(s.map, s.yard).spawnY;
   f.vx = f.vy = f.stun = f.stop = f.rec = f.airDodge = f.fast = f.hop = f.drop = f.combo = 0;
   f.act = FREE;
   f.on = -1;
@@ -73,8 +74,8 @@ function dropIn(s: State, i: number, inv: number): void {
   f.inv = Math.max(f.inv, inv);
 }
 
-export function createState(slots: Slot[], seed: number, map = 0, rules: Rules = DEFAULT_RULES): State {
-  const plats = startPlats(map);
+export function createState(slots: Slot[], seed: number, map = 0, rules: Rules = DEFAULT_RULES, yard: Yard | null = null): State {
+  const plats = startPlats(map, yard);
   return {
     tick: 0,
     rng: seed >>> 0,
@@ -85,6 +86,8 @@ export function createState(slots: Slot[], seed: number, map = 0, rules: Rules =
     crateT: 200,
     plats,
     map,
+    yard,
+    trapT: yard ? yard.traps.map(() => 0) : [],
     mapFrom: map,
     mapK: 1,
     split: 0,
@@ -100,7 +103,11 @@ export function createState(slots: Slot[], seed: number, map = 0, rules: Rules =
     dragT: 0,
     ultT: 0,
     ultBy: 0,
-    eventT: 1300,
+    duo: -1,
+    pips: 0,
+    eventT: 1200,
+    die: 0,
+    dieT: 0,
     windT: 0,
     windX: 1,
     darkT: 0,
@@ -119,7 +126,7 @@ function newFighter(s: Slot, at: { x: number; on: number }, plats: readonly Plat
     act: FREE, af: 0, move: 0, mask: 0, stun: 0, combo: 0, stop: 0, inv: 0, dodgeCd: 0,
     prev: 0, buf: 0, bufT: 0, dmg: 0, lives: s.lives ?? rules.lives, weapon: 0, hammer: 0, chiliT: 0, bunT: 0,
     charge: 0, burnT: 0, rootT: 0, iceT: 0, guardT: 0, balloonT: 0, crackT: 0, charm: 0, boss: s.boss ? 1 : 0, emote: 0, emoteT: 0,
-    energy: 0, skillCd: 0, mixT: 0, mixK: 1, bombT: 0, danceT: 0, tinyT: 0, slowT: 0, magnetT: 0, mirrorT: 0, last: -1, lastT: 0,
+    energy: 0, callT: 0, skillCd: 0, mixT: 0, mixK: 1, bombT: 0, danceT: 0, tinyT: 0, slowT: 0, magnetT: 0, mirrorT: 0, last: -1, lastT: 0,
     kos: 0, dealt: 0, opened: 0,
   };
 }
@@ -132,6 +139,7 @@ export function cloneState(s: State): State {
     shots: s.shots.map((o) => ({ ...o, next: [...o.next] })),
     crates: s.crates.map((o) => ({ ...o })),
     items: s.items.map((o) => ({ ...o })),
+    trapT: [...s.trapT],
   };
 }
 
@@ -186,6 +194,11 @@ export function step(s: State, inputs: readonly number[], ev: Ev[]): void {
   }
 
   if (s.ultT > 0) {
+    // The world stands still, but a teammate next to the ultimate may still jump in.
+    for (let i = 0; i < s.fighters.length; i++) {
+      const raw = inputs[i] ?? 0;
+      if (raw & ULT && !(s.fighters[i]!.prev & ULT) && canJoin(s, i)) team(s, i, ev);
+    }
     s.ultT--;
     return;
   }
@@ -197,7 +210,8 @@ export function step(s: State, inputs: readonly number[], ev: Ev[]): void {
   if (s.darkT > 0) s.darkT--;
   if (s.bandT > 0) s.bandT--;
   if (s.windT > 0) s.windT--;
-  if (s.phase === FIGHT && s.rules.events && --s.eventT <= 0) surprise(s, ev);
+  if (s.phase === FIGHT && s.rules.events && --s.eventT <= 0) roll(s, ev);
+  if (s.dieT > 0 && --s.dieT === DIE_SHOWN && s.phase === FIGHT) surprise(s, ev);
 
   for (let i = 0; i < s.fighters.length; i++) {
     const f = s.fighters[i]!;
@@ -208,6 +222,7 @@ export function step(s: State, inputs: readonly number[], ev: Ev[]): void {
     if (f.danceT > 0 || f.iceT > 0) inp = 0;
     stepFighter(s, i, inp, ev);
   }
+  stepTraps(s, ev);
   stepBombs(s, ev);
   pushApart(s);
   stepShots(s, ev);
@@ -243,8 +258,8 @@ function scramble(inp: number, k: number): number {
 
 const ease = (k: number) => k * k * (3 - 2 * k);
 
-function startPlats(map: number): Plat[] {
-  const ground = MAPS[map]!.ground;
+function startPlats(map: number, yard: Yard | null): Plat[] {
+  const ground = mapDef(map, yard).ground;
   if (ground) {
     return ground.map((p) => {
       const [x, y] = place(p, 0);
@@ -271,7 +286,7 @@ function place(p: PlatDef, tick: number): [x: number, y: number] {
 
 /** Everybody lands on another arena: new ground, and a drop in from above for all. */
 function travel(s: State): void {
-  s.plats = startPlats(s.map);
+  s.plats = startPlats(s.map, s.yard);
   s.splitT = s.split = 0;
   s.crates = [];
   s.items = [];
@@ -306,7 +321,7 @@ function stepPlats(s: State, ev: Ev[]): void {
     }
   }
   const here = arena(s);
-  const ground = MAPS[here]!.ground;
+  const ground = mapDef(here, s.yard).ground;
   if (ground) {
     ground.forEach((p, i) => {
       if (!p.move) return;
@@ -342,27 +357,101 @@ function stepPlats(s: State, ev: Ev[]): void {
   });
 }
 
-/** Now and then the village itself joins the fight. */
-function surprise(s: State, ev: Ev[]): void {
-  s.eventT = 1300 + Math.floor(random(s) * 800);
-  const dir = random(s) < 0.5 ? 1 : -1;
-  const roll = random(s);
-  if (roll < 0.3) {
-    s.shots.push({
-      id: s.nextId++, kind: 'buffalo', owner: s.fighters.length, x: 0, y: 0, vx: 0, vy: 0, dir, pw: 1, age: -EVENT_WARNING, n: 0, next: [],
-    });
-    ev.push({ t: 'warn', what: 'buffalo', dir });
-  } else if (roll < 0.55) {
-    s.windX = dir;
-    s.windT = WIND_TICKS + EVENT_WARNING;
-    ev.push({ t: 'warn', what: 'wind', dir });
-  } else if (roll < 0.8) {
-    s.darkT = DARK_TICKS;
-    ev.push({ t: 'warn', what: 'dark', dir });
-  } else {
-    for (let n = 0; n < 5; n++) dropCrate(s, -640 - n * 130);
-    ev.push({ t: 'warn', what: 'gifts', dir });
+/** Now and then the house throws its own xí ngầu, and the face decides what hits everybody. */
+function roll(s: State, ev: Ev[]): void {
+  if (s.shots.some((o) => SHOTS[o.kind].ult)) {
+    s.eventT = 40; // one big thing at a time
+    return;
   }
+  s.eventT = 1350 + Math.floor(random(s) * 700);
+  s.die = Math.floor(random(s) * 6);
+  s.dieT = DIE_TICKS;
+  ev.push({ t: 'roll', face: s.die });
+}
+
+function surprise(s: State, ev: Ev[]): void {
+  const dir = random(s) < 0.5 ? 1 : -1;
+  const what = SURPRISES[s.die]!;
+  switch (what) {
+    case 'buffalo':
+      s.shots.push({
+        id: s.nextId++, kind: 'buffalo', owner: s.fighters.length, x: 0, y: 0, vx: 0, vy: 0, dir, pw: 1, age: -EVENT_WARNING, n: 0, next: [],
+      });
+      break;
+    case 'wind':
+      s.windX = dir;
+      s.windT = WIND_TICKS + EVENT_WARNING;
+      break;
+    case 'dark': s.darkT = DARK_TICKS; break;
+    case 'oil': s.oilT = OIL_TICKS; break;
+    case 'gifts': for (let n = 0; n < 4; n++) dropCrate(s, -640 - n * 130); break;
+    case 'rage': for (const f of s.fighters) if (isUp(f)) f.energy = Math.min(ENERGY_FULL, f.energy + RAGE); break;
+  }
+  ev.push({ t: 'warn', what, dir });
+}
+
+/** Top middle of gadget number `n`, wherever its platform is now. */
+export function trapAt(s: State, n: number): { x: number; y: number } {
+  const t = s.yard!.traps[n]!;
+  const p = s.plats[t.on]!;
+  return { x: p.x0 + t.x, y: p.y };
+}
+
+/** Are the gadgets of a home-made arena around right now? */
+const rigged = (s: State): boolean => s.yard !== null && s.yard.traps.length > 0 && arena(s) === YARD;
+
+function stepTraps(s: State, ev: Ev[]): void {
+  if (!rigged(s)) return;
+  s.yard!.traps.forEach((t, n) => {
+    if (s.trapT[n]! > 0) s.trapT[n]!--;
+    const { x, y } = trapAt(s, n);
+    const now = beat(t, n, s.tick);
+    if (t.kind === SLING) {
+      if (now.phase !== 'on' || s.phase !== FIGHT) return;
+      s.shots.push({
+        id: s.nextId++, kind: 'marble', owner: s.fighters.length, x: x + 26 * t.dir, y: y - 52, vx: 13 * t.dir, vy: -3.5, dir: t.dir, pw: 1.15, age: 1, n, next: [],
+      });
+      ev.push({ t: 'sling', x: x + 26 * t.dir, y: y - 52 });
+      return;
+    }
+    s.fighters.forEach((f, i) => {
+      if (!isUp(f) || f.stop > 0) return;
+      const off = Math.abs(f.x - x);
+      if (t.kind === SPRING) {
+        if (f.on !== t.on || off > 34 || f.iceT > 0) return;
+        f.on = -1;
+        f.vy = -20.5;
+        f.hop = f.rec = f.airDodge = f.fast = 0;
+        f.jumps = CHARS[f.char].airJumps;
+        s.trapT[n] = 30;
+        ev.push({ t: 'spring', x, y, who: i });
+        return;
+      }
+      const high = t.kind === STOVE ? 118 : 34;
+      if ((t.kind !== STOVE && t.kind !== SPIKES) || now.phase !== 'on' || f.act === STUN || isSafe(f)) return;
+      if (off > 26 + HALF_W * scaleOf(f) || f.y <= y - high || f.y > y + 8) return;
+      const side = f.x >= x ? 0.35 : -0.35;
+      if (t.kind === STOVE) strike(s, s.fighters.length, i, 4, 7, 2, side, -1, ev, { burn: 110 });
+      else strike(s, s.fighters.length, i, 7, 8, 5, side, -1, ev);
+    });
+  });
+}
+
+/** Down into a jar, and up out of the next one. True when that happened. */
+function dive(s: State, i: number, ev: Ev[]): boolean {
+  if (!rigged(s)) return false;
+  const f = s.fighters[i]!;
+  const traps = s.yard!.traps;
+  const from = traps.findIndex((t, n) => t.kind === JAR && t.on === f.on && s.trapT[n] === 0 && Math.abs(trapAt(s, n).x - f.x) <= 38);
+  if (from < 0) return false;
+  let to = from;
+  do to = (to + 1) % traps.length; while (traps[to]!.kind !== JAR);
+  if (to === from) return false;
+  const [a, b] = [trapAt(s, from), trapAt(s, to)];
+  Object.assign(f, { x: b.x, y: b.y - 40, vx: 0, vy: -13, on: -1, hop: 0, fast: 0, downT: 0, inv: Math.max(f.inv, 14) });
+  s.trapT[from] = s.trapT[to] = 40;
+  ev.push({ t: 'jar', x: a.x, y: a.y, who: i, tx: b.x, ty: b.y });
+  return true;
 }
 
 /** The ticking cake: counts down on its carrier, then takes everyone near along. */
@@ -393,6 +482,11 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
     f.bufT = BUFFER_TICKS;
   }
 
+  if (f.callT > 0) f.callT--;
+  if (pressed & ULT && f.energy >= DUO_COST && f.energy < ENERGY_FULL && f.callT === 0 && isUp(f) && mateNear(s, i) >= 0) {
+    f.callT = CALL_TICKS; // not enough for an ultimate alone, but for half of one
+    ev.push({ t: 'call', x: f.x, y: f.y, who: i });
+  }
   if (f.skillCd > 0) f.skillCd--;
   if (s.phase === FIGHT) f.energy = Math.min(ENERGY_FULL, f.energy + (f.boss ? 0.13 : 0.025));
 
@@ -437,7 +531,10 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
 
   let gravity = GRAVITY * c.gravity;
   switch (f.act) {
-    case FREE: walk(s, f, inp, pressed, dir); break;
+    case FREE:
+      if (pressed & DOWN && f.on >= 0 && dive(s, i, ev)) break;
+      walk(s, f, inp, pressed, dir);
+      break;
     case ATTACK: gravity *= attack(s, i, inp, dir, ev); break;
     case DODGING: gravity = dodge(f); break;
     case STUN:
@@ -450,7 +547,7 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
       break;
   }
 
-  const [from, to] = [MAPS[s.mapFrom]!.gravity, MAPS[s.map]!.gravity];
+  const [from, to] = [mapDef(s.mapFrom, s.yard).gravity, mapDef(s.map, s.yard).gravity];
   gravity *= (from + (to - from) * s.mapK) * (f.balloonT > 0 && f.act !== STUN ? 0.42 : 1) * (f.iceT > 0 ? 0.3 : 1);
   const drift = pulls(s, i);
   if (f.on < 0) {
@@ -462,13 +559,21 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
   moveBody(s, f, i, drift, ev);
 }
 
-const slick = (s: State): boolean => s.oilT > 0 || !!MAPS[arena(s)]!.ice;
+const slick = (s: State): boolean => s.oilT > 0 || !!mapDef(arena(s), s.yard).ice;
 
 /** Sideways drag from magnets and the rubber band. The band also lifts and drops. */
 function pulls(s: State, i: number): number {
   const f = s.fighters[i]!;
   // The gust needs its warning time to build up.
   let drift = s.windT > 0 && s.windT < WIND_TICKS ? s.windX * (f.on >= 0 ? 2.6 : 3.4) : 0;
+  if (f.act !== DODGING && rigged(s)) {
+    s.yard!.traps.forEach((t, n) => {
+      if (t.kind !== FAN) return;
+      const { x, y } = trapAt(s, n);
+      const far = (f.x - x) * t.dir;
+      if (far > -24 && far < 440 && f.y > y - 150 && f.y < y + 30) drift += t.dir * 4.2 * (1 - far / 560);
+    });
+  }
   if (f.act !== DODGING) {
     for (const g of s.fighters) {
       if (g.magnetT <= 0 || g.team === f.team || !isUp(g)) continue;
@@ -522,6 +627,10 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
     ev.push({ t: 'dodge', x: f.x, y: f.y, who: i });
     return;
   }
+  if (f.buf & ULT && s.ultT > 0 && canJoin(s, i)) {
+    team(s, i, ev); // both pressed on the very same tick
+    return;
+  }
   if (f.buf & ULT && f.energy >= ENERGY_FULL) {
     f.energy = 0;
     beginMove(f, ULT_INDEX, dir);
@@ -529,7 +638,10 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
     f.inv = Math.max(f.inv, 20);
     s.ultT = ULT_FREEZE;
     s.ultBy = i;
+    s.duo = -1;
     ev.push({ t: 'ult', x: f.x, y: f.y, who: i, char: f.char });
+    const mate = s.fighters.findIndex((g, n) => g.callT > 0 && canJoin(s, n)); // had already asked
+    if (mate >= 0) team(s, mate, ev);
     return;
   }
   if (f.buf & SKILL && f.skillCd === 0) {
@@ -569,6 +681,54 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
       ev.push({ t: grounded ? 'jump' : 'airjump', x: f.x, y: f.y, who: i });
     }
   }
+}
+
+const beside = (f: Fighter, g: Fighter): boolean => Math.abs(f.x - g.x) <= DUO_NEAR.x && Math.abs(f.y - g.y) <= DUO_NEAR.y;
+
+/** The teammate standing close enough for a double ultimate, -1 if there is none. */
+export const mateNear = (s: State, i: number): number =>
+  s.fighters.findIndex((g, n) => n !== i && g.team === s.fighters[i]!.team && isUp(g) && beside(s.fighters[i]!, g));
+
+/** May fighter i jump into the ultimate that is just starting? */
+export function canJoin(s: State, i: number): boolean {
+  const f = s.fighters[i]!;
+  const g = s.fighters[s.ultBy];
+  return s.ultT > 0 && s.duo < 0 && !!g && i !== s.ultBy && g.team === f.team && f.energy >= DUO_COST
+    && isUp(f) && f.act !== STUN && f.iceT === 0 && f.danceT === 0 && beside(f, g);
+}
+
+/**
+ * Two make a double: both do their own ultimate, and each throws a giant xí ngầu on top. The
+ * throw decides how hard those hit; the same face twice is the best that can happen.
+ */
+function team(s: State, i: number, ev: Ev[]): void {
+  const pair = [s.ultBy, i];
+  const f = s.fighters[i]!;
+  f.energy = 0;
+  f.prev |= ULT;
+  const throws = pair.map(() => Math.floor(random(s) * 6));
+  const twins = throws[0] === throws[1];
+  s.duo = i;
+  s.pips = throws[0]! * 6 + throws[1]!;
+  s.ultT = DUO_FREEZE;
+  const foes = s.fighters.map((_, n) => n).filter((n) => s.fighters[n]!.team !== f.team && isUp(s.fighters[n]!));
+  pair.forEach((who, k) => {
+    const g = s.fighters[who]!;
+    g.callT = 0;
+    foes.sort((a, b) => Math.abs(s.fighters[a]!.x - g.x) - Math.abs(s.fighters[b]!.x - g.x) || a - b);
+    const foe = s.fighters[foes[k % (foes.length || 1)] ?? -1];
+    const gap = foe ? foe.x - g.x : 400 * g.face;
+    if (k) {
+      beginMove(g, ULT_INDEX, gap >= 0 ? 1 : -1);
+      g.vx = 0;
+    }
+    g.inv = Math.max(g.inv, 30);
+    s.shots.push({
+      id: s.nextId++, kind: 'bigdice', owner: who, x: g.x, y: g.y - 150 * scaleOf(g), vx: (gap >= 0 ? 1 : -1) * clamp(Math.abs(gap) / 40, 4.5, 15), vy: -6,
+      dir: gap >= 0 ? 1 : -1, pw: (0.8 + throws[k]! * 0.1) * (twins ? 1.25 : 1), age: 0, n: throws[k]!, next: [],
+    });
+  });
+  ev.push({ t: 'duo', x: (f.x + s.fighters[s.ultBy]!.x) / 2, y: f.y, who: s.ultBy, with: i, pips: s.pips });
 }
 
 function beginMove(f: Fighter, index: number, dir: number): void {
@@ -726,7 +886,7 @@ function respawn(s: State, i: number, ev: Ev[]): void {
 
 function clearBuffs(f: Fighter): void {
   f.hammer = f.chiliT = f.bunT = f.mixT = f.bombT = f.danceT = f.tinyT = f.slowT = f.magnetT = f.mirrorT = 0;
-  f.burnT = f.rootT = f.iceT = f.guardT = f.balloonT = f.crackT = f.charm = 0;
+  f.callT = f.burnT = f.rootT = f.iceT = f.guardT = f.balloonT = f.crackT = f.charm = 0;
 }
 
 function land(s: State, f: Fighter, i: number, on: number, ev: Ev[]): void {
@@ -1281,8 +1441,8 @@ function dropCrate(s: State, y: number): void {
 function stepCrates(s: State, ev: Ev[]): void {
   if (s.phase === FIGHT && s.rules.crates > 0 && --s.crateT <= 0) {
     const lots = s.rules.crates > 1;
-    s.crateT = Math.floor((200 + random(s) * 180) * (s.fighters.length > 2 ? 0.7 : 1) * (lots ? 0.5 : 1));
-    if (s.crates.length < (lots ? 5 : 3)) dropCrate(s, -760);
+    s.crateT = Math.floor((230 + random(s) * 200) * (s.fighters.length > 2 ? 0.85 : 1) * (lots ? 0.45 : 1));
+    if (s.crates.length < (lots ? 5 : 2)) dropCrate(s, -760);
   }
   s.crates = s.crates.filter((c) => {
     if (c.age < 0) return false; // opened this tick
@@ -1330,7 +1490,7 @@ function openCrate(s: State, c: Crate, by: number, ev: Ev[]): void {
     let roll = random(s) * ITEM_WEIGHTS.reduce((a, b) => a + b, 0);
     let kind = 0;
     while (kind < ITEM_WEIGHTS.length - 1 && (roll -= ITEM_WEIGHTS[kind]!) > 0) kind++;
-    if (kind === KNIFE && MAPS[arena(s)]!.ground) kind = TICKET; // only the cake can be cut
+    if (kind === KNIFE && mapDef(arena(s), s.yard).ground) kind = TICKET; // only the cake can be cut
     const vx = (random(s) - 0.5) * 3 + (n - (count - 1) / 2) * 3.4;
     s.items.push({ id: s.nextId++, kind, x: c.x, y: c.y - 10, vx, vy: -9 - n * 0.7, on: -1, age: 0 });
   }
@@ -1456,13 +1616,15 @@ function pick(s: State, i: number, it: Item, ev: Ev[]): void {
       s.splitT = SPLIT_TICKS;
       ev.push({ t: 'cut' });
       break;
-    case TICKET:
+    case TICKET: {
       // From wherever we really are, should a change still be under way.
       s.mapFrom = arena(s);
-      s.map = (s.mapFrom + 1 + Math.floor(random(s) * (MAPS.length - 1))) % MAPS.length;
+      const places = MAPS.length + (s.yard ? 1 : 0);
+      s.map = (s.mapFrom + 1 + Math.floor(random(s) * (places - 1))) % places;
       s.mapK = 0;
       ev.push({ t: 'map', to: s.map });
       break;
+    }
     case LIXI: for (let n = 0; n < 4; n++) dropCrate(s, -620 - n * 110); break;
     case BAND: {
       const g = nearestFoe(s, i);

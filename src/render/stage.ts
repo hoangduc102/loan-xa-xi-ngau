@@ -2,6 +2,7 @@
 // All art is baked once per size; a frame only copies sprites and strokes a few kite strings.
 
 import { PLATS } from '../game/data.ts';
+import { sceneOf, YARD } from '../game/maps.ts';
 import { arena } from '../game/sim.ts';
 import type { State } from '../game/types.ts';
 import { C, INK_W, STICKER_W, type Camera, type Stage } from './contracts.ts';
@@ -86,6 +87,8 @@ const LOOKS: Readonly<Record<number, Look>> = {
   5: { cap: '#B4E07C', edge: '#7EC75F', body: '#DDA868', dark: '#C48A54', soft: '#FFE08A', softDark: '#E7B850', wash: '#E9F7CE' }, // grass, earth, straw
   6: { cap: '#E2F6FF', edge: '#A6DDF7', body: '#C9A6F0', dark: '#AC8ADF', soft: '#F6CD8E', softDark: '#D79A55', wash: '#E6DEFC' }, // ice, taro, wafers
 };
+/** Home-made ground in front of the cake landscapes. */
+const PLAIN: Look = { cap: '#D8EE9E', edge: '#A9D66C', body: '#FFE3A3', dark: '#F2C36B', soft: '#FFB3C4', softDark: '#F2708A', wash: '#FFFFFF' };
 const THIN = 24; // a soft platform is drawn this thick
 const DEEP = 300; // anything thicker goes on down past the bottom of the picture
 
@@ -241,8 +244,9 @@ export function createStage(): Stage {
   let night = 0;
   function mood(s: State): void {
     const k = s.mapK * s.mapK * (3 - 2 * s.mapK);
-    dusk = (s.mapFrom === 1 ? 1 - k : 0) + (s.map === 1 ? k : 0);
-    night = (s.mapFrom === 2 ? 1 - k : 0) + (s.map === 2 ? k : 0);
+    const [from, to] = [sceneOf(s.mapFrom, s.yard), sceneOf(s.map, s.yard)];
+    dusk = (from === 1 ? 1 - k : 0) + (to === 1 ? k : 0);
+    night = (from === 2 ? 1 - k : 0) + (to === 2 ? k : 0);
   }
 
   function back(g: G, cam: Camera, t: number, state: State): void {
@@ -298,7 +302,7 @@ export function createStage(): Stage {
     g.globalCompositeOperation = 'multiply';
     if (dusk > 0.01) wash(g, '#FFC6A8', dusk);
     if (night > 0.01) wash(g, '#6268B4', night);
-    const look = LOOKS[arena(state)];
+    const look = LOOKS[sceneOf(arena(state), state.yard)];
     if (look) wash(g, look.wash, 1);
     g.globalCompositeOperation = 'source-over';
     if (night > 0.01) {
@@ -317,7 +321,7 @@ export function createStage(): Stage {
   }
 
   function platforms(g: G, t: number, s: State): void {
-    const look = LOOKS[arena(s)];
+    const look = LOOKS[sceneOf(arena(s), s.yard)] ?? (arena(s) === YARD ? PLAIN : undefined);
     if (look) {
       slabs(g, s.plats, look);
       return;

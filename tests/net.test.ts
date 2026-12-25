@@ -335,10 +335,10 @@ test('nobody home: the search ends with a clear answer', () => {
 test('two friends against the giant, with their own rules and an emote', () => {
   const net = new FakeNet({ delay: 45, jitter: 20, loss: 0.01 });
   const { host } = openRoom(net, 'boss');
-  host.setRoom('boss', 1, { lives: 5, crates: 2, events: false, map: 4 });
+  host.setRoom('boss', 1, { lives: 5, crates: 2, events: false, map: 4, yard: '' });
   const a = new Guest(net, 'An', 'token-an-1');
   run(net, host, [a], 300);
-  assert.deepEqual(a.view?.options, { lives: 5, crates: 2, events: false, map: 4 });
+  assert.deepEqual(a.view?.options, { lives: 5, crates: 2, events: false, map: 4, yard: '' });
   assert.equal(a.view?.seats[1]!.hat, 2);
   host.start();
   const s = host.state!;
@@ -356,5 +356,5 @@ test('two friends against the giant, with their own rules and an emote', () => {
 test('options from elsewhere are checked', () => {
   assert.deepEqual(readOptions(null), DEFAULT_OPTIONS);
   assert.deepEqual(readOptions({ lives: 99, crates: -1, events: 'no', map: 1e9 }), DEFAULT_OPTIONS);
-  assert.deepEqual(readOptions({ lives: 1, crates: 0, events: false, map: 3 }), { lives: 1, crates: 0, events: false, map: 3 });
+  assert.deepEqual(readOptions({ lives: 1, crates: 0, events: false, map: 3 }), { lives: 1, crates: 0, events: false, map: 3, yard: '' });
 });

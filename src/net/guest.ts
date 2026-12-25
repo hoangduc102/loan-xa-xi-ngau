@@ -133,7 +133,7 @@ export class GuestRoom {
 
   private begin(id: number, setup: WireSetup, you: number): void {
     this.matchId = id;
-    this.match = new Prediction(createState(setup.slots, setup.seed, setup.map, setup.rules), you);
+    this.match = new Prediction(createState(setup.slots, setup.seed, setup.map, setup.rules, setup.yard), you);
     this.synced = false;
     this.cushion = 2;
     this.acc = this.got = this.hashAt = 0;

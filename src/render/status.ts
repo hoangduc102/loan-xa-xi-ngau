@@ -3,11 +3,12 @@
 
 import { cast } from './cast.ts';
 import { BALLOON_TICKS, CRACK_TICKS, DARK_TICKS, SHOTS } from '../game/data.ts';
+import { sceneOf } from '../game/maps.ts';
 import { isUp, moveOf, nearestFoe, scaleOf } from '../game/sim.ts';
 import { ATTACK, type Ev, type Fighter, type State } from '../game/types.ts';
 import { C, type FxLayer } from './contracts.ts';
 import {
-  FONT, PLACES, PLACE_NAMES, Pools, SPARKS, THEMES, bit, bulbs, calm, clamp01, fading, fill, out3, popIn, print, puff, rnd, slides,
+  FONT, PLACES, placeName, Pools, SPARKS, THEMES, bit, bulbs, calm, clamp01, fading, fill, out3, popIn, print, puff, rnd, slides,
   smooth, star, word, type Art,
 } from './item-fx.ts';
 import { gleam } from './items-new.ts';
@@ -761,7 +762,8 @@ function drawTicket(g: G, w: number, h: number, u: number, s: State, t: number):
   const still = calm.matches;
   const m = 70 * u; // reaches this far over the edges
   const all = (p: G): void => p.rect(-m, -m, w + 2 * m, h + 2 * m);
-  const theme = THEMES[s.map]!;
+  const scene = sceneOf(s.map, s.yard);
+  const theme = THEMES[scene]!;
   const [cx, cy] = [w / 2, h * 0.47];
 
   const face = (): void => {
@@ -795,8 +797,8 @@ function drawTicket(g: G, w: number, h: number, u: number, s: State, t: number):
     const since = (k - 0.14) * 70;
     const pop = still ? 1 : since > 0 ? popIn(since * 0.8) : 0;
     if (pop > 0) {
-      put(g, PLACE_BIG[s.map]!(), cx, cy - 92 * u, still ? 0 : Math.sin(t * 5) * 0.07, u * 2.7 * pop);
-      const name = PLACE_NAMES[s.map]!();
+      put(g, PLACE_BIG[scene]!(), cx, cy - 92 * u, still ? 0 : Math.sin(t * 5) * 0.07, u * 2.7 * pop);
+      const name = placeName(s);
       put(g, name, cx, cy + 86 * u, 0, Math.min(u * 1.22, (w - 24 * u) / name.w) * pop);
       put(g, fare(), cx, cy + 180 * u, 0, u * 1.05 * pop);
     }

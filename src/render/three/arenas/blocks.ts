@@ -2,14 +2,14 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MAPS } from '../../../game/maps.ts';
+import type { PlatDef } from '../../../game/maps.ts';
 import { ink, toon, type Piece } from '../kit.ts';
 
 const DEEP = 150;
 
-export function createBlocks(map: number): Piece {
+export function createBlocks(ground: readonly PlatDef[]): Piece {
   const root = new THREE.Group();
-  const blocks = (MAPS[map]!.ground ?? []).map((p) => {
+  const blocks = ground.map((p) => {
     const h = p.h || 26;
     const m = ink(new THREE.Mesh(new RoundedBoxGeometry(p.x1 - p.x0, h, DEEP, 3, Math.min(12, h / 3)), toon(p.h ? '#C9A6F0' : '#FFDD6B')));
     root.add(m);

@@ -6,8 +6,9 @@
 
 import type { Level } from '../game/bot.ts';
 import { CHAR_IDS } from '../game/data.ts';
-import { MAPS } from '../game/maps.ts';
+import { MAPS, YARD } from '../game/maps.ts';
 import { INPUT_MASK, type CharId, type Rules, type Slot, type State } from '../game/types.ts';
+import { tidy, type Yard } from '../game/yard.ts';
 import { MODES, readOptions, type Mode, type Options } from './types.ts';
 
 declare const __BUILD__: string;
@@ -15,7 +16,7 @@ declare const __BUILD__: string;
 export const BUILD = typeof __BUILD__ === 'undefined' ? 'dev' : __BUILD__;
 
 export interface WireSeat { human: boolean; name: string; char: CharId; hat: number; host: boolean; online: boolean }
-export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; hats: number[]; seed: number; map: number; rules: Rules }
+export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; hats: number[]; seed: number; map: number; yard: Yard | null; rules: Rules }
 
 export type ToHost =
   | { t: 'hi'; v: string; id: string; name: string; char: CharId; hat: number }
@@ -65,7 +66,9 @@ export function readToHost(v: unknown): ToHost | null {
 function readSetup(v: unknown): WireSetup | null {
   if (!isObject(v) || !Array.isArray(v['slots']) || !Array.isArray(v['names']) || !Array.isArray(v['humans'])) return null;
   const n = v['slots'].length;
-  if (n < 2 || n > 4 || !isInt(v['seed'], 0, 2 ** 32 - 1) || !isInt(v['map'], 0, MAPS.length - 1)) return null;
+  if (n < 2 || n > 4 || !isInt(v['seed'], 0, 2 ** 32 - 1) || !isInt(v['map'], 0, YARD)) return null;
+  const yard = tidy(v['yard']);
+  if (v['map'] === YARD && !yard) return null;
   const r = v['rules'];
   if (!isObject(r) || !isInt(r['lives'], 1, 9) || !isInt(r['crates'], 0, 2)) return null;
   const slots: Slot[] = [];
@@ -74,7 +77,7 @@ function readSetup(v: unknown): WireSetup | null {
     slots.push({ char: s['char'], team: s['team'], ...(s['boss'] === true ? { boss: true } : {}) });
   }
   return {
-    slots, seed: v['seed'], map: v['map'],
+    slots, seed: v['seed'], map: v['map'], yard,
     names: slots.map((_, i) => cleanName((v['names'] as unknown[])[i])),
     humans: slots.map((_, i) => (v['humans'] as unknown[])[i] === true),
     hats: slots.map((_, i) => hatOf(Array.isArray(v['hats']) ? (v['hats'] as unknown[])[i] : 0)),
@@ -105,11 +108,22 @@ export function readToGuest(v: unknown): ToGuest | null {
   }
 }
 
+/** Everything on the ground is looked up by number, so the numbers have to be there. */
+function groundFits(v: Record<string, unknown>): boolean {
+  const yard = v['yard'] === null ? null : tidy(v['yard']);
+  if (v['yard'] !== null && JSON.stringify(yard) !== JSON.stringify(v['yard'])) return false;
+  const top = yard ? YARD : MAPS.length - 1;
+  if (!isInt(v['map'], 0, top) || !isInt(v['mapFrom'], 0, top)) return false;
+  const here = v['map'] !== v['mapFrom'] && (v['mapK'] as number) < 0.5 ? v['mapFrom'] : v['map'];
+  return (v['plats'] as unknown[]).length === (here === YARD ? yard!.plats.length : 9)
+    && Array.isArray(v['trapT']) && v['trapT'].length === (yard?.traps.length ?? 0);
+}
+
 /** Shape check only: a host who lies about the numbers can spoil nothing but their own match. */
 function isState(v: unknown): v is State {
   return isObject(v) && isInt(v['tick'], 0, 1e9)
     && ['fighters', 'plats', 'shots', 'crates', 'items'].every((k) => Array.isArray(v[k]) && (v[k] as unknown[]).length < 400)
-    && (v['fighters'] as unknown[]).length >= 2 && (v['fighters'] as unknown[]).length <= 4 && (v['plats'] as unknown[]).length === 9
+    && (v['fighters'] as unknown[]).length >= 2 && (v['fighters'] as unknown[]).length <= 4 && groundFits(v)
     && (v['fighters'] as unknown[]).every((f) => isObject(f) && isChar(f['char']));
 }
 

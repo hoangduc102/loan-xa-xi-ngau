@@ -1,5 +1,8 @@
 // Buttons held this tick, packed in one integer so a tick of input stays tiny
 // (that is what an online mode will send over the wire).
+
+import type { Yard } from './yard.ts';
+
 export const LEFT = 1;
 export const RIGHT = 2;
 export const UP = 4;
@@ -71,7 +74,9 @@ export type ShotKind = 'luffa' | 'egg' | 'slipper' | 'star' | 'paddle' | 'wisp' 
   | 'gust' | 'shout' | 'mud' | 'raincloud' | 'thunder' | 'fireball' | 'smoke' | 'pearl' | 'dragon'
   | 'bubble' | 'megaclaw' | 'puppethead' | 'dummy' | 'string' | 'carp' | 'parcel' | 'scooter'
   | 'puddle' | 'icecube' | 'flood' | 'dart' | 'twister' | 'minifly' | 'storm'
-  | 'spit' | 'stink' | 'tail' | 'booger' | 'stinkbomb';
+  | 'spit' | 'stink' | 'tail' | 'booger' | 'stinkbomb'
+  // the giant xí ngầu of a double ultimate; `n` is its throw, 0 to 5
+  | 'bigdice';
 
 export interface Fighter {
   char: CharId;
@@ -120,6 +125,7 @@ export interface Fighter {
   chiliT: number;
   bunT: number;
   energy: number; // 0..100, full = ultimate ready
+  callT: number; // asking a teammate for a double ultimate
   skillCd: number;
   mixT: number;
   mixK: number; // how the buttons are shuffled
@@ -189,7 +195,9 @@ export interface State {
   phaseT: number;
   winner: number; // team, -1 for a draw
   plats: Plat[]; // 0 and 8 are the halves of the main slab, 1-7 as in PLATS
-  map: number; // 0 day, 1 sunset, 2 moonlit night
+  map: number; // as in MAPS, or YARD
+  yard: Yard | null; // the home-made arena of this match
+  trapT: number[]; // per gadget of it: ticks since touched, counting down
   mapFrom: number;
   mapK: number; // 0..1 on the way from mapFrom to map
   split: number; // 0..1 how far the slab halves are apart
@@ -205,7 +213,11 @@ export interface State {
   dragT: number; // scratched record: slow song
   ultT: number; // the world holds its breath while an ultimate starts
   ultBy: number;
+  duo: number; // teammate who joined this ultimate, -1 for nobody
+  pips: number; // what their two xí ngầu show: 6 * first + second, each 0 to 5
   eventT: number; // ticks until the next surprise
+  die: number; // the xí ngầu of the house: what it shows, 0 to 5
+  dieT: number; // it is in the air above DIE_SHOWN, then lies there for all to read
   windT: number;
   windX: number; // 1 blows to the right, -1 to the left
   darkT: number; // power cut
@@ -216,6 +228,10 @@ export interface State {
   crates: Crate[];
   items: Item[];
 }
+
+/** What the faces of the house xí ngầu mean, one to six. */
+export const SURPRISES = ['buffalo', 'wind', 'dark', 'oil', 'gifts', 'rage'] as const;
+export type Surprise = (typeof SURPRISES)[number];
 
 // What happened during a tick, for sound and effects. Never read by the rules.
 export type Ev =
@@ -230,8 +246,13 @@ export type Ev =
   | { t: 'skill' | 'ult'; x: number; y: number; who: number; char: CharId }
   | { t: 'burst'; x: number; y: number; r: number; kind: ShotKind }
   | { t: 'tick' | 'pass'; x: number; y: number; who: number } // the bomb counts, the bomb changes owner
+  | { t: 'duo'; x: number; y: number; who: number; with: number; pips: number } // `with` joins the ultimate of `who`
+  | { t: 'call' | 'spring'; x: number; y: number; who: number } // wants a double ultimate; stepped on a spring
+  | { t: 'jar'; x: number; y: number; who: number; tx: number; ty: number } // into one jar, out of another
+  | { t: 'sling'; x: number; y: number }
   | { t: 'map'; to: number }
-  | { t: 'warn'; what: 'buffalo' | 'wind' | 'gifts' | 'dark'; dir: number } // a surprise is coming, moving towards dir
+  | { t: 'roll'; face: number } // the house throws its xí ngầu
+  | { t: 'warn'; what: Surprise; dir: number } // it has landed: this is coming, moving towards dir
   | { t: 'crow' | 'reflect' | 'counter' | 'morph' | 'charm' | 'freeze' | 'thaw' | 'emote' | 'switch' | 'heal'; x: number; y: number; who: number }
   | { t: 'cut' | 'join' | 'swap' | 'go' | 'over' | 'arrive' }; // arrive: everybody was just put down in another arena
 

@@ -28,7 +28,7 @@ export function towerMatch(char: CharId, hat: number, floor: number): { setup: M
   const slots = [{ char, team: 0 }, ...foes];
   return {
     setup: {
-      slots, me: 0, seed: Math.floor(Math.random() * 2 ** 32), map: f.map,
+      slots, me: 0, seed: Math.floor(Math.random() * 2 ** 32), map: f.map, yard: null,
       who: slots.map((_, i) => ({ name: '', human: i === 0, you: i === 0, hat: i ? 0 : hat })),
       rules: { lives: 3, crates: 1, events: true, endless: false },
     },

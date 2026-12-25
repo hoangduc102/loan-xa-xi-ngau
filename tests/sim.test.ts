@@ -5,10 +5,11 @@ import {
   BLAST, BOMB_TICKS, CHARS, CHAR_IDS, DEFAULT_RULES, ENERGY_FULL, ITEM_NAMES, ITEM_WEIGHTS, LAYOUTS, LIVES, PLATS, SPLIT_GAP, ULT_FREEZE,
   WEAPONS, WEAPON_USES,
 } from '../src/game/data.ts';
-import { CAKE_MAPS, MAPS } from '../src/game/maps.ts';
-import { cloneState, createState, step } from '../src/game/sim.ts';
+import { CAKE_MAPS, MAPS, YARD } from '../src/game/maps.ts';
+import { arena, canJoin, cloneState, createState, step, trapAt } from '../src/game/sim.ts';
+import { pack, SLING, tidy, unpack, type Yard } from '../src/game/yard.ts';
 import {
-  ATK, BAND, BOMB, BUN, CHARM, CHILI, DEAD, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE,
+  ATK, BAND, BOMB, BUN, CHARM, CHILI, DEAD, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE, SURPRISES,
   LEFT, LEMON, LIXI, MASK, MIRROR, MIX, MORPH, OUT, OVER, PAN, RIGHT, SKILL, SPC, SPEAKER, STUN, SWITCH, TEA, TICKET, ULT, UP,
   type CharId, type Ev, type State,
 } from '../src/game/types.ts';
@@ -352,19 +353,24 @@ test('skills have a cooldown, ultimates need full energy and freeze the world', 
 test('surprises happen and leave nothing behind', () => {
   const seen = new Set<string>();
   for (let map = 0; map < MAPS.length; map++) {
-    for (let seed = 1; seed < 9; seed++) {
+    for (let seed = 1; seed < 13; seed++) {
       const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], seed * 77 + map * 1009, map);
       while (s.phase !== FIGHT) step(s, [], []);
       s.crateT = 1e9;
       for (const f of s.fighters) f.inv = 1e9;
       s.eventT = 2;
       const ev = run(s, 900, () => [0, 0]);
-      for (const e of ev) if (e.t === 'warn') seen.add(e.what);
+      const thrown = ev.find((e) => e.t === 'roll');
+      const shown = ev.find((e) => e.t === 'warn');
+      assert.ok(thrown?.t === 'roll' && shown?.t === 'warn');
+      assert.equal(SURPRISES[thrown.face], shown.what); // the face says what comes
+      assert.ok(ev.indexOf(thrown) < ev.indexOf(shown));
+      seen.add(shown.what);
       assert.equal(s.shots.length, 0);
       assert.equal(s.windT + s.darkT, 0);
     }
   }
-  assert.deepEqual([...seen].sort(), ['buffalo', 'dark', 'gifts', 'wind']);
+  assert.deepEqual([...seen].sort(), [...SURPRISES].sort());
 });
 
 test('every item does what the description says', () => {
@@ -641,4 +647,144 @@ test('things that crawl along the floor cross the seam between the two halves', 
     run(s, 14, () => [0, 0]);
     assert.equal(s.shots.filter((o) => o.kind === 'quake').length, 2, `stomping at x = ${x}`);
   }
+});
+
+// ---------------------------------------------------------------- double ultimates
+
+/** Two against two on the cake, the first two side by side in the middle. */
+function pairs(energy: [number, number]): State {
+  const s = createState((['li', 'na', 'meo', 'vit'] as const).map((char, i) => ({ char, team: i < 2 ? 0 : 1 })), 5);
+  while (s.phase !== FIGHT) step(s, [], []);
+  s.crateT = s.eventT = 1e9;
+  s.fighters[0]!.x = -40;
+  s.fighters[1]!.x = 40;
+  [s.fighters[0]!.energy, s.fighters[1]!.energy] = energy;
+  return s;
+}
+
+test('double ultimate: a teammate next to the ultimate jumps in with half the energy', () => {
+  const s = pairs([100, 60]);
+  let ev = run(s, 1, () => [ULT, 0, 0, 0]);
+  assert.ok(ev.some((e) => e.t === 'ult') && canJoin(s, 1));
+  assert.ok(!canJoin(s, 0) && !canJoin(s, 2));
+  run(s, 10, () => [ULT, 0, 0, 0]);
+  ev = run(s, 1, () => [0, ULT, 0, 0]);
+  const duo = ev.find((e) => e.t === 'duo');
+  assert.ok(duo?.t === 'duo' && duo.who === 0 && duo.with === 1);
+  assert.equal(s.fighters[1]!.energy, 0);
+  assert.equal(s.shots.filter((o) => o.kind === 'bigdice').length, 2);
+  assert.deepEqual(s.shots.map((o) => o.n), [Math.floor(s.pips / 6), s.pips % 6]);
+  ev = run(s, 400, () => [0, 0, 0, 0]);
+  assert.equal(ev.filter((e) => e.t === 'burst' && e.kind === 'bigdice').length, 2);
+  assert.ok(s.fighters[2]!.dmg + s.fighters[3]!.dmg + 100 * (6 - s.fighters[2]!.lives - s.fighters[3]!.lives) > 20);
+  assert.ok(!ev.some((e) => e.t === 'hit' && e.by < 2 && e.to < 2), 'never hurts the own side');
+});
+
+test('double ultimate: asking first, pressing together, and when it does not work', () => {
+  let s = pairs([100, 55]);
+  let ev = run(s, 1, () => [0, ULT, 0, 0]);
+  assert.ok(ev.some((e) => e.t === 'call' && e.who === 1));
+  run(s, 30, () => [0, 0, 0, 0]);
+  ev = run(s, 1, () => [ULT, 0, 0, 0]);
+  assert.ok(ev.some((e) => e.t === 'duo'), 'the call is answered');
+
+  s = pairs([100, 100]);
+  ev = run(s, 1, () => [ULT, ULT, 0, 0]);
+  assert.ok(ev.some((e) => e.t === 'duo'), 'both on the same tick');
+  assert.equal(ev.filter((e) => e.t === 'ult').length, 1);
+
+  s = pairs([100, 40]);
+  run(s, 1, () => [ULT, 0, 0, 0]);
+  assert.ok(!canJoin(s, 1), 'too little energy');
+  s = pairs([100, 100]);
+  s.fighters[1]!.x = 400;
+  run(s, 1, () => [ULT, 0, 0, 0]);
+  assert.ok(!canJoin(s, 1), 'too far away');
+  run(s, 5, () => [0, ULT, 0, 0]);
+  assert.equal(s.duo, -1);
+});
+
+// ---------------------------------------------------------------- home-made arenas
+
+const HOME: Yard = tidy({
+  name: 'Sân nhà Tí', scene: 5, float: false, ice: false,
+  plats: [
+    { x0: -200, x1: 0, y: -160, h: 0, move: { dx: 200, dy: 0 } },
+    { x0: -500, x1: 500, y: 0, h: 140 },
+    { x0: 560, x1: 720, y: -60, h: 0, move: { dx: 0, dy: -140 } },
+  ],
+  traps: [0, 1, 2, 3, 4, 5, 5].map((kind, i) => ({ kind, on: 1, x: 100 + i * 120, dir: i % 2 ? -1 : 1 })),
+})!;
+
+const home = (yard: Yard, chars: readonly CharId[] = ['li', 'vit']): State => {
+  const s = createState(chars.map((char, team) => ({ char, team })), 3, YARD, { lives: 3, crates: 0, events: false, endless: false }, yard);
+  while (s.phase !== FIGHT) step(s, [], []);
+  return s;
+};
+
+test('arena codes: there and back, and nothing broken gets in', () => {
+  assert.equal(HOME.plats[0]!.h, 140); // the widest solid ground comes first ...
+  assert.ok(HOME.traps.every((t) => t.on === 0)); // ... and takes its gadgets along
+  assert.deepEqual(unpack(pack(HOME)), HOME);
+  assert.deepEqual(JSON.parse(JSON.stringify(HOME)), HOME);
+  assert.ok(pack(HOME).length < 120);
+  const code = pack(HOME);
+  assert.equal(unpack(code.slice(0, -3)), null);
+  assert.equal(unpack(code.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'))), null);
+  for (const junk of ['', 'x', '<script>', 'A'.repeat(300), code + code]) assert.equal(unpack(junk), null);
+  assert.equal(tidy({ ...HOME, plats: [{ x0: 0, x1: 200, y: 0, h: 0 }], traps: [] }), null, 'no solid ground');
+  assert.equal(tidy({ ...HOME, traps: [{ kind: 9, on: 0, x: 0, dir: 1 }] }), null);
+  const wild = tidy({ ...HOME, name: 'a\u0000b\n'.repeat(30), plats: [{ x0: -5000, x1: 5000, y: 4000, h: 9 }, { x0: 900, x1: 901, y: 0, h: 60, move: { dx: 5000, dy: 0 } }], traps: [] })!;
+  assert.ok(wild.plats.every((p) => p.x0 >= -960 && p.x1 <= 960 && p.y <= 200 && p.x1 + (p.move?.dx ?? 0) <= 960));
+  assert.ok([...wild.name].length <= 18);
+});
+
+test('gadgets: spring, spikes, stove, fan, sling and jars', () => {
+  // One kind at a time on an empty slab: together they push people out of each other's way.
+  const put = (kind: number, then: number, held = 0) => {
+    const traps = [{ kind, on: 0, x: 300, dir: 1 }, ...(kind === 5 ? [{ kind, on: 0, x: 800, dir: 1 }] : [])];
+    const s = home(tidy({ ...HOME, plats: [HOME.plats[0]!], traps })!);
+    const f = s.fighters[0]!;
+    s.fighters[1]!.x = 480;
+    f.x = trapAt(s, 0).x;
+    f.inv = 0;
+    const x = f.x;
+    const ev = run(s, then, (t) => [t > 0 ? held : 0, 0]);
+    return { s, f, ev, x };
+  };
+  assert.ok(put(0, 1).f.vy < -15);
+  assert.ok(put(1, 300).f.dmg >= 7);
+  const stove = put(2, 300);
+  assert.ok(stove.f.dmg >= 4 && stove.ev.some((e) => e.t === 'hit' && e.by === 2)); // nobody gets the credit
+  const fan = put(3, 30);
+  assert.ok(fan.f.x - fan.x > 40);
+  const sling = put(SLING, 400);
+  assert.ok(sling.ev.some((e) => e.t === 'sling') && sling.f.dmg > 0);
+  const jar = put(5, 4, DOWN);
+  assert.ok(jar.ev.some((e) => e.t === 'jar'));
+  assert.ok(Math.abs(jar.f.x - trapAt(jar.s, 1).x) < 5 && jar.f.vy < 0);
+});
+
+test('home-made arenas: whole matches by the computer, the same twice, and tickets lead back', () => {
+  let away = false;
+  let back = false;
+  for (let seed = 1; seed < 9; seed++) {
+    away = false;
+    const s = createState([{ char: 'coc', team: 0 }, { char: 'bot', team: 1 }], seed, YARD, undefined, HOME);
+    const minds = s.fighters.map(() => newMind());
+    let n = seed;
+    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    const twin = cloneState(s);
+    for (let t = 0; t < 5000 && s.phase !== OVER; t++) {
+      if (t % 900 === 899) grant(s, TICKET), grant(twin, TICKET);
+      const row = s.fighters.map((_, i) => think(s, i, 1, minds[i]!, rnd));
+      step(s, row, []);
+      step(twin, row, []);
+      assert.equal(s.plats.length, arena(s) === YARD ? HOME.plats.length : 9);
+      if (arena(s) !== YARD) away = true;
+      else if (away) back = true;
+    }
+    assert.deepEqual(twin, s);
+  }
+  assert.ok(back);
 });

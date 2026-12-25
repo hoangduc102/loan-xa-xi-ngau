@@ -9,6 +9,7 @@
 // createAudio() adds what needs a real AudioContext: unlock, mute, pause, music clock.
 
 import { BOMB_TICKS, SHOTS, WEAPONS } from './game/data.ts';
+import { sceneOf } from './game/maps.ts';
 import { arena, moveOf } from './game/sim.ts';
 import {
   ATTACK, BALLOON, BAND, BOMB, BUN, CHARM, CHILI, CRACKER, ENERGY, GUN, HAMMER, ICECREAM, KNIFE, LEMON, LIXI, MAGNET, MARBLES,
@@ -1387,6 +1388,33 @@ const SOUNDS = {
     vowel(v, 0, 0.55, 1.3, [[0, 300], [0.1, 400], [0.55, 260]], [[0, 460], [0.55, 420]], [[0, 2200], [0.55, 1500]], { fm: [[[0, 7], [0.5, 13]], 90], rough: 100 });
     v.tone({ f: [[0, 150], [0.12, 62]], g: 0.9, d: 0.3 });
   },
+  call(v) { // two dice clicked together: "you too?"
+    clack(v, 0, 1700, 0.6);
+    clack(v, 0.09, 2300, 0.6);
+    v.pluck({ at: 0.14, f: degree(8), g: 0.5, d: 0.3 });
+    v.pluck({ at: 0.22, f: degree(10), g: 0.5, d: 0.45 });
+  },
+  duo(v) { // dice rattle in the bowl, then the lid comes off
+    for (let i = 0; i < 11; i++) clack(v, i * 0.05 + Math.random() * 0.012, 1300 + Math.random() * 1700, 0.35 + i * 0.03);
+    tung(v, 0.62, 1);
+    tung(v, 0.74, 1);
+    xeng(v, 0.86, 0.55, 0.6);
+    for (const [i, n] of [5, 8, 10, 12].entries()) v.pluck({ at: 0.86 + i * 0.035, f: degree(n), g: 0.6, d: 0.8 });
+  },
+  spring(v) {
+    boing(v, 0, 190, 0.9, 0.5);
+    v.tone({ f: [[0, 300], [0.2, 980]], g: 0.35, a: 0.01, hold: 0.1, d: 0.22 });
+  },
+  jar(v) { // plop in, plop out
+    bubble(v, 0, 210, 0.8);
+    v.noise({ type: 'lowpass', f: 500, g: 0.8, a: 0.01, d: 0.12 });
+    pop(v, 0.16, 420, 0.9);
+    bubble(v, 0.2, 380, 0.6);
+  },
+  sling(v) {
+    v.pluck({ f: degree(3), g: 0.7, d: 0.16, bend: 1.7 });
+    clack(v, 0.02, 1400, 0.35);
+  },
   splash(v) {
     v.noise({ f: [[0, 700], [0.05, 2300], [0.16, 800]], q: 1.2, g: 0.9, a: 0.01, d: 0.18 });
     bubble(v, 0.02, 300 + Math.random() * 160, 0.6);
@@ -1475,6 +1503,7 @@ const LEVELS: Record<SoundName, readonly [number, number]> = {
   steam: [0.26, 1], roll: [0.26, 1], flock: [0.36, 1], hooves: [0.42, 1],
   counter: [0.44, 3], morph: [0.4, 2], charm: [0.35, 3], freeze: [0.34, 2], thaw: [0.4, 2], emote: [0.2, 1], switch: [0.31, 2],
   heal: [0.34, 1], arrive: [0.42, 3], lights: [0.38, 3], cracker: [0.28, 0], clang: [0.36, 2], squirt: [0.34, 0], reel: [0.42, 1],
+  call: [0.34, 2], duo: [0.46, 3], spring: [0.4, 1], jar: [0.42, 1], sling: [0.24, 0],
   lick: [0.17, 0], strike: [0.42, 3], megasnap: [0.5, 3], wave: [0.36, 3], splash: [0.34, 1],
   rain: [0.3, 1], blaze: [0.3, 1], gush: [0.34, 1], gale: [0.38, 1], whirl: [0.42, 0], moto: [0.28, 1], gas: [0.28, 0], nag: [0.29, 1],
 };
@@ -1568,6 +1597,7 @@ export class Mixer {
           break;
         case 'tick': this.play('tick', e.x, { left: (s.fighters[e.who]?.bombT ?? 0) / BOMB_TICKS }, e.who); break;
         case 'warn': this.play('warn', e.what === 'buffalo' || e.what === 'wind' ? -700 * e.dir : 0, { what: e.what }); break;
+        case 'roll': this.play('duo'); break; // the same bowl, the same rattle
         case 'map': case 'cut': case 'join': case 'swap': case 'arrive': this.play(e.t); break;
         default: this.play(e.t, e.x, {}, 'who' in e ? e.who : 0);
       }
@@ -2210,7 +2240,7 @@ export function createAudio(): GameAudio {
       }
       if (party && want !== 'party') partyUntil = now + PARTY_MIN;
       const first = !want;
-      want = party || now < partyUntil ? 'party' : boss ? 'boss' : MAP_SONGS[arena(s)] ?? 'fight';
+      want = party || now < partyUntil ? 'party' : boss ? 'boss' : MAP_SONGS[sceneOf(arena(s), s.yard)] ?? 'fight';
       if (first) sync();
       drag = s.dragT > 0;
       rush = s.partyT > 0;

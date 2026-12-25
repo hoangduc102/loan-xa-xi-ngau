@@ -1,6 +1,7 @@
 // Bursts, comic words, dust, confetti and screen shake. Everything lives in fixed pools and
 // is stamped from pre-baked sprites; things leave by shrinking or breaking up, never by blur.
 
+import { isOurs } from './cast.ts';
 import { BOMB_RADIUS, DURIAN_RADIUS, ITEM_NAMES } from '../game/data.ts';
 import { scaleOf } from '../game/sim.ts';
 import { DURIAN, ATTACK, FREE, OUT, OVER, STUN, type Ev, type State } from '../game/types.ts';
@@ -702,7 +703,7 @@ class Fx implements Effects {
   }
 
   private rumble(k: number): void {
-    if (!calm.matches) this.shake = Math.min(14, Math.max(this.shake, k));
+    if (!calm.matches) this.shake = Math.min(10, Math.max(this.shake, k));
   }
 
   // ---- events
@@ -714,7 +715,7 @@ class Fx implements Effects {
   private one(e: Ev, s: State): void {
     switch (e.t) {
       case 'hit':
-        this.hit(e.x, e.y, e.k, e.dx, e.dy);
+        this.hit(e.x, e.y, e.k, e.dx, e.dy, isOurs(e.by) || isOurs(e.to));
         break;
       case 'ko':
         this.ko(e.x, e.y);
@@ -735,7 +736,7 @@ class Fx implements Effects {
           b.drag = 0.09;
         }
         // The later items announce themselves with a hint banner (item-fx.ts).
-        if (e.kind <= DURIAN) this.word(NAMES + e.kind, e.x, e.y - 74, 1, 62, -0.8, rnd(-0.06, 0.06));
+        if (e.kind <= DURIAN && isOurs(e.who)) this.word(NAMES + e.kind, e.x, e.y - 74, 1, 62, -0.8, rnd(-0.06, 0.06));
         break;
       case 'splat':
         for (let i = 0; i < 9; i++) {
@@ -759,17 +760,16 @@ class Fx implements Effects {
           const b = this.bit(TWINKLES[i % 3]!, e.x + (i - 2) * 17, e.y - rnd(26, 74), (i - 2) * rnd(0.9, 1.8), -rnd(1, 3.4), rnd(0.6, 0.9), rnd(22, 34));
           b.vr = 0.06;
         }
-        this.rumble(2.5);
         break;
       case 'jump':
-        this.skirt(e.x, e.y, 2, 3.2, 0.78);
+        this.skirt(e.x, e.y, isOurs(e.who) ? 2 : 1, 3.2, 0.78);
         break;
       case 'airjump':
         this.ring(C.cream, e.x, e.y + 2, 34, 9, 13, 0.32);
         for (let i = -1; i <= 1; i++) this.dust(e.x + i * 13, e.y + 2, i * 1.5, 1.6 - Math.abs(i) * 0.6, 0.72, rnd(13, 19));
         break;
       case 'land':
-        this.skirt(e.x, e.y, 2, 3.8, 0.8);
+        this.skirt(e.x, e.y, isOurs(e.who) ? 2 : 1, 3.8, 0.8);
         break;
       case 'bounce':
         this.skirt(e.x, e.y, 3, 5.6, 1);
@@ -782,7 +782,7 @@ class Fx implements Effects {
         this.ring(C.cream, e.x, e.y, 122, 14, 17, 0.26);
         this.ring(C.orange, e.x, e.y, 84, 10, 15, 0.26, 2);
         for (let i = 0; i < 6; i++) this.toss(BITS[i]!, e.x + (i - 2.5) * 14, e.y - 6, -Math.PI / 2 + (i - 2.5) * 0.26, rnd(6, 11), 0.95);
-        this.rumble(9);
+        this.rumble(isOurs(e.who) ? 7 : 3);
         break;
       case 'dodge': {
         const f = s.fighters[e.who];
@@ -838,11 +838,13 @@ class Fx implements Effects {
     b.rot = rnd(-0.5, 0.5);
   }
 
-  private hit(x: number, y: number, k: number, dx: number, dy: number): void {
+  /** `ours`: we dealt it or took it. Blows between others are drawn small and without a word. */
+  private hit(x: number, y: number, k: number, dx: number, dy: number, ours: boolean): void {
     const a = Math.atan2(dy, dx);
     if (k === 0) {
       const b = this.bit(shield, x, y, 0, -0.4, 1, 20);
       b.drag = 0.1;
+      if (!ours) return;
       for (let i = -1; i <= 1; i++) this.streak(x, y, a + Math.PI + i * 0.6, 7, 0.55, 10, 2);
       if (this.hush <= 0) {
         this.word(CLANG, x, y - 52, 1, 26);
@@ -853,18 +855,18 @@ class Fx implements Effects {
     const lv = k < 8 ? 0 : k < 15 ? 1 : 2;
     const size = lv === 0 ? 0.72 + k * 0.045 : lv === 1 ? 0.78 + (k - 8) * 0.045 : 0.86 + Math.min(0.55, (k - 15) * 0.03);
     this.hue++;
-    this.pop(BURSTS[lv]![this.hue % 2]!, x, y, rnd(0, TAU), size, 11 + lv * 4);
+    this.pop(BURSTS[lv]![this.hue % 2]!, x, y, rnd(0, TAU), ours ? size : size * 0.78, 11 + lv * 4);
 
     const speed = Math.min(24, 9 + k * 0.55);
-    for (let i = 0; i < 2 + lv * 2; i++) {
+    for (let i = 0; i < (ours ? 2 + lv * 2 : 1 + lv); i++) {
       this.streak(x, y, a + rnd(-0.32, 0.32), speed * rnd(0.6, 1.1), 0.6 + lv * 0.24, 10 + lv * 4, 14 + lv * 14);
     }
-    for (let i = 0; i < 2 + lv * 3; i++) {
+    for (let i = 0; i < (ours ? 1 + lv * 2 : lv); i++) {
       this.toss(BITS[(this.hue + i) % BITS.length]!, x, y, a + rnd(-1.15, 1.15), rnd(5, 8 + k * 0.35), 0.75 + lv * 0.14);
     }
     // Volleys land many hits in a row: one shout covers them, unless a bigger hit arrives.
-    if (lv > 0 && (this.hush <= 0 || (lv === 2 && this.hush < 20))) {
-      this.hush = 26;
+    if (ours && lv > 0 && (this.hush <= 0 || (lv === 2 && this.hush < 20))) {
+      this.hush = 45;
       const from = lv === 1 ? 0 : 4;
       const count = lv === 1 ? 4 : 3;
       let i = from + ((Math.random() * count) | 0);
@@ -877,13 +879,13 @@ class Fx implements Effects {
       this.ring(C.mung, x, y, 190 + Math.min(80, k * 2), 20, 18);
       this.ring(C.pink, x, y, 130, 13, 16, 1, 3);
       for (let i = 0; i < 8; i++) this.streak(x, y, (i / 8) * TAU + 0.2, 17, 0.9, 13, 50);
-      if (!calm.matches) {
+      if (ours && !calm.matches) {
         this.flash = 5;
         this.flashX = x;
         this.flashY = y;
       }
     }
-    if (k > 7) this.rumble((k - 5) * 0.62);
+    if (k > 9) this.rumble(ours ? (k - 6) * 0.5 : (k - 9) * 0.22);
   }
 
   private streak(x: number, y: number, a: number, v: number, k: number, life: number, off: number): void {
@@ -897,12 +899,10 @@ class Fx implements Effects {
   private open(x: number, y: number): void {
     this.pop(BURSTS[1]![1]!, x, y, 0.2, 1.05, 15);
     this.ring(C.mung, x, y, 96, 13, 17);
-    this.confetti(x, y - 6, 26, -Math.PI / 2, 1.5, 5, 14);
-    for (let i = 0; i < 9; i++) this.toss(pip, x, y, rnd(-3, -0.14), rnd(5, 11), rnd(0.8, 1.15));
+    this.confetti(x, y - 6, 10, -Math.PI / 2, 1.5, 5, 12);
+    for (let i = 0; i < 5; i++) this.toss(pip, x, y, rnd(-3, -0.14), rnd(5, 11), rnd(0.8, 1.15));
     this.toss(gift, x, y - 24, -Math.PI / 2 + rnd(-0.3, 0.3), 12, 1);
-    for (let i = 0; i < 4; i++) this.toss(BITS[i]!, x, y, rnd(-2.6, -0.5), rnd(6, 11), 0.95);
-    for (let i = 0; i < 6; i++) this.dust(x, y + 24, (i - 2.5) * 1.9, -rnd(0, 1.2), 1, rnd(18, 26));
-    this.rumble(3);
+    for (let i = 0; i < 4; i++) this.dust(x, y + 24, (i - 1.5) * 2.4, -rnd(0, 1.2), 1, rnd(18, 26));
   }
 
   /** The rice cake goes off: leaf green, sticky white, sweets everywhere. */
@@ -954,8 +954,8 @@ class Fx implements Effects {
     this.pop(BURSTS[2]![0]!, x + c * 70, y + n * 70, a, 1.9, 26);
     this.ring(C.mung, x + c * 40, y + n * 40, 300, 26, 26);
     this.ring(C.sky, x + c * 40, y + n * 40, 210, 18, 24, 1, 4);
-    this.confetti(x + c * 60, y + n * 60, 46, a, 0.6, 12, 42, 1.45);
-    for (let i = 0; i < 16; i++) {
+    this.confetti(x + c * 60, y + n * 60, 30, a, 0.6, 12, 42, 1.45);
+    for (let i = 0; i < 9; i++) {
       const v = rnd(12, 36);
       const d = a + rnd(-0.3, 0.3);
       const b = this.bit(BITS[i % 6]!, x + c * 60, y + n * 60, Math.cos(d) * v, Math.sin(d) * v, rnd(1.3, 1.9), rnd(44, 72));

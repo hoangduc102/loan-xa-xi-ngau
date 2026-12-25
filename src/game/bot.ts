@@ -36,6 +36,7 @@ const SKILLS: readonly Skill[] = [
 
 export interface BotMind {
   wait: number;
+  goalAir: boolean; // the goal is somebody in mid-air, who will come down by themselves
   goalX: number;
   goalY: number;
   hold: number; // short random strafe, so it does not stand on top of the target
@@ -46,7 +47,7 @@ export interface BotMind {
   say: number; // emote waiting to be sent
 }
 
-export const newMind = (): BotMind => ({ wait: 0, goalX: 0, goalY: 0, hold: 0, seen: false, hold2: 0, kos: 0, lives: 0, say: 0 });
+export const newMind = (): BotMind => ({ wait: 0, goalAir: false, goalX: 0, goalY: 0, hold: 0, seen: false, hold2: 0, kos: 0, lives: 0, say: 0 });
 
 /** Where each hit of a move ends up relative to the start of the attack. */
 interface Reach { index: number; run: number; f: number; x: number; y: number; r: number; both: boolean }
@@ -172,6 +173,7 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
     const loot = rnd() < skill.loot ? bestLoot(s, me, foe, level) : null;
     mind.goalX = loot ? loot.x : foe.x;
     mind.goalY = loot ? loot.y : foe.y;
+    mind.goalAir = !loot && foe.on < 0;
     if (loot?.crate && Math.abs(loot.x - me.x) < 62 && Math.abs(loot.y - me.y) < 50) {
       return (loot.x > me.x ? RIGHT : LEFT) | tap(ATK);
     }
@@ -370,12 +372,14 @@ function travel(s: State, me: Fighter, mind: BotMind, rnd: () => number, tap: (b
 
   if (dir) out |= dir > 0 ? RIGHT : LEFT;
   if (dy < -70 && Math.abs(dx) < 340) {
-    if (me.on >= 0 ? rnd() < 0.12 : me.vy > 1 && me.jumps > 0 && rnd() < 0.3) out |= tap(JUMP) | JUMP;
+    // Two who jump after each other never land. Wait below for whoever is only passing through.
+    const eager = mind.goalAir ? 0.12 : 1;
+    if (me.on >= 0 ? rnd() < 0.1 * eager : me.vy > 1 && me.jumps > 0 && rnd() < 0.3 * eager) out |= tap(JUMP) | JUMP;
     else if (me.vy < 0) out |= me.prev & JUMP; // keep holding for the full height
   } else if (dy > 70 && me.on >= 0 && s.plats[me.on]!.h === 0 && Math.abs(dx) < 260) {
     // Only drop when there is something to land on.
     if (s.plats.some((q) => q.y > me.y + 1 && me.x > q.x0 && me.x < q.x1)) out |= DOWN;
-  } else if (me.on >= 0 && rnd() < 0.006) {
+  } else if (me.on >= 0 && rnd() < 0.002) {
     out |= tap(JUMP);
   }
   return out;

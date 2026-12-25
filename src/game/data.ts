@@ -48,6 +48,11 @@ export const SPLIT_TICKS = 660;
 
 export const ENERGY_FULL = 100;
 export const SKILL_COOLDOWN = 420;
+/** A teammate this close, with this much energy, can join an ultimate while the world stands still. */
+export const DUO_NEAR = { x: 175, y: 130 };
+export const DUO_COST = 50;
+export const DUO_FREEZE = 84;
+export const CALL_TICKS = 80;
 export const ULT_FREEZE = 42;
 export const MIX_TICKS = 420;
 export const SWAP_TICKS = 56; // the show after two players traded characters
@@ -65,6 +70,10 @@ export const DRAG_TICKS = 360;
 export const MIRROR_TICKS = 480;
 export const WIND_TICKS = 330;
 export const EVENT_WARNING = 100;
+/** The house xí ngầu: ticks from the throw until it is put away, and how many of them it lies still. */
+export const DIE_TICKS = 190;
+export const DIE_SHOWN = 125;
+export const RAGE = 50; // energy for everybody
 
 // Leaving this box costs a life.
 export const BLAST = { x: 1360, top: -1050, bottom: 640 };
@@ -195,6 +204,7 @@ export const SHOTS: Record<ShotKind, ShotSpec> = {
   thunder: { vx: 0, vy: 0, g: 0, r: 0, life: 40, dmg: 7, kb: 6.5, ks: 4, at: 'foe', floor: true, arm: 28, box: [36, 420], every: 999, through: true, up: true, ult: true },
   dragon: { vx: 10.5, vy: 0, g: 0, r: 0, life: 270, dmg: 3, kb: 5, ks: 2.5, at: 'edge', box: [170, 190], every: 13, through: true, burn: 140, ult: true },
   megaclaw: { vx: 0, vy: 0, g: 0, r: 0, life: 56, dmg: 15, kb: 10, ks: 9, at: 'foe', arm: 38, box: [96, 88], every: 999, through: true, up: true, ult: true },
+  bigdice: { vx: 0, vy: 0, g: 0.42, r: 50, life: 82, dmg: 14, kb: 8.5, ks: 8, bounce: true, pop: true, blast: 170, ult: true },
   carp: { vx: 1.5, vy: -23, g: 0.52, r: 36, life: 110, dmg: 7, kb: 7, ks: 6, at: 'below', both: true, through: true, every: 60, up: true, ult: true },
   scooter: { vx: 14, vy: 0, g: 0, r: 40, life: 210, dmg: 7, kb: 7, ks: 5.5, at: 'edge', both: true, lanes: [0, 0, 150, 0, 290], through: true, every: 90, ult: true },
   flood: { vx: 9, vy: 0, g: 0, r: 0, life: 320, dmg: 7, kb: 7, ks: 5, at: 'edge', box: [190, 62], every: 40, through: true, burn: 90, slow: 90, ult: true },

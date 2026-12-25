@@ -94,7 +94,7 @@ export function book(s: State, me: number, how: { online: boolean; floor: number
   tally.crates += f.opened;
   if (how.online) tally.online++;
   const map = arena(s);
-  if (!tally.maps.includes(map)) tally.maps.push(map);
+  if (map < MAPS.length && !tally.maps.includes(map)) tally.maps.push(map);
   if (won) {
     tally.wins++;
     if (f.lives >= how.lives) tally.flawless++;

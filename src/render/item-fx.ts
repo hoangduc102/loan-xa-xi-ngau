@@ -6,11 +6,11 @@ import { usingTouch } from '../touch.ts';
 import {
   BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, MAP_TICKS, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
 } from '../game/data.ts';
-import { CAKE_MAPS, MAPS } from '../game/maps.ts';
+import { CAKE_MAPS, MAPS, YARD } from '../game/maps.ts';
 import { isUp, scaleOf } from '../game/sim.ts';
 import {
   BALLOON, BAND, BOMB, CHARM, CRACKER, ENERGY, GUN, ICECREAM, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, MORPH, OIL, PAN,
-  ROD, ROOSTER, SPEAKER, SWITCH, TAPE, TICKET, VINYL, type Ev, type Fighter, type State,
+  ROD, ROOSTER, SPEAKER, SWITCH, TAPE, TICKET, VINYL, type Ev, type Fighter, type State, type Surprise,
 } from '../game/types.ts';
 import { C, type FxLayer, type Pen } from './contracts.ts';
 import { gleam, itemArt, newItemIcon, ricecake } from './items-new.ts';
@@ -580,7 +580,7 @@ const windSock = sprite(-74, -72, 96, 84, (p) => {
 });
 
 /** The market's idea of an air drop: a dice crate under a palm hat. */
-const giftSign = sprite(-84, -92, 84, 84, (p) => {
+export const giftSign = sprite(-84, -92, 84, 84, (p) => {
   for (const x of [-1, 1]) {
     p.tube(C.cream, 4.6, [[x * 58, -26], [x * 30, 16]], 3.4);
     p.tube(C.cream, 4.6, [[x * 20, -18], [x * 14, 16]], 3.4);
@@ -969,7 +969,15 @@ const [CUT, JOIN, SWAP, CROW] = [word('XẮT!', C.red, 104), word('BỤP!', C.pa
 const [PASS, TINY] = [word('Trả nè!', C.orange, 46), word('tí hon!', C.sky, 32)];
 const DIGITS = Array.from({ length: 10 }, (_, i) => word(String(i), C.red, 36));
 /** The name of each arena in big letters. */
-export const PLACE_NAMES: readonly Art[] = MAPS.map((m, i) => word(m.name, THEMES[i]![3], 74, 2));
+const PLACE_NAMES: readonly Art[] = MAPS.map((m, i) => word(m.name, THEMES[i]![3], 74, 2));
+const made = { name: '', scene: -1, art: PLACE_NAMES[0]! };
+/** The name of the arena we are on the way to; home-made ones are painted when they first come up. */
+export function placeName(s: State): Sprite {
+  if (s.map !== YARD || !s.yard) return PLACE_NAMES[s.map]!();
+  const { name, scene } = s.yard;
+  if (made.name !== name || made.scene !== scene) Object.assign(made, { name, scene, art: word(name, THEMES[scene]![3], 74, 2) });
+  return made.art();
+}
 
 interface Warning {
   sign: Art;
@@ -978,11 +986,10 @@ interface Warning {
   down?: boolean; // arrows: down instead of away from the edge
   quiet?: boolean; // no arrows, it is here already
 }
-const WARNINGS: Record<Extract<Ev, { t: 'warn' }>['what'], Warning> = {
+/** Signs on the edge trouble comes from. Which surprise it is, the house xí ngầu says (house-die.ts). */
+const WARNINGS: Partial<Record<Surprise, Warning>> = {
   buffalo: { sign: buffaloSign, text: word('Trâu tới!', C.mung, 50), glow: C.red },
   wind: { sign: windSock, text: word('Gió lốc!', C.sky, 50), glow: C.blue },
-  gifts: { sign: giftSign, text: word('Mưa hòm quà!', C.pink, 46), glow: C.mung, down: true },
-  dark: { sign: bulbs[0], text: word('Cúp điện!', C.lilac, 52), glow: '#6B4FA3', quiet: true },
 };
 
 const HINT_FONT = '700 27px "Mali", sans-serif';
@@ -1112,7 +1119,7 @@ const ARRIVALS = [
 /** Written for whoever sits at this screen; null for the first items, which explain themselves. */
 function hintFor(kind: number, who: number, s: State): string | null {
   const line = HINTS[kind]?.[cast.teams[who] === cast.teams[cast.me] ? 0 : 1] ?? null;
-  if (kind === TICKET) return ARRIVALS[s.map]!;
+  if (kind === TICKET) return ARRIVALS[s.map] ?? 'Về sân nhà mình rồi!';
   if (kind === MASK) {
     if (s.swapT <= 0) return hintFor(MORPH, who, s); // nobody trades with the giant: the mask changes its owner
     return cast.me === s.swapA || cast.me === s.swapB ? line : OTHERS_SWAPPED;
@@ -1325,7 +1332,7 @@ class ItemFx implements FxLayer {
   private mapTo = 0;
   private warnAge = 999;
   private warnDir = 1;
-  private warning = WARNINGS.wind;
+  private warning: Warning | undefined;
   private hintAge = 999; // negative while it waits for the new arena
   private hintKind: number = MIX;
   private hintWho = 0;
@@ -1651,7 +1658,7 @@ class ItemFx implements FxLayer {
 
   private drawMap(g: G, w: number, h: number, u: number): void {
     const a = this.mapAge;
-    const theme = THEMES[this.mapTo]!;
+    const theme = THEMES[this.mapTo] ?? THEMES[0]!;
     const still = calm.matches;
     const lead = still ? w * 2 : -40 * u + (w + 420 * u) * (1 - Math.pow(1 - clamp01(a / 44), 1.6));
     const y = h * 0.335;
@@ -1696,6 +1703,7 @@ class ItemFx implements FxLayer {
   private drawWarning(g: G, w: number, h: number, u: number, t: number): void {
     const a = this.warnAge;
     const dir = this.warnDir;
+    if (!this.warning) return;
     const { sign, text, glow, down, quiet } = this.warning;
     const slide = popIn(a * 0.6) * smooth(clamp01((EVENT_WARNING - a) / 10)) * clamp01(a / 5);
     const edge = dir > 0 ? 0 : w;

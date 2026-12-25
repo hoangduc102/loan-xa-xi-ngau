@@ -2,6 +2,7 @@
 // tube houses, rice terraces, candy-floss hills, whipped-cream clouds and a mooncake sun.
 // Static things are merged into a few big meshes; see scenery-batch.ts.
 
+import { sceneOf } from '../../game/maps.ts';
 import * as THREE from 'three';
 import { rng, type Sprite } from '../stage/kit.ts';
 import { bakeMoon, bakeRays, bakeSun } from '../stage/sky.ts';
@@ -409,7 +410,7 @@ export function createScenery(): Piece {
       const m = mood.value;
       m.set(0, 0, 0);
       // Only the three cakes have this landscape; for anything else it stands in by day.
-      const [from, to] = [s.mapFrom < 3 ? s.mapFrom : 0, s.map < 3 ? s.map : 0];
+      const [from, to] = [s.mapFrom, s.map].map((m) => sceneOf(m, s.yard)).map((m) => (m < 3 ? m : 0)) as [number, number];
       m.setComponent(from, 1 - k);
       m.setComponent(to, m.getComponent(to) + k);
       applyTints();

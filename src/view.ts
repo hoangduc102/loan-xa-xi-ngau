@@ -6,9 +6,12 @@ import { isUp, scaleOf } from './game/sim.ts';
 import { ATTACK, DURIAN, OVER, type Ev, type Fighter, type State } from './game/types.ts';
 import { TICK, type Play } from './play.ts';
 import { cast } from './render/cast.ts';
+import { C } from './render/contracts.ts';
 import type { Camera, FxLayer, Stage } from './render/contracts.ts';
 import { createEffects, drawBuffs } from './render/effects.ts';
 import { drawFighter } from './render/fighter.ts';
+import { createDuoFx } from './render/duo-fx.ts';
+import { createHouseDie } from './render/house-die.ts';
 import { createItemFx } from './render/item-fx.ts';
 import { drawNewItem, warmItems } from './render/items-new.ts';
 import { drawCrate, drawItem, drawShot } from './render/props.ts';
@@ -20,6 +23,7 @@ import { drawSkillShot } from './render/skill-shots.ts';
 import { createStage } from './render/stage.ts';
 import { createStatusFx, drawStatus } from './render/status.ts';
 import type { World } from './render/three/world.ts';
+import { createTrapFx, drawTraps } from './render/traps.ts';
 import { drawWeapon } from './render/weapons.ts';
 import { usingTouch } from './touch.ts';
 
@@ -34,7 +38,7 @@ const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
 let world: World | null = null;
 let stage: Stage | null = null;
 const effects = createEffects();
-const layers: FxLayer[] = [createItemFx(), createSkillFx(), createShotFxA(), createShotFxB(), createStatusFx()];
+const layers: FxLayer[] = [createItemFx(), createSkillFx(), createShotFxA(), createShotFxB(), createTrapFx(), createDuoFx(), createHouseDie(), createStatusFx()];
 
 export const cam: Camera = { x: 0, y: -170, zoom: 1 };
 const view: Camera = { x: 0, y: 0, zoom: 1 };
@@ -123,10 +127,13 @@ function updateCamera(dt: number, cover: number, foot: number): void {
   // A tall picture would fill up with water: keep the floor low in it.
   const lift = viewW < VIEW_H ? (VIEW_H * 0.17) / zoom : 0;
   const ty = clamp((y0 + y1) / 2 - 20 + (VIEW_H * foot) / 2 / zoom, -430, 110) - lift;
-  const k = 1 - Math.pow(0.93, dt);
-  cam.zoom += (zoom - cam.zoom) * (zoom < cam.zoom ? k * 1.5 : k * 0.6);
-  cam.x += (tx - cam.x) * k;
-  cam.y += (ty - cam.y) * k;
+  const k = 1 - Math.pow(0.94, dt);
+  // The picture rests until something really moves: a camera that follows every hop is tiring.
+  const [restX, restY] = [54 / zoom, 40 / zoom];
+  const rest = zoom / cam.zoom > 0.97 && zoom / cam.zoom < 1.12;
+  if (!rest) cam.zoom += (zoom - cam.zoom) * (zoom < cam.zoom ? k * 1.5 : k * 0.4);
+  cam.x += (tx - cam.x - clamp(tx - cam.x, -restX, restX)) * k;
+  cam.y += (ty - cam.y - clamp(ty - cam.y, -restY, restY)) * k;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -152,6 +159,7 @@ export function draw(t: number): void {
   const z = view.zoom;
   g.setTransform(z, 0, 0, z, w / 2 - view.x * z, h / 2 - view.y * z);
   stage?.platforms(g, t, state);
+  drawTraps(g, state, t);
   for (const f of state.fighters) drawShadow(f);
   effects.under(g);
   for (const l of layers) l.under(g, state, t);
@@ -240,7 +248,7 @@ function stamp(f: Fighter, i: number, x: number, y: number, t: number): void {
   g.drawImage(cell.g.canvas, x - CELL.x, y - CELL.y, CELL.w, CELL.h);
 }
 
-const look = { t: 0, sub: 0, won: false, hat: 0, weapon: drawWeapon };
+const look = { t: 0, sub: 0, won: false, hat: 0, rim: C.cream as string, weapon: drawWeapon };
 
 function drawOne(f: Fighter, i: number, t: number): void {
   if (!isUp(f)) return;
@@ -251,6 +259,7 @@ function drawOne(f: Fighter, i: number, t: number): void {
   look.t = t;
   look.sub = alpha - 1;
   look.hat = cast.hats[i] ?? 0;
+  look.rim = play.me < 0 ? C.cream : cast.tints[i] ?? C.cream;
   look.won = state.phase === OVER && f.team === state.winner;
   if (thrifty() && !f.boss) stamp(f, i, x, y, t);
   else dress(g, f, x, y, t);

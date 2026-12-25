@@ -10,7 +10,7 @@ import { ATK, DODGE, JUMP, SKILL, SPC, ULT, type CharId, type Ev, type State } f
 import type { Link } from './link.ts';
 import { BUILD, cleanName, hashState, readInputs, readToHost, writeTicks, type ToGuest, type WireSeat, type WireSetup } from './protocol.ts';
 import {
-  brainOf, DEFAULT_OPTIONS, lineup, mapOf, MODE_NAMES, rulesOf, SEATS, type MatchSetup, type Mode, type Options, type RoomView,
+  brainOf, DEFAULT_OPTIONS, lineup, placeOf, MODE_NAMES, rulesOf, SEATS, type MatchSetup, type Mode, type Options, type RoomView,
 } from './types.ts';
 
 const PRESSES = ATK | SPC | DODGE | JUMP | SKILL | ULT;
@@ -245,12 +245,12 @@ export class HostRoom {
       humans: slots.map((_, i) => !!this.seats[i]),
       hats: slots.map((_, i) => this.seats[i]?.hat ?? 0),
       seed: Math.floor(Math.random() * 2 ** 32),
-      map: mapOf(this.options),
+      ...placeOf(this.options),
       rules: rulesOf(this.options),
     };
     this.setup = setup;
     this.matchId = (this.matchId + 1) % 256;
-    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules);
+    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules, setup.yard);
     this.rows = [];
     this.base = 1;
     this.hash = this.hashTick = 0;

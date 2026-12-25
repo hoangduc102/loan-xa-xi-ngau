@@ -1,6 +1,7 @@
 // The show around skills and ultimates: flourishes with the skill's name, the ultimate's banner,
 // and the four big blasts. Fixed pools, baked sprites, and a few live paths per blast.
 
+import { isOurs } from './cast.ts';
 import { CHARS, ULT_FREEZE } from '../game/data.ts';
 import type { CharId, ShotKind } from '../game/types.ts';
 import { CHARS as ART } from './chars/index.ts';
@@ -958,6 +959,10 @@ export function createSkillFx(): FxLayer {
       for (const e of ev) {
         if (e.t === 'burst' && EXPLODES.has(e.kind)) explode(e);
         else if (e.t === 'skill') {
+          if (!isOurs(e.who)) {
+            spray(THEMES[e.char].bits, 5, e.x, e.y - 46, 0, TAU, 5, 9, 0.7, 28, 0.1, 58);
+            continue; // the name of the move only matters to whoever pressed the button
+          }
           const c = cheers[nextCheer]!;
           nextCheer = (nextCheer + 1) % CHEERS;
           c.char = e.char;

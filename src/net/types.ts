@@ -1,7 +1,8 @@
 // What the online room looks like to the rest of the game. No networking in here.
 
 import type { Brain, Level } from '../game/bot.ts';
-import { MAPS } from '../game/maps.ts';
+import { MAPS, YARD } from '../game/maps.ts';
+import { unpack, type Yard } from '../game/yard.ts';
 import type { CharId, Rules, Slot } from '../game/types.ts';
 
 export type Mode = '1v1' | '2v2' | 'ffa' | 'boss';
@@ -32,21 +33,28 @@ export interface Options {
   lives: 1 | 3 | 5;
   crates: 0 | 1 | 2; // none, normal, a lot
   events: boolean;
-  map: number; // -1: a random one
+  map: number; // -1: a random one, YARD: the one in `yard`
+  yard: string; // code of a home-made arena, or nothing
 }
-export const DEFAULT_OPTIONS: Options = { lives: 3, crates: 1, events: true, map: -1 };
+export const DEFAULT_OPTIONS: Options = { lives: 3, crates: 1, events: true, map: -1, yard: '' };
 export const rulesOf = (o: Options): Rules => ({ lives: o.lives, crates: o.crates, events: o.events, endless: false });
-export const mapOf = (o: Options): number => (o.map >= 0 && o.map < MAPS.length ? o.map : Math.floor(Math.random() * MAPS.length));
+/** Where to fight. A code that cannot be read counts as "anywhere". */
+export function placeOf(o: Options): { map: number; yard: Yard | null } {
+  const yard = o.map === YARD ? unpack(o.yard) : null;
+  return { map: yard ? YARD : o.map >= 0 && o.map < MAPS.length ? o.map : Math.floor(Math.random() * MAPS.length), yard };
+}
 
 /** Shape check for options that were stored or sent. */
 export function readOptions(v: unknown): Options {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   const d = DEFAULT_OPTIONS;
+  const yard = o['map'] === YARD && typeof o['yard'] === 'string' && unpack(o['yard']) ? o['yard'] : '';
   return {
     lives: o['lives'] === 1 || o['lives'] === 5 ? o['lives'] : d.lives,
     crates: o['crates'] === 0 || o['crates'] === 2 ? o['crates'] : d.crates,
     events: typeof o['events'] === 'boolean' ? o['events'] : d.events,
-    map: Number.isInteger(o['map']) && (o['map'] as number) >= -1 && (o['map'] as number) < MAPS.length ? (o['map'] as number) : d.map,
+    map: yard ? YARD : Number.isInteger(o['map']) && (o['map'] as number) >= -1 && (o['map'] as number) < MAPS.length ? (o['map'] as number) : d.map,
+    yard,
   };
 }
 
@@ -94,5 +102,6 @@ export interface MatchSetup {
   me: number; // index of your fighter
   seed: number;
   map: number;
+  yard: Yard | null;
   rules: Rules;
 }

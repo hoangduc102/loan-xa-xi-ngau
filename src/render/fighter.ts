@@ -14,9 +14,11 @@ class StickerPen implements Pen {
   private g!: G;
   private sticker = false;
   private flash = false;
+  private rim: string = C.cream;
 
-  begin(g: G, sticker: boolean, flash: boolean): void {
+  begin(g: G, sticker: boolean, flash: boolean, rim: string = C.cream): void {
     this.g = g;
+    this.rim = rim;
     this.sticker = sticker;
     this.flash = flash;
     g.lineJoin = 'round';
@@ -28,7 +30,7 @@ class StickerPen implements Pen {
     g.beginPath();
     path(g);
     if (this.sticker) {
-      g.strokeStyle = C.cream;
+      g.strokeStyle = this.rim;
       g.lineWidth = STICKER_W;
       g.stroke();
       return;
@@ -49,7 +51,7 @@ class StickerPen implements Pen {
     if (points.length === 3) g.quadraticCurveTo(points[1]![0], points[1]![1], points[2]![0], points[2]![1]);
     else for (let i = 1; i < points.length; i++) g.lineTo(points[i]![0], points[i]![1]);
     if (this.sticker) {
-      g.strokeStyle = C.cream;
+      g.strokeStyle = this.rim;
       g.lineWidth = width + STICKER_W;
       g.stroke();
       return;
@@ -98,6 +100,8 @@ export interface FighterLook {
   sub: number; // fraction of a tick since the last simulated one
   won: boolean;
   hat: number;
+  /** Colour of the cut edge. Things are cut out white; fighters in the colour of their player. */
+  rim: string;
   /** Draws the found weapon in hand: 0 hammer, 1 pan, 2 rod, 3 water pistol. */
   weapon: (g: G, kind: number, t: number) => void;
 }
@@ -116,7 +120,7 @@ export function drawFighter(g: G, f: Fighter, x: number, y: number, look: Fighte
   place(g, p, f.face, scaleOf(f));
   const r = p.rig;
   for (let pass = 0; pass < 2; pass++) {
-    pen.begin(g, pass === 0, flash);
+    pen.begin(g, pass === 0, flash, look.rim);
     art.draw(pen, r);
     if (look.hat) drawHat(pen, look.hat, f.char, r);
   }

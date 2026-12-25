@@ -5,7 +5,7 @@ import type { Brain, Level } from './game/bot.ts';
 import { CHAR_IDS } from './game/data.ts';
 import { FIGHT, OVER, TICKET, type CharId, type Ev, type State } from './game/types.ts';
 import { createInput } from './input.ts';
-import { brainOf, DEFAULT_OPTIONS, lineup, mapOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
+import { brainOf, DEFAULT_OPTIONS, lineup, placeOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
 import { Online } from './online.ts';
 import { LocalPlay, TICK, type Play } from './play.ts';
 import { book, watch } from './progress.ts';
@@ -56,7 +56,7 @@ function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPT
     who: slots.map((_, i) => ({ name: '', human: i === 0 && !!char, you: i === 0 && !!char, hat: i === 0 ? hat : 0 })),
     me: char ? 0 : -1,
     seed: Math.floor(Math.random() * 2 ** 32),
-    map: mapOf(options),
+    ...placeOf(options),
     rules: rulesOf(options),
   };
 }

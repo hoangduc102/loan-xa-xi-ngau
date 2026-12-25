@@ -45,7 +45,7 @@ class Trail {
     for (let i = from; i < ev.length; i++) {
       const e = ev[i]!;
       if (e.t === 'arrive' || e.t === 'swap' || e.t === 'switch') this.note(s);
-      if (e.t !== 'respawn' && e.t !== 'charm') continue;
+      if (e.t !== 'respawn' && e.t !== 'charm' && e.t !== 'jar') continue;
       this.x[e.who] = s.fighters[e.who]!.x;
       this.y[e.who] = s.fighters[e.who]!.y;
     }
@@ -70,7 +70,7 @@ export class LocalPlay implements Play {
   private pace = TICK;
 
   constructor(setup: MatchSetup, brains: Brain[]) {
-    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules);
+    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules, setup.yard);
     this.me = setup.me;
     this.who = setup.who;
     this.brains = brains;
