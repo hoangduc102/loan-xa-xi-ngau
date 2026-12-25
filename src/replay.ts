@@ -75,7 +75,7 @@ export class Replay implements Play {
     const from = Math.ceil(this.at);
     this.at = Math.min(this.reel.length - 1, this.at + (dt / TICK) * this.speed);
     const to = Math.ceil(this.at);
-    for (let i = from + 1; i <= to; i++) ev.push(...this.reel[i]!.ev.filter((e) => e.t !== 'over'));
+    for (let i = from + 1; i <= to; i++) ev.push(...this.reel[i]!.ev.filter((e) => e.t !== 'over' && e.t !== 'pick' && e.t !== 'warn'));
     if (to > 0) this.before(to - 1);
     this.alpha = 1 - (to - this.at);
   }

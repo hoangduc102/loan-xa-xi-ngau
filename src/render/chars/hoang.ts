@@ -315,7 +315,7 @@ function act(r: Rig): void {
     case 2: // burp: the whole face points at the sky
       s.puff = pre;
       s.belly = pre;
-      s.tilt = 0.25 * pre - 0.92 * go;
+      s.tilt = 0.25 * pre - 1.15 * go;
       s.open = go * (0.85 + 0.12 * Math.sin(t * 60));
       s.eyes = go > 0.4 ? 'shut' : 'strain';
       s.hy = 3 * go;
@@ -427,6 +427,20 @@ function act(r: Rig): void {
       s.curl = mix(s.curl, 3, go);
       break;
   }
+  if (r.armed) {
+    // A found weapon is drawn at r.pf, whatever the body does around it.
+    const x = r.pf[0] - s.dx;
+    const y = r.pf[1] + 36 - s.dy;
+    s.fx = x * Math.cos(s.turn) + y * Math.sin(s.turn);
+    s.fy = y * Math.cos(s.turn) - x * Math.sin(s.turn) - 36;
+    s.pick = 0;
+  }
+}
+
+/** Turned and moved with the whole body, on top of what the shared pose does. */
+function whole(p: Pen, draw: () => void): void {
+  if (s.turn || s.dx || s.dy) p.at(s.dx, s.dy - 36, s.turn, () => p.at(0, 36, 0, draw));
+  else draw();
 }
 
 // ---- head ---------------------------------------------------------------------------------------
@@ -510,7 +524,7 @@ function eye(p: Pen, r: Rig, n: number): void {
     g.ellipse(x, y, rad - 1.9, rad * 1.04 - 1.9, 0, 0, TAU);
     g.clip();
     const sad = mood === 'sad';
-    const l = y - rad * (sad ? 0.4 : near ? 0.66 : 0.42);
+    const l = y - rad * (sad ? 0.4 : k === 'cross' ? 0.5 : near ? 0.86 : 0.58);
     const lean = sad ? 4.5 * side : near ? -1.4 : 1.2;
     g.beginPath();
     g.moveTo(x - 16, y - 20);
@@ -549,8 +563,8 @@ function skull(p: Pen, r: Rig): void {
   // Snot bubble: grows and shrinks with his breath, gone while he is busy with that nostril.
   if (r.move !== 9 && r.move !== 4 && s.puff < 0.3) {
     const b = 0.5 - 0.5 * Math.cos(t * 2.1);
-    const q = 4.4 + b * 8;
-    p.at(41 + q * 0.5, -4 + q * 0.84, 0, () => {
+    const q = 4.6 + b * 8;
+    p.at(37.5 + q * 0.2, -3.4 + q * 0.95, 0, () => {
       p.shape(SNOT, (g) => g.ellipse(0, 0, q, q * 0.96, 0, 0, TAU), 3);
       p.detail((g) => {
         blob(g, '#fff', -q * 0.32, -q * 0.36, q * 0.3, q * 0.22, -0.6);
@@ -572,10 +586,15 @@ function tooth(p: Pen, x: number, y: number, len: number, rot: number): void {
   }));
 }
 
+const GROW = 0.12; // the mouth outgrows him
+const tip = (): number => -clamp(s.open) * 1.12;
+const headX = (r: Rig): number => r.head[0] - 4 + s.hx;
+const headY = (r: Rig): number => r.head[1] - 9 + s.hy;
+
 function head(p: Pen, r: Rig): void {
   const { t, mood } = r;
   const o = clamp(s.open);
-  const up = -o * 1.12;
+  const up = tip();
   const down = o * 0.56;
   const around = (a: number, draw: () => void) => p.at(HX, HY, a, () => p.at(-HX, -HY, 0, draw));
 
@@ -769,15 +788,15 @@ function foot(p: Pen, x: number, y: number, color: string, rot = 0): void {
 function tail(p: Pen, x: number, y: number, r: Rig): void {
   if (!s.tail) {
     // Only a stump, and a small pop where the rest used to be
-    p.shape(GREEN, (g) => g.ellipse(x - 9, y + 1, 9, 7, 0.2, 0, TAU));
+    p.shape(GREEN, (g) => g.ellipse(x - 13, y - 5, 10, 7.6, 0.4, 0, TAU));
     p.detail((g) => {
       g.lineCap = g.lineJoin = 'round';
-      blob(g, '#FFC3B0', x - 14, y + 1.6, 3, 4, 0.2);
+      blob(g, '#FFC3B0', x - 18, y - 6.4, 3.2, 4.4, 0.4);
       if (r.hit > 0) {
         const e = 8 + r.hit * 10;
         for (let i = 0; i < 5; i++) {
           const a = Math.PI + (i - 2) * 0.5;
-          stroke(g, 4, C.ink, () => { g.moveTo(x - 16 + Math.cos(a) * e, y + Math.sin(a) * e); g.lineTo(x - 16 + Math.cos(a) * (e + 9), y + Math.sin(a) * (e + 9)); });
+          stroke(g, 4, C.ink, () => { g.moveTo(x - 20 + Math.cos(a) * e, y - 6 + Math.sin(a) * e); g.lineTo(x - 20 + Math.cos(a) * (e + 9), y - 6 + Math.sin(a) * (e + 9)); });
         }
       }
     });
@@ -859,8 +878,8 @@ function shorts(p: Pen, r: Rig, x: number, y: number): void {
 function lizard(p: Pen, r: Rig): void {
   const bx = r.body[0] - 1;
   const by = r.body[1] - 6;
-  const hx = r.head[0] - 4 + s.hx;
-  const hy = r.head[1] - 9 + s.hy;
+  const hx = headX(r);
+  const hy = headY(r);
   const rot = r.headRot + s.tilt;
   const nx = hx + Math.sin(rot) * -10;
   const ny = hy + 15;
@@ -915,7 +934,7 @@ function lizard(p: Pen, r: Rig): void {
   if (above) arm();
 
   // A finger at work belongs over the face; so does an arm that crosses in front.
-  p.at(hx, hy, rot, () => head(p, r), 1 + 0.12 * clamp(s.open)); // the mouth outgrows him
+  p.at(hx, hy, rot, () => head(p, r), 1 + GROW * clamp(s.open));
   p.detail((g) => {
     // Melt the nape into the back
     g.beginPath();
@@ -951,9 +970,9 @@ function puffs(p: Pen, r: Rig, bx: number, by: number): void {
     const [hx, hy] = r.head;
     const e = 1 - s.go;
     for (let i = 0; i < 3; i++) {
-      const a = -0.75 + i * 0.5;
-      const d = 14 + (r.hit * 0.5 + e) * 26;
-      p.at(hx + 44 + Math.cos(a) * d, hy - 6 + Math.sin(a) * d, a + 1.57, () => p.shape('#BFE36A', (g) => dropPath(g, 0, 0, 4.6 * s.go), 2.8));
+      const a = -0.95 + i * 0.8;
+      const d = 18 + (r.hit * 0.5 + e) * 26;
+      p.at(hx + 44 + Math.cos(a) * d, hy - 6 + Math.sin(a) * d, a + 1.57, () => p.shape('#BFE36A', (g) => dropPath(g, 0, 0, 5.6 * s.go), 3));
     }
   } else if (r.move === 10 && r.wind >= 1 && s.go > 0.05) {
     for (let i = 0; i < 6; i++) {
@@ -971,8 +990,18 @@ function puffs(p: Pen, r: Rig, bx: number, by: number): void {
 
 function draw(p: Pen, r: Rig): void {
   act(r);
-  if (s.turn || s.dy) p.at(s.dx, s.dy - 36, s.turn, () => p.at(0, 36, 0, () => lizard(p, r)));
-  else lizard(p, r);
+  whole(p, () => lizard(p, r));
+}
+
+/** For what he wears: the frame of the tipping skull, or of the body. */
+export function wearing(p: Pen, r: Rig, skullToo: boolean, draw: () => void): void {
+  act(r);
+  whole(p, () => {
+    if (!skullToo) return draw();
+    p.at(headX(r), headY(r), r.headRot + s.tilt, () => {
+      p.at(HX, HY, tip(), () => p.at(-HX, -HY, 0, draw));
+    }, 1 + GROW * clamp(s.open));
+  });
 }
 
 // ---- strike effects ------------------------------------------------------------------------------
@@ -1037,10 +1066,10 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     }
     case 2: {
       // The burp climbs out of the mouth and spreads
-      const top = h.y - 8 - e * 16;
-      gas(g, h.x + 12, h.y + 38, 13 * f + 3, 0);
-      gas(g, h.x - 24 * e, top + 22, 17 + 6 * e, 1);
-      gas(g, h.x + 28 * e, top + 18, 16 + 7 * e, 2);
+      const top = h.y - 20 - e * 16;
+      gas(g, h.x + 9, h.y + 20, 9 * f + 2, 0);
+      gas(g, h.x - 24 * e, top + 18, 15 + 5 * e, 1);
+      gas(g, h.x + 26 * e, top + 15, 14 + 6 * e, 2);
       gas(g, h.x + 2, top, 21 + 14 * e, 3 + k);
       g.save();
       g.translate(h.x + 2, top + 2);
@@ -1069,12 +1098,11 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     }
     case 5: {
       const last = h.r > 40;
-      const jaw = last ? 1 - clamp(k * 2.2) : 0.5 + 0.5 * Math.sin(t * 60);
-      for (const side of [-1, 1]) {
+      if (last) for (const side of [-1, 1]) {
         g.save();
         g.translate(h.x + 14, h.y - 6);
         g.scale(1, side);
-        swoosh(g, 0, 12 - jaw * 16, h.r * (last ? 1.02 : 0.95), -1.3, -0.15, (last ? 15 : 9) * f, last ? TONGUE : '#FFC3D6');
+        swoosh(g, 0, -4 + 14 * clamp(k * 2.2), h.r * 1.02, -1.35, 0.1, 17 * f, TONGUE);
         g.restore();
       }
       for (let i = 0; i < 4; i++) {
@@ -1103,17 +1131,20 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     case 11: {
       // The tongue goes round like a rope
       const a = 0.5 - e * TAU * 1.5;
-      const [mx, my] = [4, -52];
-      const reach = h.r * (0.35 + 0.65 * clamp(k * 4));
+      const [mx, my] = [4, -50];
+      const reach = h.r * (0.7 + 0.3 * clamp(k * 4));
+      // The root stays in the mouth of a body that turns too (twice per move, see rig.ts).
+      const face = Math.cos(((at - first) / (m.total - first)) * Math.PI * 4);
       for (let i = 0; i <= N; i++) {
         const q = i / N;
         const b = a + q * 2.7;
-        const d = reach * Math.sin((q * Math.PI) / 2);
-        X[i] = mx + Math.cos(b) * d;
-        Y[i] = my + 4 + Math.sin(b) * d * 0.62;
+        const d = reach * (0.75 + 0.25 * q);
+        const j = clamp(q * 2.1);
+        const l = j * j * (3 - 2 * j);
+        X[i] = mix(20 * face, mx + Math.cos(b) * d, l);
+        Y[i] = mix(-56, my + Math.sin(b) * d * 0.62, l);
         W[i] = 8 + 3 * q * q;
       }
-      swoosh(g, mx, my + 4, h.r * 1.02, a + 2.9, a + 4.4, 8 * f, '#FFC3D6');
       g.beginPath();
       ribbonPath(g);
       g.strokeStyle = C.cream;
