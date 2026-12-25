@@ -5,7 +5,7 @@ import { BOMB_RADIUS, DURIAN_RADIUS, ITEM_NAMES } from '../game/data.ts';
 import { scaleOf } from '../game/sim.ts';
 import { DURIAN, ATTACK, FREE, OUT, OVER, STUN, type Ev, type State } from '../game/types.ts';
 import { C, INK_W, STICKER_W, type DrawBuffs, type Effects } from './contracts.ts';
-import { bakeAll, dots, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
+import { bakeAll, dots, fine, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
 
 type G = CanvasRenderingContext2D;
 type Art = () => Sprite;
@@ -400,7 +400,7 @@ function bakeWord(i: number): Sprite {
   const total = widths.reduce((a, b) => a + b, 0);
   const hw = total / 2 + 22;
   const hh = size * 0.95 + 14;
-  const res = 2;
+  const res = fine(2);
   const c = document.createElement('canvas');
   c.width = Math.ceil(hw * 2 * res);
   c.height = Math.ceil(hh * 2 * res);

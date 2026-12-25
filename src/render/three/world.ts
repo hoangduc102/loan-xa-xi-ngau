@@ -69,8 +69,43 @@ function nearFirst(scene: THREE.Object3D): void {
   });
 }
 
-/** Returns null when WebGL is not available; the caller then uses the flat 2D stage. */
-export function createWorld(canvas: HTMLCanvasElement): World | null {
+/**
+ * A material used by single and by instanced meshes makes three.js look its shader up again every
+ * time it goes from one to the other, dozens of times a frame. Instanced meshes get their own copy.
+ */
+const copies = new Map<THREE.Material, THREE.Material>();
+function apart(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.InstancedMesh)) return;
+    const own = o.material as THREE.Material;
+    if (own.transparent) return; // clouds and the like already have one to themselves
+    let copy = copies.get(own);
+    if (!copy) {
+      copy = own.clone();
+      copy.onBeforeCompile = own.onBeforeCompile;
+      copy.customProgramCacheKey = own.customProgramCacheKey;
+      copies.set(own, copy);
+    }
+    o.material = copy;
+  });
+}
+
+/** Gives the memory of an arena back. Materials are shared and stay. */
+function discard(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    const map = (o.material as THREE.MeshBasicMaterial).map;
+    if (map) map.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+  });
+}
+
+/**
+ * Returns null when WebGL is not available; the caller then uses the flat 2D stage. A `frugal`
+ * world, for phones, builds an arena when a match goes there and keeps no more than two.
+ */
+export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -91,10 +126,10 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
   sun.position.set(-500, 900, 900);
   scene.add(sun);
 
-  /** Puts a finished part into the scene. */
+  /** Makes a finished part ready for the scene. Only what is on show is ever in there. */
   const settle = (piece: Piece): Piece => {
-    scene.add(piece.root);
     nearFirst(piece.root);
+    apart(piece.root);
     return piece;
   };
   // Every part is big. They come one per frame when somebody is waiting, or ahead of time from
@@ -102,39 +137,58 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
   let scenery: Piece | null = null;
   let cake: Piece | null = null;
   let crates: Piece | null = null;
-  const nextPart = (): boolean => {
-    if (!scenery) scenery = settle(createScenery());
-    else if (!cake) cake = settle(createPlatforms());
-    else if (!crates) crates = settle(createCrates());
+  const nextPart = (cakes: boolean): boolean => {
+    if (!crates) crates = settle(createCrates());
+    else if (cakes && !scenery) scenery = settle(createScenery());
+    else if (cakes && !cake) cake = settle(createPlatforms());
     else return false;
     return true;
   };
   const makers = new Map<number, () => Piece>();
-  const arenas = new Map<number, Piece>();
+  const arenas = new Map<number, Piece>(); // in the order they were last used
   const blocks = new Map<number, Piece>();
   const arenaOf = (map: number): Piece => {
     const make = makers.get(map);
     let piece = arenas.get(map);
     if (!piece && make) {
       try {
-        arenas.set(map, (piece = settle(make())));
+        piece = settle(make());
       } catch (e) {
         console.warn('arena', map, e); // the blocks will do
         makers.delete(map);
       }
     }
-    if (piece) return piece;
-    piece = blocks.get(map) ?? settle(createBlocks(map));
-    blocks.set(map, piece);
+    if (!piece) {
+      piece = blocks.get(map) ?? settle(createBlocks(map));
+      blocks.set(map, piece);
+      return piece;
+    }
+    arenas.delete(map);
+    arenas.set(map, piece);
+    for (const [old, p] of arenas) {
+      if (!frugal || arenas.size <= 2) break;
+      arenas.delete(old);
+      scene.remove(p.root);
+      discard(p.root);
+    }
     return piece;
   };
+  let shown: (Piece | null)[] = [];
+  let at = -1;
+  let own: Piece | null = null;
   /** Shows what belongs to this map and moves it. */
   const show = (map: number, t: number, s: State) => {
-    const own = map < CAKE_MAPS ? null : arenaOf(map);
-    if (scenery) scenery.root.visible = !arenas.has(map);
-    if (cake) cake.root.visible = !own;
-    for (const list of [arenas, blocks]) for (const p of list.values()) p.root.visible = p === own;
-    for (const p of [scenery?.root.visible ? scenery : null, own ?? cake, crates]) p?.update?.(t, s);
+    if (map !== at || (map >= CAKE_MAPS && !arenas.has(map))) {
+      at = map;
+      own = map < CAKE_MAPS ? null : arenaOf(map);
+    }
+    const next = [arenas.has(map) ? null : scenery, own ?? cake, crates];
+    if (next.some((p, i) => p !== shown[i])) {
+      for (const p of shown) if (p) scene.remove(p.root);
+      for (const p of next) if (p) scene.add(p.root);
+      shown = next;
+    }
+    for (const p of next) p?.update?.(t, s);
   };
 
   const camera = new THREE.PerspectiveCamera();
@@ -180,8 +234,9 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       );
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       light(s);
-      nextPart();
-      show(arena(s), t, s);
+      const map = arena(s);
+      nextPart(map < CAKE_MAPS || !makers.has(map));
+      show(map, t, s);
       renderer.render(scene, camera);
     },
     async prepare(idle) {
@@ -193,20 +248,22 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
        * enough to be felt when a match moves there. So each mesh is drawn once beforehand, a few
        * at a time, into a single pixel that the next real frame paints over.
        */
+      const lone = new THREE.PerspectiveCamera(60, 1, 1, 1e5);
+      lone.position.z = EYE_Z;
+      lone.updateMatrixWorld();
+      lone.layers.set(1);
+      air.layers.enable(1);
+      sun.layers.enable(1);
+      const size = new THREE.Vector2();
       const warm = async (root: THREE.Object3D) => {
         const parts: THREE.Object3D[] = [];
         root.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o); });
-        const lone = new THREE.PerspectiveCamera(60, 1, 1, 1e5);
-        lone.position.z = EYE_Z;
-        lone.updateMatrixWorld();
-        lone.layers.set(1);
-        air.layers.enable(1);
-        sun.layers.enable(1);
         for (let i = 0; i < parts.length; i += 3) {
           await pause(24);
           const some = parts.slice(i, i + 3);
-          const was = [root.visible, ...some.map((o) => o.frustumCulled)] as const;
-          root.visible = true;
+          const culled = some.map((o) => o.frustumCulled);
+          const alone = root.parent === null;
+          if (alone) scene.add(root);
           for (const o of some) {
             o.layers.enable(1);
             o.frustumCulled = false;
@@ -216,12 +273,12 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
           renderer.setViewport(0, 0, 1, 1);
           renderer.render(scene, lone);
           renderer.setScissorTest(false);
-          const size = renderer.getSize(new THREE.Vector2());
+          renderer.getSize(size);
           renderer.setViewport(0, 0, size.x, size.y);
-          root.visible = was[0];
+          if (alone) scene.remove(root);
           some.forEach((o, n) => {
             o.layers.disable(1);
-            o.frustumCulled = was[n + 1]!;
+            o.frustumCulled = culled[n]!;
           });
         }
       };
@@ -229,7 +286,8 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       for (const [map, load] of Object.entries(ARENAS)) {
         load().then(({ create }) => makers.set(Number(map), create), (e: unknown) => console.warn('arena', map, e));
       }
-      do await pause(60); while (nextPart());
+      if (frugal) return; // the ready-steady of a match is long enough to build one arena
+      do await pause(60); while (nextPart(true));
       await warm(scenery!.root);
       await warm(cake!.root);
       for (let map = CAKE_MAPS; map < MAPS.length; map++) {
@@ -239,7 +297,6 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
         const known = arenas.has(map);
         const piece = arenaOf(map);
         if (known) continue; // a match has already been there
-        piece.root.visible = false;
         await warm(piece.root);
       }
     },

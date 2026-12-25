@@ -56,10 +56,10 @@ for (const i of q.get('f')?.split(',').map(Number) ?? [0]) {
   c.width = W; c.height = h;
   document.body.append(name, c);
   const t0 = performance.now();
-  const world = createWorld(c);
+  const world = createWorld(c, false);
   const ms = performance.now() - t0;
   world.resize(W, h, 1);
-  if (map > 2) await world.prepare();
+  if (map > 2) await world.prepare(() => true);
   if (q.has('lights')) relight(map);
   const cam = { x, y, zoom: (zoom * h) / 720 };
   for (let k = 0; k < 160; k++) world.render(cam, state, T); // lets the eye settle

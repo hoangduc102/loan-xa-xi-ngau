@@ -373,10 +373,22 @@ const skillArt = (char: CharId): Sprite => word('s' + char, () =>
   lettering([nameOf(char)], [char === 'vit' ? C.mung : THEMES[char].accent], 1e4, 54, 2, 0.05));
 const shoutArt = (kind: 'meteor' | 'bigbread'): Sprite => word(kind, () => lettering([SHOUTS[kind][0]], [SHOUTS[kind][1]], 1e4, 104, 1.5, 0.07));
 
+let present: readonly CharId[] = [];
+
+/**
+ * The big titles of the ultimates are large pictures, so only those of the fighters in the match
+ * are kept. Called when a match starts, and again when a mask or mirror brings somebody new.
+ */
+export function warmTitles(chars: readonly CharId[]): void {
+  for (const char of present) if (!chars.includes(char)) words.delete('u' + char);
+  present = [...new Set(chars)];
+  if (warm) void inTurns(present.map((char) => () => titleArt(char)));
+}
+
 function bakeWords(): void {
   void inTurns([
-    ...(Object.keys(THEMES) as CharId[]).flatMap((char) => [() => titleArt(char), () => skillArt(char)]),
-    () => shoutArt('meteor'), () => shoutArt('bigbread'),
+    ...(Object.keys(THEMES) as CharId[]).map((char) => () => skillArt(char)), () => shoutArt('meteor'), () => shoutArt('bigbread'),
+    ...present.map((char) => () => titleArt(char)),
   ]);
 }
 

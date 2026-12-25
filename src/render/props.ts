@@ -29,6 +29,13 @@ interface Look {
   res?: number; // pixels per world unit
 }
 
+/**
+ * Pixels per unit a drawing gets. A phone shows a unit on about one pixel, so twice that would
+ * only fill its memory, which is what a browser runs out of first there.
+ */
+const SMALL = matchMedia('(max-width: 950px), (max-height: 520px)').matches;
+export const fine = (res: number): number => (SMALL ? Math.max(Math.min(res, 1.05), res * 0.6) : res);
+
 const SHEET = 1024;
 let sheet: G | null = null;
 let penX = 0;
@@ -107,7 +114,8 @@ function bakePen(g: G, sticker: boolean, ink: number, border: number): Pen {
 }
 
 export function bake(x0: number, y0: number, x1: number, y1: number, paint: Paint, look: Look = {}): Sprite {
-  const { ink = 4, border = 12, res = 2 } = look;
+  const { ink = 4, border = 12 } = look;
+  const res = fine(look.res ?? 2);
   const w = x1 - x0;
   const h = y1 - y0;
   const sw = Math.ceil(w * res);

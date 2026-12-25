@@ -14,7 +14,7 @@ import {
 } from '../game/types.ts';
 import { C, type FxLayer, type Pen } from './contracts.ts';
 import { gleam, itemArt, newItemIcon, ricecake } from './items-new.ts';
-import { bake, dots, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
+import { bake, dots, line, oval, put, sprite, type Paint, type Sprite, fine } from './props.ts';
 
 type G = CanvasRenderingContext2D;
 export type Art = () => Sprite;
@@ -991,7 +991,8 @@ let souls: (Sprite | null)[] = [];
 let soulsOf = -1;
 
 /** Bouncy sticker letters with a paler top half, matching the hit words in effects.ts. */
-function bakeWord(text: string, color: string, size: number, res: number): Sprite {
+function bakeWord(text: string, color: string, size: number, sharp: number): Sprite {
+  const res = fine(sharp);
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const chars = Array.from(text.normalize('NFC'));

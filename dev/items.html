@@ -249,7 +249,7 @@ function crates() {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   document.body.append('Thùng, bản 3D', canvas);
-  const world = createWorld(canvas);
+  const world = createWorld(canvas, false);
   world.resize(W, H, 1);
   // The last one is running. The picture is copied at once because the drawing buffer is cleared afterwards.
   for (let n = 0; n < 40; n++) {

@@ -11,6 +11,7 @@ import { LocalPlay, TICK, type Play } from './play.ts';
 import { book, watch } from './progress.ts';
 import { setCast } from './render/cast.ts';
 import { drawPortrait } from './render/fighter.ts';
+import { warmTitles } from './render/skill-fx.ts';
 import { Recorder, Replay } from './replay.ts';
 import { FLOORS, towerMatch, type Climb } from './tower.ts';
 import { createTouch, goFullscreen, usingTouch } from './touch.ts';
@@ -73,6 +74,7 @@ let known = ''; // the characters whose names are on show
 /** Names over the heads. Masks and mirrors change who is who, so this can happen mid-match. */
 function introduce(s: State, who: Play['who'], me: number): void {
   known = s.fighters.map((f) => f.char).join();
+  warmTitles(s.fighters.map((f) => f.char));
   setCast(me, s.fighters.map((_, i) => nameOf(s, who, i)), s.fighters.map((f) => f.team), s.fighters.length > 2 || online.active, who.map((w) => w.hat));
 }
 
@@ -363,7 +365,7 @@ document.addEventListener('visibilitychange', () => {
 resize();
 leaveMatch('menu');
 requestAnimationFrame(frame);
-requestAnimationFrame(() => setTimeout(() => buildStage(() => screen !== 'match'))); // after the first picture of the menu
+requestAnimationFrame(() => setTimeout(() => void buildStage(() => screen !== 'match'))); // after the first picture of the menu
 
 const back = online.returning();
 const invited = Online.invited();

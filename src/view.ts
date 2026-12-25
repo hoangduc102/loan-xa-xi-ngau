@@ -19,7 +19,7 @@ import { createSkillFx, warmSkills } from './render/skill-fx.ts';
 import { drawSkillShot } from './render/skill-shots.ts';
 import { createStage } from './render/stage.ts';
 import { createStatusFx, drawStatus } from './render/status.ts';
-import { createWorld, type World } from './render/three/world.ts';
+import type { World } from './render/three/world.ts';
 import { drawWeapon } from './render/weapons.ts';
 import { usingTouch } from './touch.ts';
 
@@ -42,6 +42,9 @@ let scale = 1; // device pixels per world unit at zoom 1
 let play: Play;
 let state: State;
 
+/** Phones: less memory, smaller pictures. */
+const small = matchMedia('(max-width: 950px), (max-height: 520px)');
+
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 /** A new match: forget the effects of the old one. */
@@ -57,9 +60,16 @@ export function showMatch(p: Play): void {
  * Afterwards the sprites of skills and items are baked, and the other arenas built, while the
  * player is still choosing (`idle`).
  */
-export function buildStage(idle: () => boolean): void {
+export async function buildStage(idle: () => boolean): Promise<void> {
   // ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
-  world = new URLSearchParams(location.search).has('2d') ? null : createWorld(worldCanvas);
+  if (!new URLSearchParams(location.search).has('2d')) {
+    try {
+      const { createWorld } = await import('./render/three/world.ts');
+      world = createWorld(worldCanvas, small.matches);
+    } catch (e) {
+      console.warn('3d', e);
+    }
+  }
   if (!world) stage = createStage();
   resize();
   setTimeout(warmItems, 300);
@@ -123,6 +133,7 @@ function updateCamera(dt: number, cover: number, foot: number): void {
 
 /** Draws the current match; `t` is the animation clock in seconds. */
 export function draw(t: number): void {
+  frameNo++;
   state = play.state;
   const w = canvas.width;
   const h = canvas.height;
@@ -187,6 +198,48 @@ function drawShadow(f: Fighter): void {
   g.fill();
 }
 
+/** The fighter with everything that hangs on them. */
+function dress(on: CanvasRenderingContext2D, f: Fighter, x: number, y: number, t: number): void {
+  for (const front of [false, true]) {
+    if (front) drawFighter(on, f, x, y, look);
+    on.save();
+    on.translate(x, y);
+    drawBuffs(on, f, t, front);
+    drawStatus(on, f, t, front);
+    on.restore();
+  }
+}
+
+// A fighter is some two hundred strokes. Where that is too much for every frame, each of them is
+// drawn on every other frame only, into a picture of their own that follows them at full speed.
+const CELL = { x: 300, y: 330, w: 600, h: 450 };
+interface Cell { g: CanvasRenderingContext2D; zoom: number; act: number; frame: number }
+const cells: Cell[] = [];
+let frameNo = 0;
+
+const thrifty = (): boolean => rung > 0 || (small.matches && state.fighters.length > 2);
+
+function stamp(f: Fighter, i: number, x: number, y: number, t: number): void {
+  const cell = (cells[i] ??= { g: document.createElement('canvas').getContext('2d')!, zoom: 0, act: -1, frame: -9 });
+  const zoom = Math.min(1.6, Math.ceil(view.zoom * 8) / 8); // steps, or every zoom would need a new canvas
+  const kind = f.act * 32 + f.move;
+  if (cell.zoom !== zoom || cell.act !== kind || frameNo - cell.frame > 1) {
+    const c = cell.g;
+    if (cell.zoom !== zoom) {
+      c.canvas.width = Math.ceil(CELL.w * zoom);
+      c.canvas.height = Math.ceil(CELL.h * zoom);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.setTransform(zoom, 0, 0, zoom, CELL.x * zoom, CELL.y * zoom);
+    c.globalAlpha = 1;
+    dress(c, f, 0, 0, t);
+    // Not all on the same frame.
+    Object.assign(cell, { zoom, act: kind, frame: cell.act === kind ? frameNo : frameNo - (i % 2) });
+  }
+  g.drawImage(cell.g.canvas, x - CELL.x, y - CELL.y, CELL.w, CELL.h);
+}
+
 const look = { t: 0, sub: 0, won: false, hat: 0, weapon: drawWeapon };
 
 function drawOne(f: Fighter, i: number, t: number): void {
@@ -195,21 +248,12 @@ function drawOne(f: Fighter, i: number, t: number): void {
   const [bx, by] = [play.beforeX[i]!, play.beforeY[i]!];
   const x = bx + (f.x - bx) * alpha + (play.slipX?.[i] ?? 0);
   const y = by + (f.y - by) * alpha + (play.slipY?.[i] ?? 0);
-  g.save();
-  g.translate(x, y);
-  drawBuffs(g, f, t, false);
-  drawStatus(g, f, t, false);
-  g.restore();
   look.t = t;
   look.sub = alpha - 1;
   look.hat = cast.hats[i] ?? 0;
   look.won = state.phase === OVER && f.team === state.winner;
-  drawFighter(g, f, x, y, look);
-  g.save();
-  g.translate(x, y);
-  drawBuffs(g, f, t, true);
-  drawStatus(g, f, t, true);
-  g.restore();
+  if (thrifty() && !f.boss) stamp(f, i, x, y, t);
+  else dress(g, f, x, y, t);
   if (play.me < 0) return;
   const top = y - 40 - 88 * scaleOf(f);
   if (i === play.me) drawMarker(x, top, t, cast.tints[i]!);
@@ -281,9 +325,10 @@ export function resize(): void {
 
 /**
  * Largest canvases, in pixels, per quality step: the sticker layer, then the 3D layer, which
- * is soft and pale and hides a lower resolution well. After the last step comes the flat stage.
+ * is soft and pale and hides a lower resolution well. The first step down only draws the fighters
+ * less often (see stamp). After the last step comes the flat stage.
  */
-const QUALITY = [[3_700_000, 1_600_000], [2_100_000, 1_100_000], [1_300_000, 700_000]] as const;
+const QUALITY = [[3_700_000, 1_600_000], [3_700_000, 1_600_000], [2_100_000, 1_100_000], [1_300_000, 700_000]] as const;
 let rung = 0;
 let pace = TICK; // smoothed frame time
 let slowFor = -4000; // loading is always bumpy: do not judge the first seconds
