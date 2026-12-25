@@ -10,8 +10,8 @@ import {
 } from './types.ts';
 
 export type Level = 0 | 1 | 2;
-/** Easy, normal, hard, and 3 for the giant. -1 is the training dummy, which only stands there. */
-export type Brain = Level | -1 | 3;
+/** Easy, normal, hard; 3 to 5 the same for giants. -1 is the training dummy, which only stands there. */
+export type Brain = Level | -1 | 3 | 4 | 5;
 
 interface Skill {
   think: number; // ticks between decisions
@@ -29,7 +29,9 @@ const SKILLS: readonly Skill[] = [
   { think: 34, attack: 0.03, dodge: 0.05, heavy: 120, loot: 0.35, slip: 0.9, skill: 0.006, ult: 0.006, trick: 0.002 },
   { think: 17, attack: 0.1, dodge: 0.28, heavy: 80, loot: 0.6, slip: 0.5, skill: 0.02, ult: 0.03, trick: 0.006 },
   { think: 7, attack: 0.34, dodge: 0.62, heavy: 60, loot: 0.8, slip: 0, skill: 0.06, ult: 0.12, trick: 0.014 },
-  { think: 14, attack: 0.16, dodge: 0, heavy: 50, loot: 0.15, slip: 0, skill: 0.05, ult: 0.1, trick: 0.01 },
+  { think: 40, attack: 0.022, dodge: 0, heavy: 90, loot: 0.1, slip: 0.5, skill: 0.006, ult: 0.01, trick: 0.003 },
+  { think: 20, attack: 0.085, dodge: 0, heavy: 65, loot: 0.12, slip: 0.1, skill: 0.025, ult: 0.05, trick: 0.006 },
+  { think: 12, attack: 0.17, dodge: 0.1, heavy: 52, loot: 0.15, slip: 0, skill: 0.05, ult: 0.12, trick: 0.01 },
 ];
 
 export interface BotMind {

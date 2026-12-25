@@ -107,7 +107,7 @@ export function createHud(kit: Kit) {
       c.dmg = dmg;
     }
     if (f.lives !== c.left) {
-      const most = Math.max(st.rules.lives + (f.boss ? 1 : 0), f.lives);
+      const most = Math.max(f.boss ? 1 : st.rules.lives, f.lives, c.lives.childElementCount * (c.left >= 0 ? 1 : 0));
       if (c.lives.childElementCount !== most) c.lives.replaceChildren(...Array.from({ length: most }, () => h('i')));
       Array.from(c.lives.children).forEach((dot, k) => dot.classList.toggle('on', k < f.lives));
       c.lives.setAttribute('aria-label', `Còn ${f.lives} mạng`);

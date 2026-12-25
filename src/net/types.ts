@@ -25,7 +25,7 @@ export function lineup(mode: Mode, chars: readonly CharId[]): Slot[] {
 }
 
 /** The computer behind a fighter: giants have a mind of their own. */
-export const brainOf = (slot: Slot, level: Level): Brain => (slot.boss ? 3 : level);
+export const brainOf = (slot: Slot, level: Level): Brain => (slot.boss ? ((3 + level) as Brain) : level);
 
 /** What the host, or a player alone, can set up before a match. */
 export interface Options {

@@ -117,7 +117,7 @@ function newFighter(s: Slot, at: { x: number; on: number }, plats: readonly Plat
     char: s.char, team: s.team, x: at.x, y: plats[at.on]!.y, vx: 0, vy: 0, face: at.x < 0 ? 1 : -1, on: at.on,
     jumps: CHARS[s.char].airJumps, coyote: 0, hop: 0, fast: 0, drop: 0, downT: 0, rec: 0, airDodge: 0,
     act: FREE, af: 0, move: 0, mask: 0, stun: 0, combo: 0, stop: 0, inv: 0, dodgeCd: 0,
-    prev: 0, buf: 0, bufT: 0, dmg: 0, lives: s.lives ?? rules.lives + (s.boss ? 1 : 0), weapon: 0, hammer: 0, chiliT: 0, bunT: 0,
+    prev: 0, buf: 0, bufT: 0, dmg: 0, lives: s.lives ?? rules.lives, weapon: 0, hammer: 0, chiliT: 0, bunT: 0,
     charge: 0, burnT: 0, rootT: 0, iceT: 0, guardT: 0, balloonT: 0, crackT: 0, charm: 0, boss: s.boss ? 1 : 0, emote: 0, emoteT: 0,
     energy: 0, skillCd: 0, mixT: 0, mixK: 1, bombT: 0, danceT: 0, tinyT: 0, slowT: 0, magnetT: 0, mirrorT: 0, last: -1, lastT: 0,
     kos: 0, dealt: 0, opened: 0,
@@ -850,7 +850,7 @@ function resolveAttacks(s: State, ev: Ev[]): void {
         f.mask |= bit;
         const m = moveOf(f);
         const charged = m.charge ? 1 + (0.7 * f.charge) / m.charge.max : 1;
-        landed.push({ by, to, h, x, y, k: (f.bunT > 0 || f.boss ? 1.25 : 1) * charged });
+        landed.push({ by, to, h, x, y, k: (f.bunT > 0 ? 1.25 : f.boss ? 1.15 : 1) * charged });
       });
       for (const c of s.crates) {
         if (Math.abs(c.x - x) < r + CRATE_R && Math.abs(c.y - CRATE_R - y) < r + CRATE_R) openCrate(s, c, by, ev);
