@@ -127,6 +127,6 @@ export function logo(): Element {
 
 /** Fonts are measured by the canvas drawings, so they are asked for early. */
 export const fonts: Promise<unknown> = Promise.race([
-  Promise.all(['100px Coiny', '100px Bungee', '700 100px Mali'].map((f) => document.fonts.load(f, 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'))),
+  Promise.all(['100px Coiny', '100px Bungee', '700 100px Mali'].map((f) => document.fonts.load(f, 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'))).catch(() => undefined),
   new Promise((done) => setTimeout(done, 2500)),
 ]);

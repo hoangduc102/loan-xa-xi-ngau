@@ -42,11 +42,12 @@ export function loadChoice(): Choice {
   } catch {
     // Blocked storage or damaged data: start fresh.
   }
-  const mode = KINDS.find((k) => isMode(k.kind) && k.kind === v.mode)?.kind as Mode | undefined;
+  const kind = KINDS.find((k) => k.kind === v.kind)?.kind;
+  const mode = kind && isMode(kind) ? kind : KINDS.find((k) => isMode(k.kind) && k.kind === v.mode)?.kind as Mode | undefined;
   return {
     char: CHAR_IDS.find((id) => id === v.char) ?? 'li',
     level: v.level === 0 || v.level === 2 ? v.level : 1,
-    kind: KINDS.find((k) => k.kind === v.kind)?.kind ?? mode ?? '1v1',
+    kind: kind ?? mode ?? '1v1',
     mode: mode ?? '1v1',
     options: v.options ? readOptions(v.options) : DEFAULT_OPTIONS,
     hat: Number.isInteger(v.hat) && (v.hat as number) >= 0 ? (v.hat as number) : 0,

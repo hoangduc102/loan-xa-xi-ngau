@@ -672,6 +672,9 @@ kbd {
   .thumbs .stick { top: calc(100% - 104px); }
   .thumbs .pad { opacity: .95; }
   .thumbs .hud.crowd .wing { flex-direction: column; }
+  /* the gap between the two columns of cards is the only free place up there */
+  .thumbs .emotes { top: calc(44px + env(safe-area-inset-top)); right: auto; left: 50%; justify-items: center; transform: translateX(-50%); }
+  .thumbs .ping { top: calc(80px + env(safe-area-inset-top)); }
   .thumbs .card { flex: none; width: 100%; }
   .thumbs .hud.duel .wing { flex: 1; }
   .thumbs .hud.crowd .wing:last-child { align-items: flex-end; }
