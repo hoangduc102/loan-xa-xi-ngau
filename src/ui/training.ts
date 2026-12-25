@@ -10,7 +10,7 @@ import type { Kit } from './kit.ts';
 
 export type Prop = 'crate' | 'clean' | 'map';
 
-const AIMS = ['', '← →', '↑', '↓'] as const;
+const AIMS = ['', '→', '↑', '↓'] as const;
 
 interface Entry { index: number; keys: string; when: string; move: Move }
 
@@ -38,7 +38,7 @@ function entries(id: CharId): Entry[] {
     let at = move.next;
     for (let n = 2; at !== undefined && n < 5; n++) {
       const extra = c.extra![at]!;
-      list.push({ index: EXTRA_INDEX + at, keys: Array(n).fill(i > 3 ? spc : atk).join(' '), when: 'bấm tiếp', move: extra });
+      list.push({ index: EXTRA_INDEX + at, keys: `${i > 3 ? spc : atk} ×${n}`, when: 'bấm tiếp', move: extra });
       at = extra.next;
     }
     if (move.counter) list.push({ index: EXTRA_INDEX + move.counter[2], keys: keys(i), when: 'khi bị đánh', move: c.extra![move.counter[2]]! });

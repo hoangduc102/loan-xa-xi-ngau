@@ -116,7 +116,7 @@ export function logo(): Element {
     return `<g transform="translate(${x} ${y}) rotate(${turn})">${block}${at(0, '#E0362C', `stroke="${C.ink}" stroke-width="7" paint-order="stroke"`)}</g>`;
   };
   const dice = [...'XÍNGẦU'].map((letter, i) => {
-    const [dy, turn] = [[4, -9], [-3, 6], [3, -5], [-2, 8], [5, -7], [-3, 9]][i]!;
+    const [dy, turn] = [[4, 7], [-3, -9], [3, 6], [-2, -7], [5, 9], [-3, -6]][i]!;
     const x = 8 + i * 76 + (i > 1 ? 14 : 0);
     return `<g transform="translate(${x + 32} ${150 + dy!}) rotate(${turn})"><g class="roll" style="--i:${i}">${dieBody(-32, -32, 64)}
       <text x="0" y="17" font-size="45" text-anchor="middle" fill="${i % 2 ? C.ink : '#E0362C'}">${letter}</text></g></g>`;
