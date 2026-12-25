@@ -209,7 +209,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
   // the viewport limits and does not always honour touch-action, so the touches are taken away.
   const mine = (e: Event) => {
     if (root.hidden || !e.cancelable) return;
-    if (e.target instanceof Element && e.target.closest('.pause-pad, .notes, .veil')) return; // those need their click
+    if (e.target instanceof Element && e.target.closest('.pause-pad, .notes, .veil, .emotes, .training')) return; // those need their click
     e.preventDefault();
   };
   for (const type of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) {
