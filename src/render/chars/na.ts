@@ -1,8 +1,10 @@
 // Mãng Cầu: custard-apple hair buns, pink áo bà ba, wooden clogs and a star lantern.
 
-import type { Hit, Move } from '../../game/moves.ts';
-import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
-import { aim, clamp, curve, dot, elbow, inked, mix, shinyEye, starPath, swirlEye, swoosh } from './li.ts';
+import type { Hit } from '../../game/moves.ts';
+import { C, type CharArt, type Pen, type Rig, type XY } from '../contracts.ts';
+import {
+  aim, clamp, curve, dot, elbow, gripping, inked, keyed, mix, phase, readPhase, shinyEye, starPath, streak, swirlEye, swoosh,
+} from './li.ts';
 
 type G = CanvasRenderingContext2D;
 
@@ -63,9 +65,59 @@ function lantern(p: Pen, r: Rig, hx: number, hy: number, dir: number): void {
         g.lineTo(Math.cos(a - 0.63) * 7.6, Math.sin(a - 0.63) * 7.6);
       }
       g.fill();
-      dot(g, '#FFF3B0', 0, 0, 4.4 + Math.sin(r.t * 6) * 0.5);
+      dot(g, '#FFF3B0', 0, 0, 4.4 + Math.sin(r.t * 6) * 0.5 + r.charge * 3);
+      if (r.charge > 0) {
+        // The fuse is burning.
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + r.t * 8;
+          const d = 24 + ((r.t * 4 + i * 0.4) % 1) * 12 * r.charge;
+          sparkle(g, i % 2 ? C.pink : C.mung, Math.cos(a) * d, Math.sin(a) * d, 4 + r.charge * 6, 2.4);
+        }
+      }
     });
   });
+}
+
+/** Hoa đăng: a paper lotus with a candle in it. */
+function lotus(p: Pen, x: number, y: number): void {
+  p.at(x, y, 0, () => {
+    p.shape(C.mung, (g) => g.ellipse(0, -13, 4.4, 7.4, 0, 0, 7), 3.4);
+    for (const a of [-0.95, 0.95, -0.45, 0.45, 0]) {
+      p.at(0, 3, a, () => p.shape(a ? C.pink : '#FFB3CC', (g) => {
+        g.moveTo(-3, 0);
+        g.quadraticCurveTo(-9.5, -10, 0, -19 + Math.abs(a) * 2);
+        g.quadraticCurveTo(9.5, -10, 3, 0);
+        g.closePath();
+      }, 3.2));
+    }
+    p.shape(C.leaf, (g) => g.ellipse(0, 4, 14, 4, 0, 0, 7), 3.4);
+  });
+}
+
+/** Đèn trời: the paper sky lantern that carries her up. */
+function skyLantern(p: Pen, x: number, y: number, k: number, t: number): void {
+  p.at(x, y, Math.sin(t * 5) * 0.05, () => {
+    p.shape(C.orange, (g) => {
+      g.moveTo(-17, 0);
+      g.bezierCurveTo(-24, -20, -31, -36, -24, -50);
+      g.quadraticCurveTo(0, -64, 24, -50);
+      g.bezierCurveTo(31, -36, 24, -20, 17, 0);
+      g.closePath();
+    });
+    p.detail((g) => {
+      g.beginPath();
+      g.moveTo(-9, -3);
+      g.bezierCurveTo(-16, -22, -14, -34, 0, -38);
+      g.bezierCurveTo(14, -34, 16, -22, 9, -3);
+      g.closePath();
+      g.fillStyle = C.mung;
+      g.fill();
+      star(g, 0, -40, 9.5, 0);
+      dot(g, '#FFF3B0', 0, -10 - Math.sin(t * 30) * 1.4, 4.6, 8);
+      curve(g, '#FFC48A', 3.6, -21, -44, -19, -51, -9, -54);
+    });
+    p.shape(WOOD, (g) => g.roundRect(-18, -3.6, 36, 6.6, 3), 3.4);
+  }, k);
 }
 
 // ---------------------------------------------------------------- body
@@ -379,65 +431,146 @@ function ribbon(g: G, color: string, x: number, y: number, a: number, len: numbe
   g.stroke();
 }
 
-function strike(g: G, r: Rig, h: Hit, m: Move): void {
+/** Light falling out of the lantern: from (x, y) along `a`, `w` wide at the far end. */
+function beam(g: G, x: number, y: number, a: number, len: number, w: number, k: number): void {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  const cone = (b: number) => {
+    g.beginPath();
+    g.moveTo(0, -8 * b);
+    g.lineTo(len, -w * b);
+    g.quadraticCurveTo(len + w * 0.42, 0, len, w * b);
+    g.lineTo(0, 8 * b);
+    g.closePath();
+  };
+  cone(1);
+  g.save();
+  g.globalAlpha *= 0.8;
+  inked(g, C.mung, 3.6);
+  g.restore();
+  cone(0.5);
+  g.fillStyle = '#FFF7CC';
+  g.fill();
+  // Bands of light running outwards.
+  g.strokeStyle = '#fff';
+  g.lineWidth = 4;
+  g.beginPath();
+  for (let i = 0; i < 2; i++) {
+    const u = (k * 2.5 + i * 0.5) % 1;
+    const b = mix(8, w, u) * 0.8;
+    g.moveTo(len * u, -b);
+    g.quadraticCurveTo(len * u + b * 0.4, 0, len * u, b);
+  }
+  g.stroke();
+  g.restore();
+}
+
+/** The lantern again, over its own light. */
+function lamp(g: G, x: number, y: number): void {
+  g.beginPath();
+  starPath(g, x, y, LANTERN_R, 9.2, 0);
+  inked(g, STAR, 3.6);
+  dot(g, '#FFF3B0', x, y, 7);
+}
+
+function firework(g: G, color: string, x: number, y: number, s: number, turn: number, core: boolean): void {
+  g.beginPath();
+  for (let j = 0; j < 8; j++) {
+    const b = (j / 8) * Math.PI * 2 + turn;
+    g.moveTo(x + Math.cos(b) * 7 * s, y + Math.sin(b) * 7 * s);
+    g.lineTo(x + Math.cos(b) * 20 * s, y + Math.sin(b) * 20 * s);
+  }
+  g.strokeStyle = C.ink;
+  g.lineWidth = 7.5;
+  g.stroke();
+  g.strokeStyle = color;
+  g.lineWidth = 3.8;
+  g.stroke();
+  if (core) star(g, x, y, 8 * s + 1, turn * 2);
+}
+
+function strike(g: G, r: Rig, h: Hit): void {
   const k = r.hit || 1;
+  const e = 1 - (1 - k) * (1 - k);
   const fade = clamp((1.15 - k) * 3, 0.25, 1);
   const { x, y } = h;
   const R = h.r;
   const alpha = g.globalAlpha;
   g.globalAlpha = alpha * fade;
 
-  if (m.pose === 'jab') {
-    const a = mix(0.1, 1.05, k);
-    ribbon(g, C.pandan, x - R * 0.3, y - R * 0.75, Math.PI + 0.2, 26);
-    swoosh(g, C.mung, x - R * 0.35, y, R * 1.3, R * 1.02, a - 2.1, a, 12);
-    star(g, x + R * 0.72, y + Math.sin(a) * R * 0.5, 10 + k * 3, k * 2);
-    sparkle(g, C.cream, x + R * 0.35, y - R * 0.95, 8);
-  } else if (m.pose === 'upper') {
-    const a = mix(-0.9, -0.2, k);
-    ribbon(g, C.pandan, x - R * 0.85, y + R * 0.2, 1.9, 28);
-    ribbon(g, C.pink, x + R * 0.85, y + R * 0.2, 1.25, 28);
-    swoosh(g, C.mung, x, y, R * 1.05, R * 1.02, a - 2.9, a, 12);
-    star(g, x + Math.cos(a) * R, y + Math.sin(a) * R, 11, k * 2);
-    sparkle(g, C.cream, x - R * 0.55, y - R * 0.85, 8);
-  } else if (m.pose === 'sweep') {
-    const a = mix(-0.4, 1.4, k);
-    swoosh(g, C.mung, x, y, R, R * 0.34, a - 3.9, a, 14);
-    swoosh(g, C.pink, x, y - 2, R * 0.72, R * 0.22, a - 0.6, a + 2.2, 9, 3.4);
-    star(g, x + Math.cos(a) * R * 0.98, y + Math.sin(a) * R * 0.34, 11, k * 3);
-    sparkle(g, C.cream, x - R * 0.7, y - R * 0.34, 8);
-    sparkle(g, C.cream, x + R * 0.5, y - R * 0.42, 7);
-  } else if (m.pose === 'spin') {
-    // Lantern circling the body: a tilted ring with the star at its head.
-    const a = k * (m.total > 40 ? 12 : 6) - 0.6;
-    const tall = m.rise ? 0.42 : 0.5;
-    swoosh(g, C.mung, x, y, R, R * tall, a - 2.6, a, 14);
-    swoosh(g, C.pink, x, y + (m.rise ? 24 : 4), R * 0.86, R * tall * 0.8, a + 0.5, a + 2.9, 11, 3.6);
-    star(g, x + Math.cos(a) * R, y + Math.sin(a) * R * tall, 11.5, a);
-    sparkle(g, C.cream, x + Math.cos(a + 2) * R * 0.95, y + Math.sin(a + 2) * R * 0.8, 9);
-    sparkle(g, C.cream, x + Math.cos(a + 4) * R * 0.95, y + Math.sin(a + 4) * R * 0.8, 7);
-  } else {
-    // Fireworks: small bursts opening in a ring, each a beat after the last.
-    const n = 7;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-      const o = clamp(k * 1.6 - (i % 3) * 0.18, 0.12, 1);
-      const cx = x + Math.cos(a) * R * 0.78;
-      const cy = y + Math.sin(a) * R * 0.78;
-      const col = [C.mung, C.pink, C.pandan][i % 3]!;
-      g.beginPath();
-      for (let j = 0; j < 8; j++) {
-        const b = (j / 8) * Math.PI * 2 + i;
-        g.moveTo(cx + Math.cos(b) * 7 * o, cy + Math.sin(b) * 7 * o);
-        g.lineTo(cx + Math.cos(b) * 20 * o, cy + Math.sin(b) * 20 * o);
+  switch (r.move) {
+    case 0: // Chọc đèn: a straight stab
+      for (const [i, color] of [C.pink, C.mung, C.pandan].entries()) {
+        streak(g, color, x - 26 - (i % 2) * 8, y - 20 + i * 20, Math.PI, 34 - Math.abs(i - 1) * 8, 4.2);
       }
-      g.strokeStyle = C.ink;
-      g.lineWidth = 7.5;
-      g.stroke();
-      g.strokeStyle = col;
-      g.lineWidth = 3.8;
-      g.stroke();
-      if (i % 2 === 0) star(g, cx, cy, 8 * o + 1, k * 2);
+      g.beginPath();
+      starPath(g, x + 8, y, R * (0.95 + e * 0.35), R * 0.5, k * 0.7, 8);
+      inked(g, C.mung, 3.6);
+      sparkle(g, '#fff', x + 8, y, 12 + e * 4, 0);
+      sparkle(g, C.cream, x + 24 + e * 10, y - 22, 8);
+      sparkle(g, C.cream, x + 26 + e * 10, y + 20, 6.5);
+      break;
+    case 1: { // Quét đèn: one wide sweep in front of her
+      const a = mix(-0.7, 1.05, e);
+      swoosh(g, C.mung, x - 22, y, R * 1.46, R * 0.98, a - 2, a, 17);
+      swoosh(g, C.pink, x - 22, y, R * 1.1, R * 0.7, a - 1.8, a - 0.15, 10, 3.4);
+      const tx = x - 22 + Math.cos(a) * R * 1.4;
+      const ty = y + Math.sin(a) * R * 0.94;
+      ribbon(g, C.pandan, tx, ty, a - 1.9, 34);
+      star(g, tx, ty, 13, k * 3);
+      sparkle(g, C.cream, x + R * 0.4, y - R * 0.95, 8);
+      break;
+    }
+    case 2: { // Rọi đèn: blinks twice at the ceiling
+      const on = h.g === 1 ? 1 : 0.8;
+      beam(g, 12, -120, -Math.PI / 2 - 0.06, (R + 8) * on, R * 0.95 * on, k);
+      lamp(g, 13, -121);
+      for (const [i, color] of [C.pink, C.mung, C.pandan].entries()) firework(g, color, x + (i - 1) * 40, y - R * on - (i === 1 ? 22 : 4), 0.55 + 0.2 * on, i + k, false);
+      break;
+    }
+    case 5: { // Múa đèn: lantern circling the body, the last turn the widest
+      const last = h.g === 2;
+      const a = k * 12 - 0.6;
+      const w = R * (last ? 1.15 : 1);
+      swoosh(g, C.mung, x, y, w, w * 0.5, a - 2.6, a, last ? 18 : 14);
+      swoosh(g, C.pink, x, y + 4, w * 0.86, w * 0.4, a + 0.5, a + 2.9, 11, 3.6);
+      star(g, x + Math.cos(a) * w, y + Math.sin(a) * w * 0.5, last ? 15 : 11.5, a);
+      sparkle(g, C.cream, x + Math.cos(a + 2) * w * 0.95, y + Math.sin(a + 2) * w * 0.8, 9);
+      sparkle(g, C.cream, x + Math.cos(a + 4) * w * 0.95, y + Math.sin(a + 4) * w * 0.8, 7);
+      if (last) for (let i = 0; i < 3; i++) firework(g, [C.pink, C.mung, C.pandan][i]!, x + 34 + i * 6, y - 40 + i * 38, 0.75, i + k, false);
+      break;
+    }
+    case 6: // Bay đèn trời: embers and a warm updraught
+      swoosh(g, C.mung, x, y - 66, R * 1.12, R * 0.9, -2.7, -0.44, 11);
+      for (const s of [-1, 1]) streak(g, s < 0 ? C.pink : C.mung, x + s * 38, -26, Math.PI / 2, 40 + e * 12, 4.6);
+      for (let i = 0; i < 6; i++) {
+        const u = (k * 1.8 + i / 6) % 1;
+        sparkle(g, i % 2 ? C.orange : C.mung, x + Math.sin(i * 2.4 + u * 3) * 32, -6 + u * 54, 13 * (1 - u * 0.5), 2.4);
+      }
+      break;
+    case 11: { // Vung vòng đèn: a full ring of light
+      const a = k * 6.6;
+      swoosh(g, C.mung, x, y, R * 1.04, R * 0.8, a - 4.6, a, 17);
+      ribbon(g, C.pandan, x + Math.cos(a - 1.1) * R * 0.86, y + Math.sin(a - 1.1) * R * 0.62, a - 2.4, 34);
+      ribbon(g, C.pink, x + Math.cos(a - 2.6) * R * 0.86, y + Math.sin(a - 2.6) * R * 0.62, a - 3.9, 30);
+      star(g, x + Math.cos(a) * R, y + Math.sin(a) * R * 0.77, 14, a);
+      break;
+    }
+    case 14: { // Rọi xuống
+      beam(g, 29, 12, 1.63, R + 14, R * 0.92, k);
+      lamp(g, 29, 11);
+      for (let i = 0; i < 3; i++) sparkle(g, C.cream, x - 34 + i * 34, y + R * 0.75 + (i % 2) * 12 + e * 6, 12, 2.4);
+      break;
+    }
+    default: {
+      // Pháo hoa: small bursts opening in a ring, each a beat after the last.
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+        const o = clamp(k * 1.6 - (i % 3) * 0.18, 0.12, 1);
+        firework(g, [C.mung, C.pink, C.pandan][i % 3]!, x + Math.cos(a) * R * 0.78, y + Math.sin(a) * R * 0.78, o, i, i % 2 === 0);
+      }
     }
   }
   g.globalAlpha = alpha;
@@ -447,39 +580,65 @@ export const na: CharArt = {
   main: '#7CC95F',
   accent: C.pink,
   draw(p, r) {
-    const [bx, by] = r.body;
-    const out = r.mood === 'win' ? 13 : 0;
-    const hx = r.pf[0] + (r.armed ? 0 : out);
-    const hy = r.pf[1];
-    const behind = hx < 2 && hy < -45;
-    const front = () => {
-      if (!r.armed) lantern(p, r, hx, hy, aim(10, -30, hx, hy, 1, -0.3));
-      arm(p, 1, hx, hy);
-    };
-    const flare = r.run * 3 + clamp(r.vy * 0.4, 0, 5) + (r.pose === 'spin' ? 5 : 0) + Math.sin(r.t * 3.1) * 0.4;
-
-    arm(p, -1, r.pb[0] - out, r.pb[1]);
-    if (behind) front();
-    leg(p, -6.5, r.fb);
-    leg(p, 6.5, r.ff);
-    p.at(bx, by + 24, 0, () => {
-      p.shape(BLOUSE, (g) => blouse(g, flare));
-      p.detail((g) => {
-        curve(g, BLOUSE_LOW, 3.2, -14 - flare, -11.6, 0, -8.4, 14 + flare * 0.5, -11.6);
-        curve(g, BLOUSE_LOW, 2.4, 3.4, -33, 5.4, -20, 5, -10);
-        dot(g, '#fff', 4.6, -26.5, 1.9);
-        dot(g, '#fff', 5.4, -19.5, 1.9);
-        // Pocket.
-        g.strokeStyle = BLOUSE_LOW;
-        g.lineWidth = 2.4;
-        g.beginPath();
-        g.moveTo(-10.5, -20); g.lineTo(-10.5, -14.6); g.lineTo(-3.4, -14.2); g.lineTo(-3.4, -20);
-        g.closePath();
-        g.stroke();
-      });
-    });
-    p.at(r.head[0], r.head[1], r.headRot, () => headArt(p, r));
-    if (!behind) front();
+    readPhase(r);
+    // The shared glide lies flat in the air; she hangs upright from her lantern.
+    const turn = r.move === 6 ? -1.02 * phase.s : 0;
+    if (turn) p.at(0, -36, turn, () => p.at(0, 36, 0, () => girl(p, gripping(r, turn))));
+    else girl(p, r);
   },
   strike,
 };
+
+function girl(p: Pen, r: Rig): void {
+  const [bx, by] = r.body;
+  const out = r.mood === 'win' ? 13 : 0;
+  const { move } = r;
+  const flying = move === 6 ? phase.w + phase.s : 0;
+  let hand: XY = [r.pf[0] + (r.armed ? 0 : out), r.pf[1]];
+  let back: XY = [r.pb[0] - out, r.pb[1]];
+  let point: number | null = null;
+  if (flying) {
+    hand = [keyed(20, 22, 15), keyed(-25, -30, -94)];
+    back = [keyed(-18, -16, -13), keyed(-25, -30, -94)];
+  } else if (move === 14) {
+    // Lantern pointed straight down.
+    hand = [keyed(20, 26, 27), keyed(-25, -44, -10)];
+    point = keyed(-0.3, -0.9, 1.5);
+  } else if (move === 3) back = [keyed(-18, -26, -30), keyed(-25, -40, -44)];
+  if (r.armed) hand = r.pf;
+  const [hx, hy] = hand;
+  const behind = hx < 2 && hy < -45 && !flying;
+  const front = () => {
+    if (move === 3) {
+      if (r.wind < 1 && !r.armed) lotus(p, hx + 2, hy - 7);
+    } else if (!r.armed && !flying) lantern(p, r, hx, hy, point ?? aim(10, -30, hx, hy, 1, -0.3));
+    arm(p, 1, hx, hy);
+  };
+  const flare = r.run * 3 + clamp(r.vy * 0.4, 0, 5) + (r.pose === 'spin' || r.pose === 'twirl' ? 5 : 0) + Math.sin(r.t * 3.1) * 0.4;
+
+  // Her own lantern waits in the other hand while the lotus sets off.
+  if (move === 3) lantern(p, r, back[0], back[1], -2.2);
+  if (flying) skyLantern(p, 1, mix(-40, -98, phase.s), mix(0.35, 1, flying), r.t);
+  arm(p, -1, back[0], back[1]);
+  if (behind) front();
+  leg(p, -6.5, r.fb);
+  leg(p, 6.5, r.ff);
+  p.at(bx, by + 24, 0, () => {
+    p.shape(BLOUSE, (g) => blouse(g, flare));
+    p.detail((g) => {
+      curve(g, BLOUSE_LOW, 3.2, -14 - flare, -11.6, 0, -8.4, 14 + flare * 0.5, -11.6);
+      curve(g, BLOUSE_LOW, 2.4, 3.4, -33, 5.4, -20, 5, -10);
+      dot(g, '#fff', 4.6, -26.5, 1.9);
+      dot(g, '#fff', 5.4, -19.5, 1.9);
+      // Pocket.
+      g.strokeStyle = BLOUSE_LOW;
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(-10.5, -20); g.lineTo(-10.5, -14.6); g.lineTo(-3.4, -14.2); g.lineTo(-3.4, -20);
+      g.closePath();
+      g.stroke();
+    });
+  });
+  p.at(r.head[0], r.head[1], r.headRot, () => headArt(p, r));
+  if (!behind) front();
+}

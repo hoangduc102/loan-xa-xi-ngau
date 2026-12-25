@@ -3,7 +3,7 @@
 import type { Hit } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig, type XY } from '../contracts.ts';
 import {
-  clamp, curve, dot, elbow, inked, keyed, mix, phase, puff, readPhase, shinyEye, starPath, streak, swirlEye, swoosh,
+  clamp, curve, dot, elbow, gripping, inked, keyed, mix, phase, puff, readPhase, shinyEye, starPath, streak, swirlEye, swoosh,
 } from './li.ts';
 
 type G = CanvasRenderingContext2D;
@@ -538,7 +538,7 @@ function draw(p: Pen, r: Rig): void {
   const s = phase.s;
   // Shared poses that throw the whole body forward: she stays upright and lets her legs or the broom do it.
   const lean = r.move === 1 ? 0.36 * s : r.move === 6 ? 1.25 * s : 0;
-  if (lean) p.at(0, -36, -lean, () => p.at(0, 36, 0, () => grandma(p, r)));
+  if (lean) p.at(0, -36, -lean, () => p.at(0, 36, 0, () => grandma(p, gripping(r, -lean))));
   else grandma(p, r);
 }
 
@@ -589,8 +589,9 @@ function grandma(p: Pen, r: Rig): void {
     ff = [keyed(10, 13, 16), keyed(-3, -4, -1)];
     fb = [keyed(-10, -9, -12), keyed(-3, -4, 1)];
   }
-  if (move === 4) pf = [keyed(20, -19, 42), keyed(-25, -78, -40) + Math.sin(t * 40) * 3 * r.charge];
+  if (move === 4) pf = [keyed(20, -36, 42), keyed(-25, -62, -40) + Math.sin(t * 40) * 3 * r.charge];
 
+  if (r.armed) pf = r.pf;
   // Carried a little away from her, clear of the face.
   const calm = own && !ride && move !== 5 ? 1 - phase.w - phase.s : 0;
   const hx = pf[0] + calm * 5;
@@ -599,14 +600,16 @@ function grandma(p: Pen, r: Rig): void {
   const behind = hx < 2 && hy < -45;
   const front = () => {
     if (own && !ride && move !== 5) duster(p, hx, hy, angle, lag, 1 - calm * 0.12);
-    else if (move === 4) palmFan(p, hx, hy, keyed(-0.8, -2, -0.3), r.charge, t);
+    else if (r.armed) {
+      // The hand is taken.
+    } else if (move === 4) palmFan(p, hx, hy, keyed(-0.8, -2.5, -0.3), r.charge, t);
     else if (move === 9) oilBottle(p, hx + 2, hy - 7, keyed(0, 0.2, -0.45));
     else if (move === 10) ladle(p, hx, hy, keyed(-1, -1.6, -1.15) + (r.hit > 0 ? Math.sin(t * 40) * 0.12 : 0));
     arm(p, 1, hx, hy);
   };
 
   scarfTail(p, r);
-  if (!own) duster(p, -10, -20, -2.55, lag, 0.9); // tucked into her waistband
+  if (!own && !ride && move !== 5) duster(p, -10, -20, -2.55, lag, 0.9); // tucked into her waistband
   if (move === 5) duster(p, pb[0], pb[1], keyed(-2, -2.3, mix(-2.2, -0.75, clamp((r.hit - 0.74) / 0.14, 0, 1))), lag);
   if (move === 10) riceBowl(p, pb[0] - 2, pb[1] - 9, t);
   arm(p, -1, pb[0], pb[1]);

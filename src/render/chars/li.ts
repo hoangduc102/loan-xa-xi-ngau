@@ -1,7 +1,7 @@
 // Nhóc Lì: just out of bed, plaster on the nose, a honeycomb slipper on each hand.
 // The small drawing helpers exported here are shared with na.ts, ngo.ts and coc.ts.
 
-import type { Hit, Move, Pose } from '../../game/moves.ts';
+import type { Hit, Pose } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig, type XY } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;
@@ -93,7 +93,7 @@ export function inked(g: G, fill: string, ink: number): void {
 export function swoosh(
   g: G, fill: string, x: number, y: number, rx: number, ry: number, a0: number, a1: number, w: number, ink = 4,
 ): void {
-  const n = 12;
+  const n = Math.max(12, Math.ceil(Math.abs(a1 - a0) * 8)); // long arcs stay round
   g.beginPath();
   for (let i = 0; i <= n; i++) {
     const a = mix(a0, a1, i / n);
@@ -180,6 +180,19 @@ export function readPhase(r: Rig): void {
 
 /** Rest, wind-up and strike value mixed by `phase`. */
 export const keyed = (rest: number, wind: number, blow: number) => rest + (wind - rest) * phase.w + (blow - rest) * phase.s;
+
+/**
+ * A found weapon is drawn at `r.pf` whatever a character does with its own body. This gives the
+ * rig whose front hand still lands there after `p.at(0, py, turn, ..., sx, sy)` about that point.
+ */
+export function gripping(r: Rig, turn: number, sx = 1, sy = 1, py = -36): Rig {
+  if (!r.armed) return r;
+  const x = r.pf[0];
+  const y = r.pf[1] - py;
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  return { ...r, pf: [(x * c + y * s) / sx, (y * c - x * s) / sy + py] };
+}
 
 // ---------------------------------------------------------------- Lì
 
@@ -515,6 +528,11 @@ function headArt(p: Pen, r: Rig): void {
     curve(g, HAIR_HI, 4, -17, -46, -18, -42, -15, -39);
     curve(g, HAIR_HI, 4, -40, -38, -36, -34, -33, -31);
     face(g, r);
+    if (r.charge > 0) {
+      const f = (r.t * 3) % 1;
+      dot(g, TEAR, -37 - f * 6, 0 - f * 6, 2.8, 4, 0.8);
+      dot(g, TEAR, 39 + f * 6, -4 - f * 6, 2.8, 4, -0.8);
+    }
   });
 }
 
@@ -564,7 +582,7 @@ function slapPrint(g: G, x: number, y: number, rot: number, k: number, fade: num
   g.restore();
 }
 
-function strike(g: G, r: Rig, h: Hit, m: Move): void {
+function strike(g: G, r: Rig, h: Hit): void {
   const k = r.hit || 1;
   const fade = clamp((1.15 - k) * 3, 0.25, 1);
   const { x, y } = h;
@@ -572,50 +590,98 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
   const alpha = g.globalAlpha;
   g.globalAlpha = alpha * fade;
 
-  if (m.pose === 'jab') {
-    const a = mix(-0.5, 0.9, k);
-    swoosh(g, C.red, x - R * 0.5, y, R * 1.35, R * 1.05, a - 1.7, a, 13);
-    slapPrint(g, x + R * 0.3, y - 2, -0.5, 0.95 + k * 0.25, fade);
-    crumbs(g, x, y, R * (0.7 + k * 0.4), -1, 1, 3, 5);
-  } else if (m.pose === 'dash') {
-    swoosh(g, C.red, x - R * 0.7, y, R * 1.6, R * 0.95, -1.25, 0.55 + k * 0.4, 14);
-    slapPrint(g, x + R * 0.35, y, -0.15, 1.1 + k * 0.2, fade);
-    crumbs(g, x, y, R * (0.75 + k * 0.4), -1.2, 1.2, 4, 5.5);
-  } else if (m.pose === 'upper') {
-    const a = mix(-1.5, -2.3, k);
-    swoosh(g, C.red, x - 6, y + R * 0.45, R * 1.05, R * 1.25, a + 2.1, a, 15);
-    slapPrint(g, x, y - R * 0.35, -1.45, 1 + k * 0.25, fade);
-    crumbs(g, x, y, R * (0.75 + k * 0.35), -2.7, -0.4, 4, 5.5);
-  } else if (m.pose === 'kick') {
-    const fly = m.heavy ? 1 : 0;
-    swoosh(g, C.red, x - R * 0.75, y - R * 0.1, R * 1.6, R * (fly ? 0.95 : 0.8), fly ? -1.1 : 1.5, fly ? 0.75 : -0.35 - k * 0.3, 14);
-    g.beginPath();
-    starPath(g, x + R * 0.45, y - 1, R * (0.42 + k * 0.16), R * 0.24, k * 0.5, 7);
-    inked(g, C.mung, 3.2);
-    crumbs(g, x, y, R * (0.8 + k * 0.35), -1.3, 0.9, 4, 5.5);
-  } else if (m.pose === 'spin') {
-    const a = k * 7;
-    for (let i = 0; i < 3; i++) {
-      const w = R * (1.05 - i * 0.16);
-      swoosh(g, i === 1 ? C.mung : C.red, x, y + 26 - i * 26, w, w * 0.34, a + i * 2.1, a + i * 2.1 + 2.5, 12, 3.6);
+  switch (r.move) {
+    case 0: { // Vả trái: downwards
+      const a = mix(-0.5, 0.9, k);
+      swoosh(g, C.red, x - R * 0.5, y, R * 1.35, R * 1.05, a - 1.7, a, 13);
+      slapPrint(g, x + R * 0.3, y - 2, -0.5, 0.95 + k * 0.25, fade);
+      crumbs(g, x, y, R * (0.7 + k * 0.4), -1, 1, 3, 5);
+      break;
     }
-    crumbs(g, x, y, R * 1.02, a, a + 6.28, 5, 5.5);
-  } else if (h.g === 0) {
-    // Slam, on the way down: streaks beside the heels.
-    for (let i = -1; i <= 1; i++) {
+    case 19: { // Vả phải: the other slipper answers, upwards
+      const a = mix(0.5, -0.9, k);
+      swoosh(g, C.mung, x - R * 0.6, y, R * 1.55, R * 1.2, a + 1.8, a, 15);
+      slapPrint(g, x + R * 0.35, y, 0.5, 1.02 + k * 0.25, fade);
+      for (const b of [-0.7, 0, 0.7]) streak(g, C.red, x + Math.cos(b) * R * 1.25, y + Math.sin(b) * R * 1.2, b, 13, 4);
+      break;
+    }
+    case 20: { // Úp cả đôi: both at once, with somebody's head in between
+      const near = R * mix(0.72, 0.3, clamp(k * 2.2, 0, 1));
+      for (const s of [-1, 1]) swoosh(g, s < 0 ? C.red : C.mung, x + 2, y, R * 1.2, R * 1.12, s * 2.3, s * 0.75, 12);
       g.beginPath();
-      g.moveTo(x + i * 24 - 5, y - 26 + Math.abs(i) * 6);
-      g.lineTo(x + i * 24, y - 68 + Math.abs(i) * 16);
-      g.lineTo(x + i * 24 + 5, y - 26 + Math.abs(i) * 6);
-      g.closePath();
-      inked(g, i ? C.red : C.mung, 3.4);
+      starPath(g, x + 4, y, R * (0.72 + k * 0.3), R * 0.42, k * 0.4, 9);
+      inked(g, C.cream, 3.6);
+      slapPrint(g, x + 4, y - near, 0.12, 1.12, fade);
+      slapPrint(g, x + 4, y + near, -0.12, 1.12, fade);
+      crumbs(g, x, y, R * (0.95 + k * 0.45), -1.5, 1.5, 6, 6);
+      break;
     }
-  } else {
-    const e = clamp((k - 0.4) / 0.6, 0.15, 1);
-    const w = R * (0.55 + e * 0.45);
-    swoosh(g, C.red, x, 0, w, w * 0.26, 0.5, 3.4, 13);
-    swoosh(g, C.mung, x, 0, w * 0.96, w * 0.24, 2.7, -0.1, 11);
-    crumbs(g, x, -4, w * 0.92, -2.85, -0.3, 6, 6.5);
+    case 1: // Dép lướt
+      swoosh(g, C.red, x - R * 0.7, y, R * 1.6, R * 0.95, -1.25, 0.55 + k * 0.4, 14);
+      slapPrint(g, x + R * 0.35, y, -0.15, 1.1 + k * 0.2, fade);
+      crumbs(g, x, y, R * (0.75 + k * 0.4), -1.2, 1.2, 4, 5.5);
+      for (let i = 0; i < 3; i++) streak(g, C.cream, -34 - i * 4, -58 + i * 19, Math.PI, 24 + (i % 2) * 10, 3.4, 3);
+      break;
+    case 2: { // Hất dép
+      const a = mix(-1.5, -2.3, k);
+      swoosh(g, C.red, x - 6, y + R * 0.45, R * 1.05, R * 1.25, a + 2.1, a, 15);
+      slapPrint(g, x, y - R * 0.35, -1.45, 1 + k * 0.25, fade);
+      crumbs(g, x, y, R * (0.75 + k * 0.35), -2.7, -0.4, 4, 5.5);
+      break;
+    }
+    case 3: { // Gạt chân: low, along the ground
+      const a = mix(1.7, 0, k);
+      swoosh(g, C.red, x - 26, -7, R * 1.75, 15, a + 1.9, a, 12);
+      for (let i = 0; i < 3; i++) puff(g, C.cream, '#fff', x - 6 + i * 15 + k * 12, -5 - i * 2 - k * 6, (12 - i * 2) * (0.5 + 0.5 * fade), i + k * 2);
+      for (const b of [-1.9, -1.45, -1]) streak(g, C.mung, x + 8 + Math.cos(b) * 24, y - 6 + Math.sin(b) * 20, b, 14 + k * 6, 4);
+      break;
+    }
+    case 5: // Đá bay
+      swoosh(g, C.red, x - R * 0.75, y - R * 0.1, R * 1.6, R * 0.95, -1.1, 0.75, 14);
+      g.beginPath();
+      starPath(g, x + R * 0.45, y - 1, R * (0.5 + k * 0.18), R * 0.28, k * 0.5, 7);
+      inked(g, C.mung, 3.2);
+      crumbs(g, x, y, R * (0.85 + k * 0.35), -1.3, 0.9, 4, 5.5);
+      for (let i = 0; i < 3; i++) streak(g, i === 1 ? C.mung : C.cream, -30 - i * 4, -60 + i * 20, Math.PI - 0.12, 34 - i * 5, 4, 3);
+      break;
+    case 6: { // Dép lốc xoáy
+      const a = k * 7;
+      for (let i = 0; i < 3; i++) {
+        const w = R * (1.05 - i * 0.16);
+        swoosh(g, i === 1 ? C.mung : C.red, x, y + 26 - i * 26, w, w * 0.34, a + i * 2.1, a + i * 2.1 + 2.5, 12, 3.6);
+      }
+      crumbs(g, x, y, R * 1.02, a, a + 6.28, 5, 5.5);
+      break;
+    }
+    case 11: { // Xoay hai dép: a slipper at each end of a wheel
+      const a = k * 6.5;
+      for (const [i, color] of [C.red, C.mung].entries()) {
+        const b = a + i * Math.PI;
+        swoosh(g, color, x, y, R * 1.02, R * 0.72, b - 2.3, b, 15);
+        slapPrint(g, x + Math.cos(b) * R, y + Math.sin(b) * R * 0.72, b + 1.57, 0.95, fade);
+      }
+      break;
+    }
+    case 14: // Đạp đầu: a bare footprint, and up again
+      for (const s of [-1, 1]) streak(g, C.cream, x + s * 30, -34, -Math.PI / 2, 30, 4.4);
+      swoosh(g, C.mung, x, y + 12, R * (0.95 + k * 0.35), R * 0.42, 0.15, 3, 11);
+      g.beginPath();
+      starPath(g, x, y + 10, R * (0.78 + k * 0.2), R * 0.46, 0.2, 9);
+      inked(g, C.red, 3.4);
+      dot(g, C.cream, x, y + 14, 7.4, 8.4);
+      for (let i = -2; i <= 2; i++) dot(g, C.cream, x + i * 5, y + 1.6 + Math.abs(i) * 1.6, 2.5);
+      break;
+    default:
+      if (h.g === 0) {
+        // Giậm gót, on the way down: streaks beside the heels.
+        for (let i = -1; i <= 1; i++) streak(g, i ? C.red : C.mung, x + i * 24, y - 26 + Math.abs(i) * 6, -Math.PI / 2, 42 - Math.abs(i) * 6, 5.5, 3.4);
+      } else {
+        const e = clamp((k - 0.4) / 0.6, 0.15, 1);
+        const w = R * (0.55 + e * 0.45);
+        swoosh(g, C.red, x, 0, w, w * 0.26, 0.5, 3.4, 13);
+        swoosh(g, C.mung, x, 0, w * 0.96, w * 0.24, 2.7, -0.1, 11);
+        crumbs(g, x, -4, w * 0.92, -2.85, -0.3, 6, 6.5);
+      }
   }
   g.globalAlpha = alpha;
 }
@@ -625,8 +691,14 @@ export const li: CharArt = {
   accent: C.mung,
   draw(p, r) {
     const [bx, by] = r.body;
+    readPhase(r);
+    const trip = r.move === 3 ? phase.s : 0; // the shared kick goes for the stomach, this one for the ankles
     const kick = r.pose === 'kick' ? clamp((r.ff[0] - 14) / 26, 0, 1) : 0;
-    const grow = r.hit > 0 && r.pose !== 'kick' ? 1.18 : 1;
+    const ff: XY = [mix(r.ff[0], 32, trip), mix(r.ff[1], 8, trip)];
+    const slaps = r.pose !== 'kick' && r.pose !== 'stomp' && r.pose !== 'slam';
+    const grow = r.charge > 0 ? 1 + 0.35 * r.charge : r.hit > 0 && slaps ? 1.18 : 1;
+    // Slaps that belong to the back hand, or to both.
+    const other = r.hit > 0 && (r.move === 19 || r.move === 20 || r.move === 11) ? 1.18 : 1;
     // Cheering hands go beside the head rather than over the eyes.
     const out = r.mood === 'win' ? 13 : 0;
     const pf: [number, number] = r.armed ? r.pf : [r.pf[0] + out, r.pf[1]];
@@ -634,7 +706,8 @@ export const li: CharArt = {
     const behind = pf[0] < 2 && pf[1] < -45;
     const front = () => arm(p, 1, pf, r.armed || thrown, grow);
 
-    arm(p, -1, [r.pb[0] - out, r.pb[1]], false, 1);
+    const lead = r.move === 19 && phase.s > 0.3; // reaching across, in front of him
+    if (!lead) arm(p, -1, [r.pb[0] - out, r.pb[1]], false, other);
     if (behind) front();
     leg(p, -7, r.fb, 0);
     p.at(bx, by + 24, 0, () => {
@@ -649,7 +722,7 @@ export const li: CharArt = {
         dot(g, SOLE, 9.4, -17.6, 1.6, 1.4);
       });
     });
-    leg(p, 7, r.ff, kick);
+    leg(p, 7, ff, kick);
     p.detail((g) => {
       g.strokeStyle = '#fff';
       g.lineWidth = 2.2;
@@ -660,6 +733,7 @@ export const li: CharArt = {
       curve(g, SHORTS_LOW, 2, -12, -8, -9, -7, -6, -7.5);
     });
     p.at(r.head[0], r.head[1], r.headRot, () => headArt(p, r));
+    if (lead) arm(p, -1, r.pb, false, other);
     if (!behind) front();
   },
   strike,

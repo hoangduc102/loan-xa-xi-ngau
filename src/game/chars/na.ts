@@ -3,10 +3,10 @@ import { flurry, heavy, hit, light, ultimate, type Character } from '../moves.ts
 // Keeps her distance: the longest reach, lights that linger, and a fan of light that turns shots around.
 export const na: Character = {
   id: 'na', name: 'Mãng Cầu', kind: 'Bé gái', blurb: 'Đèn ông sao đánh rất xa, thả đèn chặn đường',
-  size: 0.96, run: 7, jump: 14.8, gravity: 0.94, airJumps: 2, weight: 0.95,
+  size: 0.96, run: 7, jump: 14.8, gravity: 0.94, airJumps: 2, weight: 1,
   moves: [
-    light('Chọc đèn', 'aim', 24, [hit(7, 10, 84, -42, 24, 5, 5, 3, 0.95, -0.35)]),
-    light('Quét đèn', 'twirl', 30, [hit(8, 14, 56, -40, 44, 7, 6, 5, 0.85, -0.55)]),
+    light('Chọc đèn', 'aim', 24, [hit(7, 10, 84, -42, 26, 6, 5.2, 4, 0.95, -0.35)]),
+    light('Quét đèn', 'twirl', 30, [hit(8, 14, 56, -40, 46, 8, 6.5, 8, 0.85, -0.55)]),
     light('Rọi đèn', 'upper', 34, flurry(2, 7, hit(7, 20, 4, -128, 40, 4, 7, 4, 0.05, -1), { ks: 7 })),
     light('Thả hoa đăng', 'throw', 36, [], { shot: { f: 12, kind: 'lantern' } }),
     heavy('Thả sao', 'throw', 34, [], { shot: { f: 12, kind: 'star' } }),

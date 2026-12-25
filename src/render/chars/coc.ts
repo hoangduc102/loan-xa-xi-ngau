@@ -2,8 +2,8 @@
 // Head and body are one wide blob, with two golden eyes sitting on top.
 
 import type { Hit } from '../../game/moves.ts';
-import { C, type CharArt, type Pen, type Rig, type XY } from '../contracts.ts';
-import { clamp, curve, dot, inked, keyed, mix, phase, puff, readPhase, starPath, streak, swirlEye, swoosh } from './li.ts';
+import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
+import { clamp, curve, dot, gripping, inked, mix, phase, puff, readPhase, starPath, streak, swirlEye, swoosh } from './li.ts';
 
 type G = CanvasRenderingContext2D;
 
@@ -76,7 +76,7 @@ function eyes(g: G, r: Rig): void {
   const angry = mood === 'atk';
   for (const [x, y, s] of EYES) {
     const side = x < 0 ? -1 : 1;
-    const R = s - 4.4;
+    const R = s - 2.2;
     if (mood === 'dizzy') {
       swirlEye(g, x, y, R, t * 7 * side);
       continue;
@@ -103,14 +103,14 @@ function eyes(g: G, r: Rig): void {
     const px = x + 1.6;
     const py = y + (up ? -4 : 1.6);
     const big = mood === 'sad' ? 1.12 : 1;
-    dot(g, C.ink, px, py, 8.6 * big, (angry ? 5.2 : 6.8) * big);
-    dot(g, '#fff', px - 3.4, py - 2.4, 3.1, 2.6);
-    dot(g, '#fff', px + 4, py + 2, 1.5);
+    dot(g, C.ink, px, py, 10 * big, (angry ? 6.4 : 8.2) * big);
+    dot(g, '#fff', px - 4, py - 2.6, 3.8, 3.2);
+    dot(g, '#fff', px + 4.6, py + 2.4, 1.8);
     if (mood === 'sad') dot(g, WATER, x, y + R * 0.9, R, R * 0.42);
     // Lids: drowsy and self-important, or slammed down in anger.
     g.beginPath();
-    const inner = angry ? 0.12 : mood === 'sad' ? -0.85 : -0.42;
-    const outer = angry ? -0.62 : mood === 'sad' ? -0.2 : -0.42;
+    const inner = angry ? 0 : mood === 'sad' ? -0.9 : -0.5;
+    const outer = angry ? -0.7 : mood === 'sad' ? -0.3 : -0.5;
     g.moveTo(x - side * R * 1.2, y + R * inner);
     g.lineTo(x + side * R * 1.2, y + R * outer);
     g.lineTo(x + side * R * 1.2, y - R * 1.4);
@@ -122,11 +122,6 @@ function eyes(g: G, r: Rig): void {
     g.lineWidth = 3.4;
     g.stroke();
     g.restore();
-    g.strokeStyle = C.ink;
-    g.lineWidth = 3.2;
-    g.beginPath();
-    g.arc(x, y, R, 0, TAU);
-    g.stroke();
   }
 }
 
@@ -245,7 +240,7 @@ function mouth(g: G, r: Rig, kind: Mouth): void {
   }
 }
 
-/** Trống: his one possession, on a red strap. `beat` dents the skin. */
+/** Trống: his one possession, on a red strap. */
 function drum(p: Pen, x: number, y: number, rot: number, k: number): void {
   p.at(x, y, rot, () => {
     p.shape(C.red, (g) => {
@@ -255,8 +250,9 @@ function drum(p: Pen, x: number, y: number, rot: number, k: number): void {
       g.bezierCurveTo(20, 6, 20, -4, 14, -11);
       g.closePath();
     });
-    p.shape(C.cream, (g) => g.ellipse(0, -11, 15, 6.4, 0, 0, TAU), 3.8);
+    p.shape('#FFE6A8', (g) => g.ellipse(0, -11, 15, 6.4, 0, 0, TAU), 3.8);
     p.detail((g) => {
+      dot(g, C.orange, 0, -11, 6.4, 2.6);
       for (let i = -2; i <= 2; i++) dot(g, GOLD, i * 6.4, -1.4 - Math.abs(i) * 1.1 + 1, 2);
       curve(g, GOLD, 2.6, -13.4, 9, 0, 14.4, 13.4, 9);
     });
@@ -359,7 +355,7 @@ function draw(p: Pen, r: Rig): void {
     sy = 1 - 0.34 * flat;
     py = 0;
   }
-  if (turn || sx !== 1 || sy !== 1) p.at(0, py, turn, () => p.at(0, -py, 0, () => toad(p, r)), sx, sy);
+  if (turn || sx !== 1 || sy !== 1) p.at(0, py, turn, () => p.at(0, -py, 0, () => toad(p, gripping(r, turn, sx, sy, py))), sx, sy);
   else toad(p, r);
 }
 
@@ -420,14 +416,20 @@ function toad(p: Pen, r: Rig): void {
   let fy = r.pf[1] + (r.armed ? 0 : 6 * calm);
   let hx = r.pb[0] - 14 - (r.pb[1] < -50 ? 12 : 0);
   let hy = r.pb[1] + 6 * calm;
+  if (!r.armed && move >= 0) {
+    fx = Math.max(fx, 45);
+    fy = Math.max(fy, -72);
+    hx = Math.min(hx, -42);
+    hy = Math.max(hy, -72);
+  }
   const drumming = move === 10 ? phase.w + phase.s : 0;
   if (drumming) {
     const beat = r.hit > 0 || r.wind >= 1 ? Math.sin(t * 26) * 11 : 0;
-    fx = mix(fx, 52, drumming); fy = mix(fy, -52 + beat, drumming);
-    hx = mix(hx, -8, drumming); hy = mix(hy, -50 - beat, drumming);
+    if (!r.armed) { fx = mix(fx, 56, drumming); fy = mix(fy, -44 + beat, drumming); }
+    hx = mix(hx, 0, drumming); hy = mix(hy, -30 - beat, drumming);
   }
 
-  if (!drumming) drum(p, cx - 42 * bx, cy + 1 + clamp(r.vy * -0.4, -5, 5), -0.3 + Math.sin(t * 3.1) * 0.04 - r.run * 0.2, 0.92);
+  if (!drumming) drum(p, cx - 46 * bx, cy - 1 + clamp(r.vy * -0.4, -5, 5), -0.42 + Math.sin(t * 3.1) * 0.04 - r.run * 0.2, 0.96);
   if (st > 0.4) legs();
   if (!drumming) arm(p, -1, cx - 35 * bx, cy + 9, hx, hy);
 
@@ -510,11 +512,12 @@ function toad(p: Pen, r: Rig): void {
 
   if (st <= 0.4) legs();
   if (drumming) {
-    drum(p, 24, -15, 0.05, mix(1, 1.5, drumming));
+    drum(p, 29, -9, 0.05, mix(1, 1.22, drumming));
     for (const [x, y, side] of [[hx, hy, -1], [fx, fy, 1]] as const) {
+      if (side > 0 && r.armed) continue;
       p.at(x, y, side > 0 ? 2.3 : 0.85, () => {
-        p.tube(C.mung, 6, [[-6, 0], [22, 0]], 3.4);
-        p.shape(C.cream, (g) => g.arc(23, 0, 5.4, 0, TAU), 3.4);
+        p.tube(C.mung, 6, [[-6, 0], [19, 0]], 3.4);
+        p.shape(C.cream, (g) => g.arc(20, 0, 5.4, 0, TAU), 3.4);
       });
     }
     arm(p, -1, cx - 33 * bx, cy + 9, hx, hy);
@@ -637,23 +640,28 @@ function strike(g: G, r: Rig, h: Hit): void {
       splash(g, WATER, 74, -42, 16 + e * 10, -2.3, -0.8, 3, 4.4);
       break;
     }
-    case 19: { // Táp: jaws snapping shut
-      const gap = 30 * (1 - Math.min(1, k * 1.7));
+    case 19: { // Táp: a bite mark snapping shut
+      const gap = 24 * (1 - Math.min(1, k * 1.7));
       for (const s of [-1, 1]) {
-        g.save();
-        g.translate(x + 4, y + s * (gap + 3));
-        g.scale(1, s);
-        g.beginPath();
-        g.moveTo(-40, -2);
-        g.bezierCurveTo(-34, 34, 34, 34, 40, -2);
-        g.quadraticCurveTo(0, 13, -40, -2);
-        g.closePath();
-        inked(g, s < 0 ? SKIN : LIGHT, 4);
-        if (s < 0) for (const wx of [-15, 3, 20]) dot(g, GOLD, wx, 14 - Math.abs(wx) * 0.12, 3);
-        g.restore();
+        for (let i = 0; i < 6; i++) {
+          const u = (i - 2.5) / 2.5;
+          const bx = x + 6 + u * 34;
+          const by = y + s * (gap + 5 + (1 - u * u) * 19);
+          g.save();
+          g.translate(bx, by);
+          g.rotate(-s * u * 0.75);
+          g.scale(1, s);
+          g.beginPath();
+          g.moveTo(-7.4, 6);
+          g.quadraticCurveTo(-7, -9, 0, -11);
+          g.quadraticCurveTo(7, -9, 7.4, 6);
+          g.closePath();
+          inked(g, i % 2 ? GOLD : C.cream, 3.4);
+          g.restore();
+        }
       }
-      for (const a of [-0.75, 0, 0.75]) streak(g, C.mung, x + Math.cos(a) * 48, y + Math.sin(a) * 34, a, 16 + e * 8, 4.6);
-      splash(g, WATER, x + 8, y - 26, 12 + e * 14, -2.2, -1, 2, 4.2);
+      for (const a of [-0.8, 0, 0.8]) streak(g, TONGUE, x + 6 + Math.cos(a) * 46, y + Math.sin(a) * 40, a, 16 + e * 8, 4.6);
+      splash(g, WATER, x + 4, y - 24, 14 + e * 14, -2.3, -0.9, 3, 4.4);
       break;
     }
     case 1: { // Nhảy cóc: a rolling somersault
@@ -669,12 +677,12 @@ function strike(g: G, r: Rig, h: Hit): void {
     case 2: { // Nghiến răng: the sound that brings rain
       const q = Math.sin(k * 44) * 5;
       const bite = Math.abs(Math.cos(k * 15)) * 9 * (1 - k * 0.6);
-      teethRow(g, x + q, y - 4 - bite, 30, 1);
-      teethRow(g, x - q, y + 8 + bite, 30, -1);
+      teethRow(g, x + q, y - 22 - bite, 28, 1);
+      teethRow(g, x - q, y - 10 + bite, 28, -1);
       for (const s of [-1, 1]) {
         for (let i = 0; i < 2; i++) {
           const zx = x + s * (45 + i * 13 + e * 6);
-          const zy = y - 12 + i * 5;
+          const zy = y - 22 + i * 5;
           g.beginPath();
           g.moveTo(zx, zy - 15);
           for (let j = 1; j <= 4; j++) g.lineTo(zx + (j % 2 ? s * 7 : 0), zy - 15 + j * 8);
@@ -686,7 +694,7 @@ function strike(g: G, r: Rig, h: Hit): void {
           g.stroke();
         }
       }
-      splash(g, WATER, x, y - 8, R * (0.72 + e * 0.3), -2.3, -0.84, 4, 5.4);
+      splash(g, WATER, x, y - 18, R * (0.86 + e * 0.3), -2.3, -0.84, 4, 5.4);
       break;
     }
     case 3: // Phồng bụng: boing

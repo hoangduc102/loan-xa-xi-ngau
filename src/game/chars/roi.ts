@@ -5,7 +5,7 @@ export const roi: Character = {
   id: 'roi', name: 'Rối Tễu', kind: 'Rối nước', blurb: 'Bung đầu ra đánh, để lại hình nộm nổ rồi biến mất',
   size: 1, run: 7, jump: 14.6, gravity: 0.96, airJumps: 2, weight: 0.98,
   moves: [
-    light('Gậy tre', 'overhead', 21, [hit(6, 9, 62, -44, 30, 6, 4.8, 3, 0.85, -0.45)], { next: 0 }),
+    light('Gậy tre', 'overhead', 21, [hit(6, 9, 62, -44, 32, 7, 5, 4, 0.85, -0.45)], { next: 0 }),
     light('Giật dây', 'flip', 32, flurry(2, 7, hit(6, 12, 24, -44, 44, 4, 5, 2, 0.8, -0.5), { ks: 7, kb: 6 }), { push: [{ f: 5, vx: 13, vy: -5 }] }),
     light('Vỗ tay', 'clap', 28, [hit(7, 11, 0, -112, 48, 8, 7.5, 8, 0, -1)]),
     light('Té nước', 'sweep', 30, [hit(7, 14, 40, -20, 50, 5, 7, 4, 0.7, -0.75, { slow: 60 })]),

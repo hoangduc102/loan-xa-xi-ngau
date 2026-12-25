@@ -5,7 +5,7 @@ import { cast } from './cast.ts';
 import { BALLOON_TICKS, CRACK_TICKS, DARK_TICKS, SHOTS } from '../game/data.ts';
 import { isUp, moveOf, nearestFoe, scaleOf } from '../game/sim.ts';
 import { ATTACK, type Ev, type Fighter, type State } from '../game/types.ts';
-import { C, type FxLayer, type Pen } from './contracts.ts';
+import { C, type FxLayer } from './contracts.ts';
 import {
   FONT, PLACES, PLACE_NAMES, Pools, SPARKS, THEMES, bit, bulbs, calm, clamp01, fading, fill, out3, popIn, print, puff, rnd, slides,
   smooth, star, word, type Art,
@@ -44,15 +44,15 @@ const iceBlock = sprite(-84, -166, 84, 22, (p) => {
   p.tube('#E9B877', 15, [[20, -112], [33, -148]]);
   p.detail((g) => {
     line(g, '#C98F4E', 2.4, path('M24 -128L30 -145'));
-    g.globalAlpha = 0.56;
-    fill(g, '#8FDBF5', block);
+    g.globalAlpha = 0.42;
+    fill(g, '#9BE2F9', block);
     g.save();
     g.beginPath();
     block(g);
     g.clip();
     g.globalAlpha = 0.42;
     fill(g, '#fff', path('M-60 -116L-22 -116L-34 10L-62 10ZM-8 -116L6 -116L-6 10L-20 10Z'));
-    g.globalAlpha = 0.34;
+    g.globalAlpha = 0.26;
     fill(g, '#3F9FD6', path('M34 -116L62 -116L64 12L-62 12L-62 -8L30 -10Z'));
     g.restore();
     g.globalAlpha = 1;
@@ -132,12 +132,19 @@ const tendrils = sprite(-60, -40, 60, 16, (p) => {
   p.tube(C.leaf, 8, [[0, 0], [20, -40], [52, 4]], 4);
 }, { ink: 4, border: 9 });
 
-const plate = bit(34, (p) => {
-  filled(p, '#FF7A52', path('M-25 6C-28 -14 -13 -23 0 -23C13 -23 28 -14 25 6L19 14L13 8L7 17L0 10L-7 17L-13 8L-19 14Z'), (g) => {
-    fill(g, '#FFB08E', oval(-8, -14, 9, 4.6, -0.4));
-    dots(g, '#C9433C', [[0, -6, 4.4], [-13, 0, 3.4], [13, 0, 3.4], [0, 5, 2.4]]);
+/** Half a crab: the shell and the two eyes that look where the next blow comes from. */
+const plate = bit(38, (p) => {
+  for (const x of [-8, 8]) {
+    p.tube('#FF7A52', 5, [[x, -14], [x * 1.2, -25]], 3.2);
+    p.shape('#fff', oval(x * 1.2, -26, 5), 3);
+  }
+  filled(p, '#FF7A52', path('M0 -19C14 -20 22 -16 24 -12L31 -11L27 -4L32 1L25 5C21 15 10 18 0 18C-10 18 -21 15 -25 5L-32 1L-27 -4L-31 -11L-24 -12C-22 -16 -14 -20 0 -19Z'), (g) => {
+    fill(g, '#FFB08E', oval(-9, -12, 10, 4, -0.2));
+    fill(g, '#D9533F', path('M-34 9C-14 16 14 16 34 9L34 22L-34 22Z'));
+    line(g, '#D9533F', 3.4, path('M-13 2C-9 -3 -4 -3 0 2C4 -3 9 -3 13 2'));
   });
-}, 3.8, 10);
+  p.detail((g) => dots(g, C.ink, [[-8.6, -26, 2.2], [10.6, -26, 2.2]]));
+}, 3.6, 9);
 
 // ---------------------------------------------------------------- things hanging on a fighter
 
@@ -224,7 +231,7 @@ export function drawStatus(g: G, f: Fighter, t: number, front: boolean): void {
       if (depth > 0 !== front) continue;
       // Turned edge-on at the sides, as if it slid round a barrel.
       const wide = 0.35 + 0.65 * Math.abs(depth);
-      put(g, plate(), Math.cos(a) * 58 * k, (-38 + depth * 12) * k, 0, (0.84 + depth * 0.14) * k * wide, (0.84 + depth * 0.14) * k);
+      put(g, plate(), Math.cos(a) * 60 * k, (-30 + depth * 12) * k, 0, (0.8 + depth * 0.12) * k * wide, (0.8 + depth * 0.12) * k);
     }
     g.globalAlpha = was;
   }
@@ -297,7 +304,7 @@ function drawCrackers(g: G, f: Fighter, k: number, t: number): void {
   const n = Math.ceil((f.crackT / CRACK_TICKS) * 6);
   // A tail from the waist that drags behind.
   const at = (i: number): [number, number] => [
-    -f.face * (15 + i * 9) * k - f.vx * i * 0.9 + Math.sin(t * 8 - i * 0.9) * i * 0.9, Math.min(-7, (-30 + i * 4.6) * k + Math.sin(t * 9 - i) * i * 0.7),
+    -f.face * (15 + i * 10.5) * k - f.vx * i * 0.9 + Math.sin(t * 8 - i * 0.9) * i * 0.9, Math.min(-7, (-30 + i * 4.6) * k + Math.sin(t * 9 - i) * i * 0.7),
   ];
   const [tx, ty] = at(n);
   g.beginPath();
@@ -306,10 +313,10 @@ function drawCrackers(g: G, f: Fighter, k: number, t: number): void {
   strand(g, C.brown, 2, 0);
   for (let i = 0; i < n; i++) {
     const [x, y] = at(i);
-    put(g, cracker(), x, y + 4 * k, (i % 2 ? 0.5 : -0.5) + f.face * 0.2, 0.96 * k);
+    put(g, cracker(), x, y + 4 * k, (i % 2 ? 0.5 : -0.5) + f.face * 0.2, 1.12 * k);
   }
   const fizz = calm.matches ? 0.5 : (t * 11) % 1;
-  put(g, SPARKS[0]!(), tx, ty, t * 9, 0.95 + fizz * 0.35);
+  put(g, SPARKS[0]!(), tx, ty, t * 9, 1.15 + fizz * 0.4);
   for (let i = 0; i < 3; i++) {
     const u = (t * 3.1 + i / 3) % 1;
     const a = i * 2.2 + Math.floor(t * 3.1 + i / 3) * 1.3;
@@ -465,13 +472,13 @@ const FACES: readonly Paint[] = [
     });
   },
 ];
-const FACE_ART = FACES.map((paint) => bit(42, paint, 3.8, 9));
+const FACE_ART = FACES.map((paint) => sprite(-42, -42, 42, 42, paint, { ink: 3.8, border: 9 }));
 
 const TEXTS = ['Hahaha!', 'Huhu…', 'Gà quá!', 'Tha đi mà', 'Tức á!', 'Thương ghê'] as const;
 
-/** The emotes in the order of Fighter.emote (which starts at 1), for menus; centred at (0, 0). */
+/** The emotes in the order of Fighter.emote (which starts at 1), for menus; fills the square from (0, 0) to (size, size). */
 export const EMOTES: readonly { text: string; paint(g: G, size: number): void }[] = TEXTS.map((text, i) => ({
-  text, paint: (g, size) => put(g, FACE_ART[i]!(), 0, 0, 0, size / 76),
+  text, paint: (g, size) => put(g, FACE_ART[i]!(), size / 2, size / 2, 0, size / 80),
 }));
 
 /** A closed outline that wobbles around an ellipse: bumps outwards, or spikes. */
@@ -503,23 +510,23 @@ interface Bubble {
 }
 // The speaker's head is at (0, 0).
 const BUBBLES: readonly Bubble[] = [
-  { color: C.mung, x: 128, top: -132, face: [-64, -66], text: [30, -56, 35], tail: 'M-22 -34L0 0L10 -34Z', body: blob(0, -66, 104, 38, 14, 0.36, false) },
+  { color: C.mung, x: 134, top: -130, face: [-84, -82], text: [22, -49, 34], tail: 'M-22 -40L0 0L10 -40Z', body: blob(12, -60, 94, 32, 14, 0.36, false) },
   {
-    color: '#D9F3FC', x: 112, top: -130, face: [-50, -68], text: [32, -57, 36], tail: 'M-14 -30L0 0L16 -30Z',
+    color: '#D9F3FC', x: 116, top: -130, face: [-68, -80], text: [22, -52, 36], tail: 'M-14 -44L0 0L14 -44Z',
     // Melting along the lower edge.
-    body: path('M-90 -72C-92 -112 -70 -110 0 -110C70 -110 92 -112 90 -72C90 -50 92 -26 80 -26C70 -26 74 -40 62 -40C50 -40 54 -18 42 -18C30 -18 34 -36 18 -36L-22 -36C-34 -36 -30 -14 -42 -14C-54 -14 -50 -38 -62 -38C-74 -38 -70 -24 -80 -24C-92 -24 -90 -50 -90 -72Z'),
+    body: path('M-80 -66C-82 -98 -60 -98 8 -98C78 -98 100 -98 98 -66C98 -48 100 -22 88 -22C78 -22 82 -38 70 -38C58 -38 62 -16 50 -16C38 -16 42 -36 26 -36L-20 -36C-32 -36 -26 -12 -38 -12C-50 -12 -46 -36 -58 -36C-68 -36 -62 -20 -70 -20C-80 -20 -78 -48 -80 -66Z'),
   },
   {
-    color: '#C9EDA8', x: 126, top: -142, face: [-58, -68], text: [30, -57, 35], tail: 'M-24 -34L0 0L8 -34Z',
+    color: '#C9EDA8', x: 124, top: -130, face: [-76, -76], text: [26, -49, 35], tail: 'M-24 -40L0 0L8 -40Z',
     // An egg lying on its side.
-    body: path('M-100 -66C-100 -100 -54 -114 0 -114C62 -114 106 -96 106 -66C106 -34 62 -22 0 -22C-54 -22 -100 -34 -100 -66Z'),
+    body: path('M-86 -60C-86 -90 -44 -102 6 -102C66 -102 108 -88 108 -60C108 -32 66 -20 6 -20C-44 -20 -86 -30 -86 -60Z'),
   },
-  { color: '#E6D3FA', x: 138, top: -128, face: [-74, -66], text: [30, -56, 32], tail: 'M-14 -34L0 0L12 -34Z', body: blob(0, -65, 114, 38, 30, 0.13, false) },
-  { color: '#FFA98A', x: 132, top: -150, face: [-54, -70], text: [32, -58, 37], tail: 'M-20 -40L0 0L14 -40Z', body: blob(0, -70, 94, 42, 17, 0.32, true) },
+  { color: '#E6D3FA', x: 140, top: -130, face: [-86, -80], text: [26, -48, 32], tail: 'M-14 -40L0 0L12 -40Z', body: blob(14, -59, 108, 33, 30, 0.13, false) },
+  { color: '#FFA98A', x: 134, top: -134, face: [-78, -84], text: [24, -51, 37], tail: 'M-20 -44L0 0L14 -44Z', body: blob(14, -63, 88, 36, 17, 0.32, true) },
   {
-    color: '#FFC4D8', x: 112, top: -176, face: [0, -112], text: [0, -58, 29], tail: '',
+    color: '#FFC4D8', x: 116, top: -186, face: [0, -138], text: [0, -80, 26.5], tail: '',
     // One big heart; its tip is the tail.
-    body: path('M0 0C-34 -26 -98 -56 -98 -108C-98 -166 -26 -176 0 -136C26 -176 98 -166 98 -108C98 -56 34 -26 0 0Z'),
+    body: path('M0 0C-34 -26 -102 -56 -102 -106C-102 -160 -26 -170 0 -132C26 -170 102 -160 102 -106C102 -56 34 -26 0 0Z'),
   },
 ];
 const BUBBLE_ART = BUBBLES.map((b, i) => print(TEXTS[i]!, () => bake(-b.x, b.top, b.x, 14, (p) => {
@@ -548,21 +555,27 @@ const heart = bit(20, (p) => {
 
 function drawEmotes(g: G, s: State, t: number): void {
   let size = 0;
+  let sky = 0; // upper edge of the screen
   s.fighters.forEach((f, i) => {
     if (f.emoteT <= 0 || f.emote < 1 || f.emote > TEXTS.length || !isUp(f)) return;
     // Small screens show a wide piece of the arena: bubbles grow a little there.
-    size ||= Math.min(1.45, Math.max(1, (0.7 * Math.min(devicePixelRatio || 1, 2)) / g.getTransform().a));
-    let y = f.y - 88 * scaleOf(f) - 58 - (f.bombT > 0 ? 66 : 0);
-    for (let n = 0; n < i; n++) {
-      const o = s.fighters[n]!;
-      // Two chatting at close quarters: one above the other.
-      if (o.emoteT > 0 && isUp(o) && Math.abs(o.x - f.x) < 200 * size && Math.abs(o.y - f.y) < 90) y -= 118 * size;
+    if (!size) {
+      const at = g.getTransform();
+      size = Math.min(1.45, Math.max(1, (0.7 * Math.min(devicePixelRatio || 1, 2)) / at.a));
+      sky = -at.f / at.a;
     }
+    // Two chatting at close quarters lean apart.
+    let lean = 0;
+    s.fighters.forEach((o, n) => {
+      const gap = 230 * size - Math.abs(o.x - f.x);
+      if (n !== i && o.emoteT > 0 && isUp(o) && gap > 0 && Math.abs(o.y - f.y) < 170) lean += (Math.sign(f.x - o.x) || (i < n ? -1 : 1)) * gap * 0.5;
+    });
     const age = TALK - f.emoteT;
     const kind = f.emote - 1;
+    const y = Math.max(f.y - 88 * scaleOf(f) - 58 - (f.bombT > 0 ? 66 : 0), sky + (14 - BUBBLES[kind]!.top) * size);
     const beat = calm.matches ? 0 : age;
     let k = size * popIn(age) * (f.emoteT < 8 ? Math.max(0.05, f.emoteT / 8) : 1);
-    let [x, rot, sx, sy] = [f.x, 0, 1, 1];
+    let [x, rot, sx, sy] = [f.x + lean, 0, 1, 1];
     if (kind === 0) { // belly laugh
       sy = 1 + Math.sin(beat * 0.75) * 0.055;
       sx = 2 - sy;
@@ -573,7 +586,7 @@ function drawEmotes(g: G, s: State, t: number): void {
     else if (kind === 4) {
       x += Math.sin(beat * 2.1) * 2.6;
       k *= 1 + Math.min(age, 90) * 0.0012;
-    } else k *= 1 + Math.max(0, Math.sin(beat * 0.26)) ** 3 * 0.07;
+    } else k *= 0.88 + Math.max(0, Math.sin(beat * 0.26)) ** 3 * 0.07; // heartbeat
     put(g, BUBBLE_ART[kind]!(), x, y, rot, k * sx, k * sy);
     if (kind === 0 || kind === 2 || kind === 3 || age < 8) return;
     for (let n = 0; n < 3; n++) {
@@ -611,7 +624,7 @@ function gloom(darkT: number): number {
   return 1;
 }
 
-const LOW = 3; // the darkness is painted at a third of the resolution
+const LOW = 2; // the darkness is painted at half the resolution
 let murk: G | null = null;
 
 /** Lays the night over everything drawn so far, with pools of light around whoever is alive. */
@@ -671,7 +684,7 @@ function drawNight(g: G, s: State, t: number): void {
   const was = g.globalAlpha;
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalAlpha = was * 0.88 * dark;
+  g.globalAlpha = was * 0.85 * dark;
   g.drawImage(m.canvas, 0, 0, w * LOW, h * LOW);
   g.restore();
 
@@ -716,28 +729,28 @@ const fare = print('', () => bake(-250, -30, 250, 30, (p) => {
   p.shape(C.cream, (g) => g.roundRect(-226, -20, 452, 40, 20));
   p.detail((g) => {
     g.font = `700 23px ${MALI}`;
-    g.textAlign = 'center';
     g.fillStyle = C.ink;
-    g.fillText('VÉ ĐỔI CHỖ  •  Giá: 1 viên xí ngầu', 0, 8);
+    g.textAlign = 'right';
+    g.fillText('VÉ ĐỔI CHỖ', -47, 8);
+    g.textAlign = 'left';
+    g.fillText('Giá: 1 viên xí ngầu', -19, 8);
+    dots(g, C.red, [[-33, 0, 5]]);
   });
 }, { ink: 5, border: 13 }));
-const stamp = print('', () => bake(-86, -86, 86, 86, (p) => p.detail((g) => {
-  g.globalAlpha = 0.94;
-  line(g, C.red, 7, oval(0, 0, 74));
-  line(g, C.red, 3, oval(0, 0, 63));
-  g.fillStyle = C.red;
-  g.textAlign = 'center';
-  g.font = `700 25px ${MALI}`;
-  g.fillText('ĐÃ SOÁT', 0, -8);
-  g.font = `700 36px ${MALI}`;
-  g.fillText('VÉ', 0, 27);
-  g.beginPath();
-  for (const x of [-34, 34]) {
-    g.moveTo(x, 9);
-    for (let i = 1; i < 10; i++) g.lineTo(x + Math.sin((i / 5) * Math.PI) * (i % 2 ? 4 : 9), 18 - Math.cos((i / 5) * Math.PI) * (i % 2 ? 4 : 9));
-  }
-  g.fill();
-}), { border: 0, res: 2.4 }));
+const stamp = print('', () => bake(-90, -90, 90, 90, (p) => {
+  p.shape('#FFF3E4', oval(0, 0, 76), 0);
+  p.detail((g) => {
+    line(g, C.red, 7, oval(0, 0, 73));
+    line(g, C.red, 3, oval(0, 0, 62));
+    g.fillStyle = C.red;
+    g.textAlign = 'center';
+    g.font = `700 25px ${MALI}`;
+    g.fillText('ĐÃ SOÁT', 0, -8);
+    g.font = `700 36px ${MALI}`;
+    g.fillText('VÉ', 0, 27);
+    for (const x of [-36, 36]) fill(g, C.red, gleam(x, 17, 10, 0.3));
+  });
+}, { border: 11, res: 2.4 }));
 
 const TEETH = 13;
 /** Zigzag down the middle, where the ticket gets torn. */
@@ -747,11 +760,12 @@ function drawTicket(g: G, w: number, h: number, u: number, s: State, t: number):
   const k = s.mapK;
   const still = calm.matches;
   const m = 70 * u; // reaches this far over the edges
+  const all = (p: G): void => p.rect(-m, -m, w + 2 * m, h + 2 * m);
   const theme = THEMES[s.map]!;
   const [cx, cy] = [w / 2, h * 0.47];
 
   const face = (): void => {
-    fill(g, theme[0], (p) => p.rect(-m, -m, w + 2 * m, h + 2 * m));
+    fill(g, theme[0], all);
     // Rays turning slowly behind the picture.
     const reach = Math.hypot(w, h);
     fill(g, theme[1], (p) => {
@@ -763,29 +777,27 @@ function drawTicket(g: G, w: number, h: number, u: number, s: State, t: number):
       }
     });
     // Printed border with a row of bites, top and bottom.
+    const n = Math.ceil((w + 2 * m) / (52 * u));
+    const step = (w + 2 * m) / n;
     for (const side of [-1, 1]) {
       const edge = side < 0 ? 0 : h;
       const inner = edge - side * 58 * u;
+      const scallops = (p: G) => {
+        for (let i = 0; i < n; i++) p.arc(-m + (i + 0.5) * step, inner, step / 2, Math.PI, 0, side < 0);
+      };
       fill(g, theme[2], (p) => {
-        p.moveTo(-m, edge + side * m);
-        p.lineTo(-m, inner);
-        const n = Math.ceil((w + 2 * m) / (52 * u));
-        const step = (w + 2 * m) / n;
-        for (let i = 0; i < n; i++) p.arc(-m + (i + 0.5) * step, inner, step / 2, Math.PI, 0, side < 0);
+        scallops(p);
         p.lineTo(w + m, edge + side * m);
+        p.lineTo(-m, edge + side * m);
       });
-      line(g, C.ink, 5 * u, (p) => {
-        const n = Math.ceil((w + 2 * m) / (52 * u));
-        const step = (w + 2 * m) / n;
-        p.moveTo(-m, inner);
-        for (let i = 0; i < n; i++) p.arc(-m + (i + 0.5) * step, inner, step / 2, Math.PI, 0, side < 0);
-      });
+      line(g, C.ink, 5 * u, scallops);
     }
     const since = (k - 0.14) * 70;
     const pop = still ? 1 : since > 0 ? popIn(since * 0.8) : 0;
     if (pop > 0) {
       put(g, PLACE_BIG[s.map]!(), cx, cy - 92 * u, still ? 0 : Math.sin(t * 5) * 0.07, u * 2.7 * pop);
-      put(g, PLACE_NAMES[s.map]!(), cx, cy + 86 * u, 0, u * 1.22 * pop);
+      const name = PLACE_NAMES[s.map]!();
+      put(g, name, cx, cy + 86 * u, 0, Math.min(u * 1.22, (w - 24 * u) / name.w) * pop);
       put(g, fare(), cx, cy + 180 * u, 0, u * 1.05 * pop);
     }
     const slam = (k - 0.4) * 70;
@@ -801,12 +813,22 @@ function drawTicket(g: G, w: number, h: number, u: number, s: State, t: number):
     const x = -(w + 2 * m + 30 * u) * (1 - out3(clamp01(k / 0.32)));
     const slam = (k - 0.4) * 70 - 4;
     g.translate(x, slam > 0 && slam < 7 ? Math.sin(slam * 2.4) * (7 - slam) * 1.6 * u : 0);
-    face();
     // Perforated leading edge.
     const bites = Math.ceil((h + 2 * m) / (46 * u));
-    if (x < 0) for (const [color, width] of [[C.cream, 22], [C.ink, 7]] as const) line(g, color, width * u, (p) => {
+    const front = (p: G) => {
       for (let i = 0; i < bites; i++) p.arc(w + m, -m + (i + 0.5) * 46 * u, 23 * u, -Math.PI / 2, Math.PI / 2, i % 2 > 0);
-    });
+    };
+    g.save();
+    if (x < 0) {
+      g.beginPath();
+      front(g);
+      g.lineTo(-m, h + m);
+      g.lineTo(-m, -m);
+      g.clip();
+    }
+    face();
+    g.restore();
+    if (x < 0) for (const [color, width] of [[C.cream, 22], [C.ink, 7]] as const) line(g, color, width * u, front);
   } else {
     // Torn in two.
     const v = clamp01((k - 0.66) / 0.34);
@@ -851,12 +873,12 @@ const smokeBall = bit(96, cloud('#EADCF8', [[-34, 16, 36], [32, 20, 38], [0, -24
     h.moveTo(-10, -44);
     h.arc(0, -24, 22, 4, 5.2);
   })), 5, 14);
-const clash = bit(70, (p) => {
+const clash = sprite(-70, -70, 70, 70, (p) => {
   p.shape(C.mung, gleam(0, 0, 60, 0.14));
   p.at(0, 0, Math.PI / 4, () => p.shape(C.mung, gleam(0, 0, 34, 0.18)));
   p.shape('#fff', gleam(0, 0, 40, 0.16), 0);
-}, 4, 11);
-const [BLOCKED, WHAT, WHO] = [word('Phản đòn!', C.mung, 58), word('?', C.mung, 52), word('?', C.pink, 42)];
+}, { ink: 3, border: 9, res: 3 });
+const [BLOCKED, WHAT, WHO] = [word('Phản đòn!', C.mung, 48), word('?', C.mung, 52), word('?', C.pink, 42)];
 
 const SWITCH_LIFE = 24;
 const PULL_LIFE = 52;
@@ -879,7 +901,7 @@ class StatusFx implements FxLayer {
     const { pool } = this;
     switch (e.t) {
       case 'freeze':
-        pool.flash(star, e.x, e.y - 50, 3.4, 0.03, 1, 14);
+        pool.flash(star, e.x, e.y - 50, 2.5, 0.03, 1, 12);
         for (let i = 0; i < 12; i++) {
           const a = (i / 12) * TAU;
           pool.toss(flake, e.x + Math.cos(a) * 34, e.y - 52 + Math.sin(a) * 40, Math.cos(a) * rnd(2, 5), Math.sin(a) * rnd(2, 5), 0.05, rnd(0.7, 1.3), rnd(26, 46), rnd(-0.08, 0.08));
@@ -895,7 +917,7 @@ class StatusFx implements FxLayer {
       case 'counter': {
         const f = s.fighters[e.who];
         const y = e.y - 50 * (f ? scaleOf(f) : 1);
-        pool.flash(clash, e.x, y, 2.6, 0.02, 1, 16);
+        pool.flash(clash, e.x, y, 2.1, 0.02, 1, 14);
         pool.say(BLOCKED, e.x, y - 118, 1, 48, -0.45, -0.06);
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * TAU + rnd(-0.2, 0.2);
@@ -982,9 +1004,9 @@ class StatusFx implements FxLayer {
     const u = smooth(clamp01(this.swapAge / (SWITCH_LIFE - 4)));
     const k = 1.5 * Math.min(1, (SWITCH_LIFE - this.swapAge) / 5);
     for (const side of [1, -1]) {
-      // One hops over, the other one ducks under.
+      // One hops over, the other one shuffles straight across.
       const [x0, y0, x1, y1] = side > 0 ? [ax, ay, bx, by] : [bx, by, ax, ay];
-      const lift = side * Math.min(130, 40 + Math.abs(bx - ax) * 0.25);
+      const lift = side > 0 ? Math.min(130, 50 + Math.abs(bx - ax) * 0.25) : -14;
       const at = (v: number): [number, number] => [x0 + (x1 - x0) * v, y0 + (y1 - y0) * v - Math.sin(v * Math.PI) * lift];
       g.beginPath();
       const from = Math.max(0, u - 0.3);

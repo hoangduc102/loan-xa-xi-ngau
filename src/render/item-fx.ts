@@ -1052,13 +1052,14 @@ const bakeSoul = (who: number): Sprite => bake(-62, -40, 62, 36, (p: Pen) => {
     dots(g, '#fff', [[-6, -16, 1.2], [8, -16, 1.2]]);
     dots(g, '#FFFFFF88', [[-14, -10, 3], [14, -10, 3]]);
   });
-  const half = Math.max(29, Math.min(54, [...cast.names[who]!].length * 5.2 + 8));
+  const name = who === cast.me ? 'Bạn' : cast.names[who]!;
+  const half = Math.max(29, Math.min(54, [...name].length * 5.2 + 8));
   p.shape(C.cream, (g) => g.roundRect(-half, -6, half * 2, 22, 8), 3.4);
   p.detail((g) => {
     g.font = NAME_FONT;
     g.textAlign = 'center';
     g.fillStyle = C.ink;
-    g.fillText(cast.names[who]!, 0, 10.5, half * 2 - 8);
+    g.fillText(name, 0, 10.5, half * 2 - 8);
   });
 });
 
@@ -1682,9 +1683,10 @@ class ItemFx implements FxLayer {
     }
     const since = still ? a : a - 19;
     if (since > 0 && open > 0.05) {
-      const k = u * popIn(since) * open;
       const name = PLACE_NAMES[this.mapTo]!();
-      put(g, PLACE_ART[this.mapTo]!(), w / 2 - (name.w / 2 + 26) * u, y, still ? 0 : Math.sin(a * 0.12) * 0.12, k * 1.25);
+      const fit = Math.min(1, (w / u - 110) / name.w); // long names on an upright phone
+      const k = u * popIn(since) * open * fit;
+      put(g, PLACE_ART[this.mapTo]!(), w / 2 - (name.w / 2 + 26) * u * fit, y, still ? 0 : Math.sin(a * 0.12) * 0.12, k * 1.25);
       put(g, name, w / 2 + 26 * u, y, 0, k);
     }
     if (!still && lead < w + 300 * u) put(g, train(), lead, y + 40 * u + Math.abs(Math.sin(a * 0.7)) * -4 * u, 0, u * 1.15);

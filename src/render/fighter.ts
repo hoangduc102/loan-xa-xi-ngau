@@ -87,8 +87,8 @@ function place(g: G, p: Placed, face: number, k: number): void {
   g.scale(face * k, k);
   g.translate(0, p.lift + PIVOT);
   g.rotate(p.rot);
-  // A spin passes through zero width; keep a sliver so the outline never disappears.
-  const sx = Math.abs(p.sx) < 0.18 ? (p.sx < 0 ? -0.18 : 0.18) : p.sx;
+  // A spin passes through zero width; a character is never as thin as paper.
+  const sx = Math.abs(p.sx) < 0.42 ? (p.sx < 0 ? -0.42 : 0.42) : p.sx;
   g.scale(sx, p.sy);
   g.translate(0, -PIVOT);
 }

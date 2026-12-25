@@ -1,10 +1,7 @@
 // Six things to say in a match without typing. Keys 1 to 6, or the balloon button on a phone.
 
-import * as status from '../render/status.ts';
+import { EMOTES } from '../render/status.ts';
 import { h, icon, ICONS } from './dom.ts';
-
-interface Emote { text: string; paint(g: CanvasRenderingContext2D, size: number): void }
-const EMOTES = (status as { EMOTES?: readonly Emote[] }).EMOTES ?? [];
 
 export function createEmotes(a: { emote(n: number): void }) {
   const strip = h('div', 'emote-strip', EMOTES.map((e, i) => {

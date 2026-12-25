@@ -24,14 +24,15 @@
       const q = new URLSearchParams(location.search);
       const log = (...x) => console.log('[action]', ...x);
       const LINK = 'https://loan-xa-xi-ngau.pages.dev/#K7MPV';
-      const portrait = (c, char, mood, t) => drawPortrait(c, char, mood, t, c.height < 110);
+      const portrait = (c, char, mood, t, hat) => drawPortrait(c, char, mood, t, hat);
+      const OPTIONS = { lives: 3, crates: 1, events: true, map: -1 };
 
       // ---- a pretend room: the host's buttons work, friends come and go
       const LONG = 'WWWWMMMMWWWWWW';
-      const human = (name, char, more = {}) => ({ human: true, name, char, you: false, host: false, online: true, ...more });
-      const bot = (name, char) => ({ human: false, name, char, you: false, host: false, online: true });
-      const room = { code: 'K7MPV', host: true, mode: '1v1', level: 1, seats: [], playing: false };
-      const SIZE = { '1v1': 2, '2v2': 4, ffa: 4 };
+      const human = (name, char, more = {}) => ({ human: true, name, char, hat: 0, you: false, host: false, online: true, ...more });
+      const bot = (name, char) => ({ human: false, name, char, hat: 0, you: false, host: false, online: true });
+      const room = { code: 'K7MPV', host: true, mode: '1v1', level: 1, options: OPTIONS, seats: [], playing: false };
+      const SIZE = { '1v1': 2, '2v2': 4, ffa: 4, boss: 3 };
       const BOTS = [bot('Ú Chôm', 'mon'), bot('Vịt Nón', 'vit'), bot('Tút Cơm', 'bot'), bot('Ma Gòn', 'ma')];
       const lobby = () => ui.lobby(structuredClone(room), LINK);
       const seats = (mode, people, more = {}) => {
@@ -42,7 +43,8 @@
 
       let sound = true;
       const ui = createUi(document.getElementById('ui'), {
-        start: (...x) => { log('start', ...x); go(x[2] === '1v1' ? 'hud' : x[2] === '2v2' ? 'hud-2v2' : 'hud-ffa'); },
+        start: (p) => { log('start', p.kind); go({ '1v1': 'hud', '2v2': 'hud-2v2', ffa: 'hud-ffa', boss: 'hud-boss', train: 'training', tower: 'hud' }[p.kind]); },
+        climb: () => log('climb'), dummy: (b) => log('dummy', b), prop: (p) => log('prop', p), emote: (n) => log('emote', n),
         resume: () => { log('resume'); ui.pause(false); },
         quit: () => { log('quit'); go('menu'); },
         toggleSound: () => (sound = !sound),
@@ -51,7 +53,7 @@
         host: (...x) => { log('host', ...x); go('host'); },
         join: (...x) => { log('join', ...x); ui.trouble('connecting'); },
         setMe: (name, char) => { log('setMe', name, char); Object.assign(room.seats.find((s) => s.you), { name, char }); setTimeout(lobby, 60); },
-        setRoom: (mode, level) => { log('setRoom', mode, level); seats(mode, room.seats.filter((s) => s.human), { level }); },
+        setRoom: (mode, level, options) => { log('setRoom', mode, level, options); seats(mode, room.seats.filter((s) => s.human), { level, options }); },
         sit: (i) => { log('sit', i); const at = room.seats.findIndex((s) => s.you); [room.seats[at], room.seats[i]] = [room.seats[i], room.seats[at]]; lobby(); },
         kick: (i) => { log('kick', i); ui.toast(`${room.seats[i].name} đã rời phòng`); room.seats[i] = BOTS[i]; lobby(); },
         startRoom: () => { log('startRoom'); go('online'); },
@@ -68,18 +70,18 @@
       ];
       const PEOPLE = [['Khách 27', true], ['Bin', true], ['Ú Chôm', false], ['Minh Khôi Pro', true]];
       const CAST = [q.get('me') ?? 'meo', q.get('foe') ?? 'mon', 'vit', 'ma'];
-      function match(teams, mine = 0, people = PEOPLE, online = false) {
-        s = createState(teams.map((team, i) => ({ char: CAST[i], team })), 7);
+      function match(teams, mine = 0, people = PEOPLE, online = false, training = false, boss = -1) {
+        s = createState(teams.map((team, i) => ({ char: CAST[i], team, boss: i === boss })), 7);
         s.phase = 1;
         s.fighters.forEach((f, i) => Object.assign(f, NUMBERS[i]));
         me = mine;
-        who = teams.map((_, i) => ({ name: people[i][0], human: people[i][1], you: i === me }));
-        ui.match(s, who, me, online);
+        who = teams.map((_, i) => ({ name: people[i][0], human: people[i][1], you: i === me, hat: 0 }));
+        ui.match(s, who, me, { online, training });
       }
       const DUEL = [['Mèo Mướp', true], ['Ú Chôm', false]];
       const LONGS = [[LONG, true], [LONG, true], [LONG, true], [LONG, false]];
       const T = { duel: [0, 1], pairs: [0, 0, 1, 1], ffa: [0, 1, 2, 3], three: [0, 1, 2] };
-      const end = (winner, online = null) => { s.phase = 2; s.winner = winner; ui.result(s, who, me, online); };
+      const end = (winner, online = null) => { s.phase = 2; s.winner = winner; ui.result(s, who, me, online, null, []); };
 
       let live = false;
       const later = [];
@@ -87,7 +89,13 @@
       const guest = { host: false };
       const SCREENS = {
         menu: () => ui.menu(),
-        friends: () => { ui.menu(); [...document.querySelectorAll('.menu .btn')].find((b) => b.textContent === 'Chơi với bạn bè').click(); },
+        friends: () => { ui.menu(); [...document.querySelectorAll('.menu .btn')].find((b) => b.textContent === 'Rủ bạn').click(); },
+        rules: () => { ui.menu(); [...document.querySelectorAll('.menu .slip')][0].click(); },
+        closet: () => { ui.menu(); [...document.querySelectorAll('.menu .slip')][1].click(); },
+        training: () => { match(T.duel, 0, [['', true], ['', false]], false, true); live = true; },
+        film: () => { match(T.duel, 0, DUEL); ui.replay(true); },
+        'hud-boss': () => match([0, 0, 0, 1], 0, [['Khách 27', true], ['', false], ['', false], ['', false]], false, false, 3),
+        'lobby-boss': () => seats('boss', [you(), human('Bin', 'na')]),
         invited: () => ui.invited('K7MPV'),
         host: () => { ui.trouble('connecting'); later.push(setTimeout(() => seats('1v1', [you()]), 900), setTimeout(() => { seats('1v1', [you(), human('Bin', 'na')]); ui.toast('Bin vừa vào phòng'); }, 3500)); },
         'lobby-1v1': () => seats('1v1', [you()]),
