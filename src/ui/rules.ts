@@ -74,7 +74,7 @@ export function createRules(kit: Kit, get: () => Options, set: (o: Options) => v
     h('h2', 'sr', 'Luật chơi', { id: 'rules-title' }),
     sign(['Luật chơi']),
     h('div', 'choices', controls.els),
-    h('p', 'hint', 'Chuyện bất ngờ là đàn trâu chạy ngang, gió lốc, mưa hòm và cúp điện.'),
+    h('p', 'hint', 'Chuyện bất ngờ: lâu lâu nhà cái gieo xí ngầu, ra trâu chạy, gió lốc, cúp điện, sàn trơn, mưa hòm hoặc nạp ulti cho cả bàn.'),
     h('div', 'stack', [
       kit.button('primary', 'Xong', close),
       kit.button('', 'Như thường lệ', () => {

@@ -25,10 +25,12 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 | `src/game/chars/` | mỗi nhân vật một file: chỉ số và bộ chiêu; `moves.ts` giải thích từng mảnh ghép của một đòn |
 | `src/game/data.ts` | đạn, vũ khí, món đồ, các con số chung |
 | `src/game/maps.ts` | địa hình bảy sân |
+| `src/game/yard.ts`, `src/yards.ts` | sân tự xây: giới hạn, nhịp của bẫy, mã trong link; kho sân trên máy |
 | `src/game/sim.ts` | toàn bộ luật, mỗi lần `step` là 1/60 giây, không đụng tới màn hình |
 | `src/game/bot.ts` | máy AI, chỉ bấm nút như người chơi |
-| `src/render/` | vẽ nhân vật (`chars/`), sân 3D (`three/`, dùng Three.js, bốn sân địa hình trong `three/arenas/`), sân 2D dự phòng (`stage/`), đạn (`shots/`), món đồ, trạng thái, phụ kiện, hiệu ứng |
-| `src/input.ts`, `src/touch.ts` | bàn phím và nút cảm ứng |
+| `src/render/` | vẽ nhân vật (`chars/`), sân 3D (`three/`, dùng Three.js, bốn sân địa hình và bục của sân tự xây trong `three/arenas/`), sân 2D dự phòng (`stage/`), đạn (`shots/`), món đồ, trạng thái, phụ kiện, hiệu ứng |
+| `src/input.ts`, `src/touch.ts`, `src/fullscreen.ts` | bàn phím (một hoặc hai người), tay cầm, nút cảm ứng, toàn màn hình |
+| `src/bench.ts`, `src/ui/workshop.ts`, `src/ui/yards.ts` | xưởng xây sân: kéo thả, khay đồ, kho sân |
 | `src/ui/`, `src/style.css` | menu, thẻ trong trận, tập luyện, tủ đồ, phòng chơi, kết quả |
 | `src/audio.ts` | âm thanh và nhạc, tạo bằng code |
 | `src/net/` | chơi online: chủ phòng (`host.ts`), khách (`guest.ts`, `prediction.ts`), kết nối (`trystero.ts`) |

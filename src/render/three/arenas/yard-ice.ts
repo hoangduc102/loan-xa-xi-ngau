@@ -83,33 +83,34 @@ const TASTES: readonly Taste[] = [
   { tones: ['#FFDDE6', '#FFC6D5', '#F7ABC1'], chip: '#EE8AA6', light: '#FFF3F6' }, // strawberry
   { tones: ['#DDF5E2', '#C3EBCD', '#A6DBB5'], chip: '#A9805E', light: '#F6FFF8' }, // mint and chocolate
 ];
-const TIER = 140;
+const TIER = 140; // of the topmost bar; the ones below are taller and plainer
+const LOWER = 187;
 
 function bars(c: Clay, q: Plan): void {
   const hw = q.hw - SLIM;
   const p = new Paper();
   const r = rng(q.v * 3 + 5);
   const lump = (x: number, k: number): number => 3 * Math.sin(x * 0.03 + k * 1.7 + q.v) + 1.6 * Math.sin(x * 0.083 + k * 2.6);
-  for (let t = 0; t * TIER < q.h; t++) {
+  for (let t = 0, top = 0; top > -q.h; top -= t++ ? LOWER : TIER) {
     const f = TASTES[(q.v + t) % 4]!;
-    const top = -t * TIER;
+    const foot = top - (t ? LOWER : TIER);
     // Scooped, so it bulges unevenly, on a wafer.
-    const body = stack(rim(hw, 26, 22), [
-      { y: top - 112, out: -2 }, { y: (s) => top - 86 + lump(s.x, t + 1), out: (s) => 2 + lump(s.x, t + 2) * 0.4 }, { y: (s) => top - 54 + lump(s.x, t + 3), out: (s) => 1 + lump(s.x, t + 4) * 0.4 }, { y: top - 24, out: 0 }, { y: top - 4, out: -5 },
+    const body = stack(rim(hw, 26, t ? 40 : 22), [
+      { y: foot + 28, out: -2 }, { y: (s) => top - 86 + lump(s.x, t + 1), out: (s) => 2 + lump(s.x, t + 2) * 0.4 }, { y: (s) => top - 54 + lump(s.x, t + 3), out: (s) => 1 + lump(s.x, t + 4) * 0.4 }, { y: top - 24, out: 0 }, { y: top - 4, out: -5 },
     ], (i) => [f.tones[2], f.tones[1], f.tones[0], f.tones[0]][Math.max(0, Math.min(3, i))]!);
     const on = relief(body);
     c.add('body', body);
-    c.add('trim', stack(rim(hw, 14, 44), [
-      { y: top - 140, out: -6 }, { y: top - 139, out: 0 }, { y: top - 132, out: 4 }, { y: top - 125, out: 2.4 }, { y: top - 118, out: 4 }, { y: top - 111, out: 1 }, { y: top - 109, out: -6 },
+    c.add('trim', stack(rim(hw, 14, 90), [
+      { y: foot, out: -6 }, { y: foot + 1, out: 0 }, { y: foot + 8, out: 4 }, { y: foot + 15, out: 2.4 }, { y: foot + 22, out: 4 }, { y: foot + 29, out: 1 }, { y: foot + 31, out: -6 },
     ], (i) => (i < 2 ? '#DDAF77' : i % 2 ? '#F3CC94' : '#FBE0B4')));
-    for (const x of pieces(hw, 30, 6).xs.slice(1)) p.rect(x - 15, top - 125, 2.2, 25, FRONT + 4.6, '#DDAF77');
+    for (const x of pieces(hw, 30, 6).xs.slice(1)) p.rect(x - 15, foot + 15, 2.2, 25, FRONT + 4.6, '#DDAF77');
     if (t) {
       // Cream squeezed out from under the wafer above.
-      c.add('trim', stack(rim(hw, 24, 9), [
+      c.add('trim', stack(rim(hw, 24, 12), [
         { y: (s) => top - melt(t, 44, 12, 20)(s), out: 2 }, { y: (s) => top - melt(t, 44, 12, 20)(s) * 0.6, out: 6 }, { y: top - 3, out: 5.6 }, { y: top + 2, out: 0 }, { y: top + 2, out: -8 },
       ], (i) => (i < 1 ? '#D5EEFA' : '#F6FCFF'), false, false));
     } else face(c, on, 0, -70, 27, q.v % 2 ? 'zz' : 'joy', C.ink, '#FF9DB4');
-    for (let k = Math.round(hw / 22); k > 0; k--) {
+    for (let k = t < 3 ? Math.round(hw / 26) : 0; k > 0; k--) {
       const x = r(-hw + 20, hw - 20);
       const y = top - r(42, 100);
       if (!t && Math.abs(x) < 62) continue;

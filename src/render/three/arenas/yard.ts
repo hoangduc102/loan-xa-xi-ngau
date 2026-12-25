@@ -28,9 +28,9 @@ const DEPTH = [0, 60, 140, 700];
 function keyOf(s: State, i: number): number {
   const p = s.plats[i]!;
   const w = Math.round(p.x1 - p.x0);
-  let twins = 0; // platforms of the same size take turns in colour
-  for (let k = 0; k < i; k++) if (Math.round(s.plats[k]!.x1 - s.plats[k]!.x0) === w && kind(s.plats[k]!.h) === kind(p.h)) twins++;
-  return ((w * 4 + kind(p.h)) * 4 + ((twins + kind(p.h)) % 4)) * 8 + STYLE[s.yard!.scene]!;
+  let turn = kind(p.h); // platforms of one kind take turns in colour
+  for (let k = 0; k < i; k++) if (kind(s.plats[k]!.h) === kind(p.h)) turn++;
+  return ((w * 4 + kind(p.h)) * 4 + (turn % 4)) * 8 + STYLE[s.yard!.scene]!;
 }
 
 function build(key: number): THREE.Group {

@@ -7,7 +7,10 @@ Game đối kháng dễ thương chơi thẳng trên trình duyệt, máy tính 
 - 17 nhân vật, mỗi con một bộ chiêu riêng: chuỗi đòn, đòn trên không, ôm quăng, tụ lực, phản đòn, đặt bẫy, đốt, đóng băng.
 - 6 kiểu chơi, đúng 6 mặt xí ngầu.
 - 7 sân, địa hình khác nhau.
-- 31 món đồ, 3 loại hòm, 4 chuyện bất ngờ.
+- 31 món đồ, 3 loại hòm. Lâu lâu nhà cái gieo xí ngầu, ra mặt nào thì cả sân chịu chuyện đó.
+- Đòn đôi: hai người chung đội cùng ra tuyệt chiêu, ném thêm hai viên xí ngầu khổng lồ.
+- Hai người chơi chung một máy, không cần mạng.
+- Xưởng xây sân: tự kéo bục, đặt bẫy, gửi link cho bạn bè.
 - Chơi với máy hoặc với bạn bè qua link mời, không tốn tiền server.
 - 14 phiếu bé ngoan (nhiệm vụ), mỗi phiếu đổi được một phụ kiện.
 
@@ -28,10 +31,61 @@ Luật tự chọn: số mạng (1, 3, 5), hòm quà (không, vừa, ngập sân
 
 ## Luật
 
-- Trúng đòn thì % tăng, % càng cao càng dễ văng xa.
+- Trúng đòn thì số trên hạt lô tô tăng, số càng to càng dễ văng xa.
 - Văng khỏi sân là mất một mạng. Hết mạng là thua.
 - Đang ở ngoài sân vẫn cứu được: nhảy trên không, rồi giữ lên và bấm chiêu.
 - Cú hạ gục cuối cùng được chiếu lại chậm. Bấm nút nào cũng bỏ qua được.
+
+## Đòn đôi
+
+Chơi chung đội (2 đấu 2, đánh trùm, leo tháp hai người), đứng cạnh nhau rồi cùng bấm tuyệt chiêu.
+
+- Một người phải đầy năng lượng, người kia chỉ cần nửa thanh.
+- Lúc người đầu ra chiêu, cả sân đứng hình một nhịp: người kia bấm Tuyệt chiêu trong nhịp đó là vào đôi. Bấm trước cũng được, đó là lời rủ, giữ hơn một giây.
+- Cả hai ra tuyệt chiêu của mình, và mỗi người ném một viên xí ngầu khổng lồ. Mặt càng to nổ càng mạnh, hai mặt giống nhau là trúng đôi, mạnh nhất.
+- Máy cùng đội cũng biết rủ và biết nhận lời.
+
+## Xí ngầu nhà cái
+
+Khoảng nửa phút một lần có viên xí ngầu gieo giữa màn hình. Mặt nào ra chuyện đó, không bao giờ hai chuyện lớn cùng lúc.
+
+| Mặt | Chuyện |
+| --- | --- |
+| 1 | trâu chạy ngang sân |
+| 2 | gió lốc thổi một chiều |
+| 3 | cúp điện, chỉ còn thấy quanh mỗi người |
+| 4 | sàn trơn mỡ |
+| 5 | mưa hòm quà |
+| 6 | cả bàn được nạp nửa thanh tuyệt chiêu |
+
+## Hai người một máy
+
+Trên máy tính, ở menu chọn "Mấy người chơi máy này: Hai". Mỗi người một nắp chai trên tờ lô tô, dùng phím đi của mình để dời.
+
+| Việc | Người 1 | Người 2 |
+| --- | --- | --- |
+| Di chuyển, nhảy, rơi | A D, W, S | ← →, ↑, ↓ |
+| Đánh, chiêu, né | F, G, H | J, K, L (hoặc bàn phím số 1, 2, 3) |
+| Kỹ năng, tuyệt chiêu | R, T | U, I (hoặc bàn phím số 4, 5) |
+| Biểu cảm | 1 tới 6 | 7 tới = |
+
+Tay cầm cắm vào là chơi được: một tay cầm thì của Người 2, hai tay cầm thì mỗi người một cái. Đấu tay đôi, chung đội hay khác đội, đánh trùm, leo tháp và loạn đả đều chơi được.
+
+## Xưởng xây sân
+
+- Kéo bục và bẫy từ khay thả thẳng vào sân. Kéo hai đầu bục để đổi độ rộng, chọn mềm (nhảy xuyên từ dưới) hay cứng, đứng yên hay trôi qua lại.
+- Tối đa 12 bục và 10 bẫy, bảy phong cảnh, chọn được sàn trơn và nhảy bay bay.
+- "Đánh thử" vào đánh ngay với máy, xong quay lại xưởng sửa tiếp. Sân tự cất vào kho trên máy, chứa được 12 sân.
+- "Gửi link": cả cái sân nằm gọn trong link, không cần server. Ai mở link cũng đánh được, và chọn được làm sân trong phòng online.
+
+| Bẫy | Tác dụng |
+| --- | --- |
+| Lò xo | đạp lên là bật thật cao |
+| Chông tre | thò lên thụt xuống, rung là sắp đâm |
+| Bếp than | bốc khói rồi phun lửa, dính là cháy |
+| Quạt máy | thổi ai đi ngang qua |
+| Ná bắn bi | cứ ba giây bắn một viên |
+| Cái lu | đứng trên miệng lu bấm xuống là chui, hiện ra ở cái lu kế tiếp |
 
 ## Điều khiển
 
@@ -51,6 +105,8 @@ Luật tự chọn: số mạng (1, 3, 5), hòm quà (không, vừa, ngập sân
 Giữ thêm một hướng khi đánh thì ra đòn khác: ngang, lên, xuống. Đang ở trên không thì một số đòn lại khác nữa. Muốn xem hết thì vào Tập luyện.
 
 Trên điện thoại: tay trái đặt ngón ở đâu thì cần điều khiển hiện ở đó, tay phải có 6 nút Đánh, Nhảy, Chiêu, Né, Skill, Ulti. Trượt ngón từ nút này sang nút kia được. Nút bong bóng nói ở góc phải để chọn biểu cảm. Xoay ngang máy thì sân to hơn.
+
+Toàn màn hình: máy Android tự mở khi vào đánh, hoặc bấm nút khung vuông cạnh nút loa. iPhone không cho trang web tự làm vậy, nên game chỉ cách thêm vào màn hình chính (làm một lần), từ đó mở như app, không còn thanh trình duyệt.
 
 ## Nhân vật
 
@@ -96,7 +152,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 | Bánh bao | hóa khổng lồ trong 8 giây |
 | Sầu riêng | bẫy, chạy ngay kẻo nổ |
 | Kẹo loạn não | bẫy, nút bấm của bạn lộn hết trong 7 giây |
-| Mặt nạ tráo hồn | hai người đổi nhân vật cho nhau tới hết trận, kèm cả mạng và % |
+| Mặt nạ tráo hồn | hai người đổi nhân vật cho nhau tới hết trận, kèm cả mạng và số trên hạt lô tô |
 | Bánh chưng hẹn giờ | bom dính trên đầu, đánh trúng ai thì chuyền sang người đó |
 | Dao cắt bánh | sàn bánh tách làm đôi, hở vực ở giữa |
 | Tấm vé đổi map | cả trận dọn qua sân khác |
@@ -120,9 +176,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 | Dây pháo | pháo nổ lẹt đẹt sau lưng |
 | Nước tăng lực | đầy năng lượng tuyệt chiêu ngay |
 | Dép xỏ lộn | đổi chỗ với đối thủ gần nhất |
-| Gương biến hình | biến thành nhân vật khác tới hết trận, giữ nguyên mạng và % |
-
-Chuyện bất ngờ: trâu chạy ngang sân, gió lốc, mưa hòm, cúp điện (chỉ còn thấy quanh mỗi người).
+| Gương biến hình | biến thành nhân vật khác tới hết trận, giữ nguyên mạng và số trên hạt lô tô |
 
 ## Chơi online
 
@@ -133,8 +187,9 @@ Chuyện bất ngờ: trâu chạy ngang sân, gió lốc, mưa hòm, cúp đi�
 
 ## Phong cách hình
 
-- Nhân vật và đồ vật là miếng sticker cắt tay: viền trắng ngoài cùng, nét mực tím mận, màu kẹo phẳng. Nền nhạt, nhân vật đậm và rõ.
-- Giao diện là một đêm chơi Tết trên chiếu cói: chọn nhân vật trên tờ lô tô và đánh dấu bằng nắp chai, kiểu chơi là sáu mặt xí ngầu, cái gì đếm được thì đếm bằng chấm, % sát thương là hạt lô tô gỗ, tiêu đề là chữ bảng hiệu vẽ tay, thắng thì hô "Kinh!", nhiệm vụ là phiếu bé ngoan.
+- Nhân vật và đồ vật là miếng sticker cắt tay: nét mực tím mận, màu kẹo phẳng. Đồ vật viền trắng, nhân vật viền theo màu người chơi hoặc màu đội. Nền nhạt, nhân vật đậm và rõ.
+- Loạn trong luật, gọn trong hình: chuyện của mình thì to và có chữ, chuyện giữa những người khác thì nhỏ và im; camera chỉ dời khi thật cần.
+- Giao diện là một đêm chơi Tết trên chiếu cói: chọn nhân vật trên tờ lô tô và đánh dấu bằng nắp chai, kiểu chơi là sáu mặt xí ngầu, cái gì đếm được thì đếm bằng chấm, sát thương là số trên hạt lô tô gỗ, tiêu đề là chữ bảng hiệu vẽ tay, thắng thì hô "Kinh!", nhiệm vụ là phiếu bé ngoan.
 
 ## Chi phí
 

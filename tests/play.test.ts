@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { BLAST, CHAR_IDS } from '../src/game/data.ts';
 import { MAPS } from '../src/game/maps.ts';
 import { createState, step } from '../src/game/sim.ts';
-import { FIGHT, OVER, type Ev, type State } from '../src/game/types.ts';
+import { FIGHT, LEFT, OVER, RIGHT, type Ev, type State } from '../src/game/types.ts';
+import { LocalPlay } from '../src/play.ts';
 import { book, isDone, owns, QUESTS, watch } from '../src/progress.ts';
 import { Recorder } from '../src/replay.ts';
 import { FLOORS, towerMatch } from '../src/tower.ts';
@@ -28,6 +29,23 @@ test('tower: five floors on real arenas, a giant on top, and never yourself as t
       assert.equal(setup.slots.some((s) => s.boss), floor === FLOORS.length);
       createState(setup.slots, setup.seed, setup.map, setup.rules);
     }
+  }
+});
+
+test('two at one keyboard: each has their own buttons, together up the tower or against each other', () => {
+  for (let floor = 1; floor <= FLOORS.length; floor++) {
+    const { setup, brains } = towerMatch('li', 3, floor, 'na');
+    const giant = FLOORS[floor - 1]!.boss;
+    assert.deepEqual(setup.slots.map((s) => s.team), giant ? [0, 0, 1] : [0, 0, 1, 1]);
+    assert.deepEqual([setup.me, setup.pal, setup.who[0]!.name, setup.who[1]!.name], [0, 1, 'Người 1', 'Người 2']);
+    assert.ok(setup.slots.slice(2).every((s) => s.char !== 'li' && s.char !== 'na'));
+    const p = new LocalPlay(setup, brains);
+    p.state.eventT = p.state.crateT = 1e9;
+    while (p.state.phase !== FIGHT) p.tick(() => 0, []);
+    for (const f of p.state.fighters.slice(2)) f.stop = 1e9;
+    const [a, b] = p.state.fighters.map((f) => f.x) as [number, number];
+    for (let t = 0; t < 12; t++) p.tick((player = 0) => (player ? LEFT : RIGHT), []);
+    assert.ok(p.state.fighters[0]!.x > a + 10 && p.state.fighters[1]!.x < b - 10);
   }
 });
 

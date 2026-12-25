@@ -26,10 +26,10 @@ function traits(m: Move): string {
   return said.slice(0, 2).join(', ');
 }
 
-function entries(id: CharId): Entry[] {
+function entries(id: CharId, two: boolean): Entry[] {
   const c = CHARS[id];
   const touch = document.documentElement.classList.contains('thumbs');
-  const [atk, spc, skill, ult] = touch ? ['Đánh', 'Chiêu', 'Skill', 'Ulti'] : ['J', 'K', 'U', 'I'];
+  const [atk, spc, skill, ult] = touch ? ['Đánh', 'Chiêu', 'Skill', 'Ulti'] : two ? ['F', 'G', 'R', 'T'] : ['J', 'K', 'U', 'I'];
   const keys = (i: number) => `${AIMS[i % 4]} ${i > 3 ? spc : atk}`.trim();
   const list: Entry[] = [];
   c.moves.forEach((move, i) => {
@@ -71,12 +71,13 @@ export function createTraining(kit: Kit, a: { dummy(b: Brain): void; prop(p: Pro
   let rows = new Map<number, HTMLElement>();
   let shown: CharId | null = null;
   let lit = -1;
+  let two = false; // sharing the keyboard, so the keys are others
   const list = (id: CharId) => {
     shown = id;
     lit = -1;
     rows = new Map();
     say(name, CHARS[id].name);
-    table.replaceChildren(...entries(id).map((e) => {
+    table.replaceChildren(...entries(id, two).map((e) => {
       const li = h('li', e.when ? 'sub' : '', [h('kbd', '', e.keys), h('b', '', e.move.name), h('span', '', [e.when, traits(e.move)].filter(Boolean).join(' · '))]);
       if (!rows.has(e.index)) rows.set(e.index, li);
       return li;
@@ -85,7 +86,11 @@ export function createTraining(kit: Kit, a: { dummy(b: Brain): void; prop(p: Pro
 
   return {
     el,
-    open() {
+    /** `pal`: somebody else moves the dummy. */
+    open(pal: boolean) {
+      if (pal !== two) shown = null;
+      two = pal;
+      brain.el.hidden = pal;
       el.hidden = false;
       brain.set(0);
       fold(innerWidth < 900);

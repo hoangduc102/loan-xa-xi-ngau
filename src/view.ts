@@ -68,7 +68,9 @@ export async function buildStage(idle: () => boolean): Promise<void> {
   // ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
   if (!new URLSearchParams(location.search).has('2d')) {
     try {
-      const { createWorld } = await import('./render/three/world.ts');
+      // One dropped request should not cost the whole session its scenery.
+      const load = () => import('./render/three/world.ts');
+      const { createWorld } = await load().catch(() => new Promise((r) => setTimeout(r, 1500)).then(load));
       world = createWorld(worldCanvas, small.matches);
     } catch (e) {
       console.warn('3d', e);

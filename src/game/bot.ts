@@ -109,8 +109,8 @@ export function think(s: State, i: number, level: Brain, mind: BotMind, rnd: () 
 
 /** Gloats now and then, sulks after a fall. */
 function chatter(me: Fighter, mind: BotMind, rnd: () => number): number {
-  if (me.kos > mind.kos && rnd() < 0.55) mind.say = rnd() < 0.5 ? 1 : 3;
-  else if (me.lives < mind.lives && rnd() < 0.5) mind.say = rnd() < 0.5 ? 2 : 5;
+  if (me.kos > mind.kos && rnd() < 0.35) mind.say = rnd() < 0.5 ? 1 : 3;
+  else if (me.lives < mind.lives && rnd() < 0.3) mind.say = rnd() < 0.5 ? 2 : 5;
   mind.kos = me.kos;
   mind.lives = me.lives;
   if (!mind.say || me.emoteT > 40 || me.act === DEAD) return 0;

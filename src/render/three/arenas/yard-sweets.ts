@@ -2,7 +2,7 @@
 // rolled wafers tied together for the soft ones.
 
 import { C } from '../../contracts.ts';
-import { ball, bow, cord, face, relief, sauce, skin, stack, type Clay, type V3 } from '../platforms-geo.ts';
+import { ball, bow, cord, face, relief, sauce, skin, stack, type Clay, type P2, type V3 } from '../platforms-geo.ts';
 import { FRONT, Paper, SLIM, along, bands, drips, hash, pieces, piping, rim, type Band, type Plan } from './yard-kit.ts';
 
 interface Flavour { sponge: Band['tones']; cream: Band['tones']; lid: string; lip: string; side: string; low: string; slice: readonly [string, string, string] }
@@ -33,7 +33,7 @@ function garnish(c: Clay, hw: number, f: Flavour, seed: number): void {
   });
   p.put(c);
   for (const x of pieces(hw, 150, 20).xs) for (const k of [0, 1, 2]) {
-    c.add('soft', cord([[-4, 0, 0], [4, 0, 0]], 2, [f.slice[0], '#FFFFFF', '#FFD97A'][k]!, { n: 1, sides: 4 }), null, [x + (k - 1) * 26 + 14 * hash(k + x, seed), 1, -66 + 22 * hash(x, k)], [0, 3 * hash(x + k, 2), 0]);
+    c.add('flat', cord([[-5, 0, 0], [5, 0, 0]], 2.3, [f.slice[0], '#FFFFFF', '#FFD97A'][k]!, { n: 1, sides: 4 }), null, [x + (k - 1) * 26 + 14 * hash(k + x, seed), 1, -66 + 22 * hash(x, k)], [0, 3 * hash(x + k, 2), 0]);
   }
 }
 
@@ -53,22 +53,23 @@ function thin(c: Clay, q: Plan): void {
   garnish(c, hw, f, q.v);
 }
 
-const TIER = 140;
+const TIER = 140; // of the topmost cake; the ones below are taller and plainer, few ever see them
+const LOWER = 187;
 
 function tower(c: Clay, q: Plan): void {
   const hw = q.hw - SLIM;
   const cream = (t: number) => FLAVOURS[(q.v + t * 2) % 4]!;
   const p = new Paper();
-  for (let t = 0; t * TIER < q.h; t++) {
+  for (let t = 0, top = 0; top < q.h; top += t++ ? LOWER : TIER) {
     const f = cream(t);
-    const top = t * TIER;
-    const body = bands(rim(hw, 24, 40), top + 4, [{ h: 46, out: 2, tones: f.sponge }, { h: 27, out: 4, tones: f.cream }, { h: 63, out: 2, tones: f.sponge }], q.v + t);
+    const rest = (t ? LOWER : TIER) - 77;
+    const body = bands(rim(hw, 24, t ? 62 : 40), top + 4, [{ h: 46, out: 2, tones: f.sponge }, { h: 27, out: 4, tones: f.cream }, { h: rest, out: 2, tones: f.sponge }], q.v + t);
     c.add('body', body);
-    slices(p, hw, -top - 64, 10.5, 58, f);
+    if (t < 3) slices(p, hw, -top - 64, 10.5, 58, f);
     if (t) {
       // The next cake down, with its own icing running over the edge.
       const low = drips(q.v + t, 58, 13, 18);
-      c.add('trim', stack(rim(hw, 24, 9), [
+      c.add('trim', stack(rim(hw, 24, 12), [
         { y: (r) => -top - low(r), out: 3 }, { y: (r) => 3 - top - low(r), out: 6.6 }, { y: -top + 1, out: 6.6 }, { y: -top + 5, out: 3 }, { y: -top + 6, out: -4 },
       ], (i) => [f.low, f.side, f.lip, f.lip][Math.max(0, i)]!, false, false));
     } else face(c, relief(body), 0, -103, 25, q.v % 2 ? 'joy' : 'zz', C.ink, '#FF9DB4');
@@ -81,7 +82,10 @@ function tower(c: Clay, q: Plan): void {
 
 // ---- soft ----
 
-const TIES: readonly (readonly [string, string])[] = [['#FFB3C6', '#EE86A2'], ['#BFE3A0', '#93C472'], ['#CFBDF2', '#A48CDA'], ['#FFD98A', '#EDB24E']];
+const TIES: readonly (readonly [string, string])[] = [['#FFB9CA', '#F79DB4'], ['#C6E8AA', '#A9D58C'], ['#D6C6F5', '#BDA9E8'], ['#C3E6F4', '#9FD0E6']];
+
+/** Once around all three wafers, y and z. */
+const LOOP: readonly P2[] = [[1, -27], [1, 0], [1, 27], [-4, 38], [-13, 41], [-21, 38], [-26, 27], [-26, 0], [-26, -27], [-13, -41]];
 
 /** Rolled wafers, dipped at both ends and tied up like a present. */
 function sticks(c: Clay, q: Plan): void {
@@ -93,16 +97,17 @@ function sticks(c: Clay, q: Plan): void {
     c.add(z > 0 ? 'body' : 'soft', skin(n, 8, (i, j, v) => {
       const end = Math.min(i, n - 1 - i);
       const r = (end ? R : R * 0.72) + (end > 0 && end < 3 ? 0.8 : 0);
-      const a = (j / 8) * Math.PI * 2;
-      v.set(xs[i]!, -R - 0.4 + Math.sin(a) * r, z + Math.cos(a) * r);
-    }, (i, j) => (i < 0 || i >= n - 1 ? '#FFF2D6' : i < 3 || i > n - 5 ? '#D3A487' : Math.floor(i + j * 0.5) % 4 < 2 ? '#FFE6B4' : '#F3C98A')));
+      const a = (j / 8 + 0.5) * Math.PI * 2;
+      // The stripes wind around: every row is slanted, but for the ends.
+      v.set(xs[i]! + (j - 4) * 4.6 * [0, 0.25, 0.6, 1][Math.min(3, end)]!, -R - 0.4 + Math.sin(a) * r, z + Math.cos(a) * r);
+    }, (i) => (i < 0 || i >= n - 1 ? '#FFF2D6' : i < 3 || i > n - 5 ? '#D9AC90' : i % 4 < 2 ? '#FFEBC2' : '#F6CF95')));
   }
   const spots = pieces(q.hw, 180).xs;
   spots.forEach((x, i) => {
     const at = spots.length === 1 ? q.hw * 0.4 : x;
-    const loop = Array.from({ length: 10 }, (_, k): V3 => [at, -R + Math.sin((k / 10) * Math.PI * 2) * 13.4, Math.cos((k / 10) * Math.PI * 2) * 40.5]);
-    c.add('trim', cord(loop, 4.6, ribbon, { loop: true, n: 16, sides: 5, flat: 0.34, side: [1, 0, 0] }));
-    if (i === 0 || i === spots.length - 1) bow(c, [at, -R - 1, 42], [0, 0, 0], 0.46, ribbon, dark, 16);
+    const loop = LOOP.map(([y, z]): V3 => [at, y, z]);
+    c.add('trim', cord(loop, 5.4, ribbon, { loop: true, n: 20, sides: 5, flat: 0.3, side: [1, 0, 0] }));
+    if (i === 0 || i === spots.length - 1) bow(c, [at, -R + 1, 44], [0, 0, 0], 0.5, ribbon, dark, 20);
   });
   for (const d of [-1, 1]) for (let k = 0; k < 3; k++) c.add('flat', ball(5, 3), ['#FFFFFF', ribbon, '#FFE08A'][k]!, [d * (q.hw - 9 - k * 7), -9 - (k % 2) * 7, 27 + R - 0.6], [0, 0, 0], [2.4, 1.6, 1.4]);
 }

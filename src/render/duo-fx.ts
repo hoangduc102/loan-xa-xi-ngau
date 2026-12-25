@@ -23,8 +23,8 @@ const VEIL = '#3A1F47';
 
 // ---------------------------------------------------------------- lettering
 
-const TITLE = print('ĐÒN ĐÔI!', () => lettering(['ĐÒN', 'ĐÔI!'], [C.cream, C.mung], 460, 250, fine(1.3), 0.075));
-const TITLE_LOW = print('ĐÒN ĐÔI!', () => lettering(['ĐÒN ĐÔI!'], [C.mung], 700, 190, fine(1.2), 0.075));
+const TITLE = print('ĐÒN ĐÔI!', () => lettering(['ĐÒN', 'ĐÔI!'], [C.cream, C.mung], 460, 250, fine(1.3), 0.075, 0));
+const TITLE_LOW = print('ĐÒN ĐÔI!', () => lettering(['ĐÒN ĐÔI!'], [C.mung], 700, 190, fine(1.2), 0.075, 0));
 const TWINS = print('TRÚNG ĐÔI!', () => lettering(['TRÚNG ĐÔI!'], ['#FFD23F'], 460, 90, fine(1.6), 0.07));
 const JOIN = print('VÀO ĐÔI!', () => lettering(['VÀO ĐÔI!'], [C.mung], 400, 84, fine(1.8), 0.07));
 
@@ -35,11 +35,12 @@ const keyArt = (d: string) => bit(50, (p) => p.detail((g) => {
 }), 3, 0, 2);
 const KEY_I = keyArt('M-15 -26L15 -26M0 -26L0 26M-15 26L15 26');
 const KEY_T = keyArt('M-24 -14L-24 -26L24 -26L24 -14M0 -26L0 26M-10 26L10 26');
-const KEY_TOUCH = print('Ulti', () => bake(-50, -50, 50, 50, (p) => p.detail((g) => {
+// The button on the glass says the same while a double is possible, see touch.ts.
+const KEY_TOUCH = print('Đôi!', () => bake(-50, -50, 50, 50, (p) => p.detail((g) => {
   g.font = `40px ${FONT}`;
   g.textAlign = 'center';
   g.fillStyle = PIP_RED;
-  g.fillText('Ulti', 0, 14, 80);
+  g.fillText('Đôi!', 0, 15, 84);
 }), { border: 0 }));
 /** The key for ultimates, as in input.ts: two people at one keyboard have one each. */
 const keyOf = (i: number): Sprite => (usingTouch() ? KEY_TOUCH : i === cast.me && cast.pal >= 0 ? KEY_T : KEY_I)();
@@ -52,23 +53,21 @@ const LAND = 45; // the dice lie still
 const TWIN_AT = 50;
 const GONE = 11; // ticks the whole show takes to get out of the way
 
-const portraits = [0, 1].map(() => ({ c: document.createElement('canvas'), char: '' as CharId | '', hat: -1 }));
+const portraits = [0, 1].map(() => ({ c: document.createElement('canvas'), char: '' as CharId | '' }));
 
 /** Paints the two of this ultimate, once. */
 function sitters(s: State): void {
   for (let k = 0; k < 2; k++) {
     const who = k ? s.duo : s.ultBy;
     const char = s.fighters[who]!.char;
-    const hat = cast.hats[who] ?? 0;
     const p = portraits[k]!;
-    if (p.char === char && p.hat === hat) continue;
+    if (p.char === char) continue;
     if (!p.char) {
       p.c.width = PORTRAIT_W;
       p.c.height = PORTRAIT_H;
     }
     p.char = char;
-    p.hat = hat;
-    drawPortrait(p.c, char, 'atk', 0.5, hat);
+    drawPortrait(p.c, char, 'atk', 0.5);
   }
 }
 
@@ -82,7 +81,7 @@ function seam(g: G, x: number, lean: number, tooth: number, tall: number): void 
 
 /** One half, drawn as if its fighter stood on the left and charged to the right. */
 function half(
-  g: G, th: Theme, face: HTMLCanvasElement, w: number, band: number, long: number, edgeAt: number, lean: number, tooth: number,
+  g: G, th: Theme, face: HTMLCanvasElement, band: number, long: number, edgeAt: number, lean: number, tooth: number,
   px: number, tall: number, age: number,
 ): void {
   const u = band / 100;
@@ -144,10 +143,10 @@ function half(
   g.lineJoin = 'miter';
   g.lineCap = 'round';
   g.strokeStyle = C.cream;
-  g.lineWidth = Math.max(w * 0.004, u * 7);
+  g.lineWidth = u * 10;
   g.stroke();
   g.strokeStyle = C.ink;
-  g.lineWidth = u * 3;
+  g.lineWidth = u * 3.4;
   g.stroke();
   g.lineJoin = 'round';
 }
@@ -182,7 +181,7 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   const fade = still ? Math.min(1, (age + 1) / 6, (1 - leave) * 1.5) : 1;
   g.globalAlpha = fade;
   g.save();
-  g.translate(w / 2, h * (wide ? 0.5 : 0.49));
+  g.translate(w / 2, h * (wide ? 0.475 : 0.49));
   g.lineJoin = g.lineCap = 'round';
 
   g.save();
@@ -196,7 +195,7 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
     g.scale(k ? -side : side, 1);
     if (!still) g.translate(-long * 2 * (1 - (k ? crash : enter)) - long * 1.3 * gone, 0);
     // The second one pushes the first aside.
-    half(g, THEMES[p.char], p.c, w, band, long, k || still ? 0 : long * 2 * (1 - crash), k ? 0.2 : -0.2, band * (k ? -0.045 : 0.045), px, tall, k ? age : age + lead);
+    half(g, THEMES[p.char], p.c, band, long, k || still ? 0 : long * 2 * (1 - crash), k ? 0.2 : -0.2, band * (k ? -0.045 : 0.045), px, tall, k ? age : age + lead);
     g.restore();
   }
   g.restore();
@@ -212,12 +211,14 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   }
 
   const size = band * (wide ? 0.245 : 0.225);
-  const floor = wide ? band * 0.47 : band * 0.6;
+  const floor = wide ? band * 0.45 : band * 0.6;
   const twins = Math.floor(s.pips / 6) === s.pips % 6 && age >= TWIN_AT;
   if (twins) {
-    const open = outBack(clamp01((age - TWIN_AT + 1) / 9)) * (1 - gone);
-    rays(g, 0, floor, 16, size * 0.6, size * 4.2 * open + size, 0.1, still ? 0 : age * 0.014);
-    stamp(g, C.mung, band * 0.01, 0);
+    const open = outBack(clamp01((age - TWIN_AT + 1) / 9)) * (1 - clamp01(leave * 2.5));
+    if (open > 0.02) {
+      rays(g, 0, floor, 18, size * 1.2, size * (1.2 + 1.9 * open), 0.1 * open, still ? 0 : age * 0.012);
+      stamp(g, C.mung, band * 0.012, band * 0.01);
+    }
   }
 
   const name = (wide ? TITLE : TITLE_LOW)();
@@ -234,7 +235,7 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   for (let k = 0; k < 2; k++) {
     const from = (k ? 1 : -1) * side;
     const n = k ? s.pips % 6 : Math.floor(s.pips / 6);
-    const x = from * (size * 1.3 + (still ? 0 : (1 - v) ** 1.6 * w * 0.62));
+    const x = from * (size * 1.3 * (1 - gone) + (still ? 0 : (1 - v) ** 1.6 * w * 0.62));
     const hop = still ? 0 : Math.abs(Math.cos(v * Math.PI * 2.5)) * (1 - v) * band * 1.05 + (twins ? Math.abs(Math.sin((age - TWIN_AT) * 0.3)) * size * 0.24 : 0);
     const flat = since >= 0 && !still ? 0.2 * Math.exp(-since / 4) * Math.cos(since * 0.8) : 0;
     if (since >= 0 && since < 14 && !still) {
@@ -249,8 +250,8 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   }
   if (twins && leave < 0.8) {
     const cry = TWINS();
-    const fit = Math.min((w * 0.7) / cry.w, (band * 0.34) / cry.h);
-    put(g, cry, 0, floor + size * 1.78, still ? 0 : Math.sin(age * 0.35) * 0.03, fit * (still ? 1 : popIn(age - TWIN_AT)) * (1 - leave));
+    const fit = Math.min((w * 0.7) / cry.w, (band * 0.3) / cry.h);
+    put(g, cry, 0, floor + size * 1.68, still ? 0 : Math.sin(age * 0.35) * 0.03, fit * (still ? 1 : popIn(age - TWIN_AT)) * (1 - leave));
   }
   g.restore();
   g.globalAlpha = 1;
@@ -263,13 +264,14 @@ function prompt(g: G, w: number, h: number, s: State, i: number): void {
   const a = ULT_FREEZE - s.ultT;
   const still = calm.matches;
   const word = JOIN();
-  const k = Math.min(w / 480, h / 600) * popIn(a + 1.5);
+  const total = 104 + word.w;
+  const thumbs = usingTouch() && w > h * 1.3; // on a phone held sideways the buttons take the corners
+  const k = Math.min((w * (thumbs ? 0.53 : 0.95)) / total, h / (usingTouch() ? 470 : 580)) * popIn(a + 1.5);
   const down = !still && a % 14 >= 8 ? 1 : 0;
   g.save();
-  g.translate(w / 2, h * 0.835);
+  g.translate(w * (thumbs ? 0.455 : 0.5), h * 0.835);
   g.scale(k, k);
   g.lineJoin = g.lineCap = 'round';
-  const total = 104 + word.w;
   const x = -total / 2 + 52;
   // Its socket, in the colour of whoever is asked.
   g.beginPath();
@@ -328,15 +330,15 @@ function call(g: G, f: Fighter, i: number): void {
   g.scale(k, k);
   g.rotate(still ? 0 : Math.sin(a * 0.12) * 0.03);
   put(g, bubble(), 0, 0);
-  drawDie(g, -31.5 - apart * 0.5, -48.5, 11.5, 4, -REST_YAW, REST_PITCH, still ? 0.1 : 0.16 - apart * 0.05, null, 2.6, 0);
-  drawDie(g, -5 + apart * 0.5, -48.5, 11.5, 0, REST_YAW, REST_PITCH, still ? -0.1 : -0.16 + apart * 0.05, null, 2.6, 0);
+  drawDie(g, -28.5 - apart * 0.5, -48.5, 11.5, 4, -REST_YAW, REST_PITCH, still ? 0.1 : 0.16 - apart * 0.05, null, 2.6, 0);
+  drawDie(g, -2 + apart * 0.5, -48.5, 11.5, 0, REST_YAW, REST_PITCH, still ? -0.1 : -0.16 + apart * 0.05, null, 2.6, 0);
   if (beat < 0.3 && !still) {
     const r = 5 + beat * 18;
     g.lineCap = 'round';
     g.beginPath();
     for (const d of [-0.6, 0, 0.6]) {
-      g.moveTo(-19 + Math.sin(d) * r, -60 - Math.cos(d) * r * 0.5);
-      g.lineTo(-19 + Math.sin(d) * (r + 5), -60 - Math.cos(d) * (r + 5) * 0.8);
+      g.moveTo(-15 + Math.sin(d) * r, -60 - Math.cos(d) * r * 0.5);
+      g.lineTo(-15 + Math.sin(d) * (r + 5), -60 - Math.cos(d) * (r + 5) * 0.8);
     }
     g.strokeStyle = C.orange;
     g.lineWidth = 3;
@@ -359,7 +361,7 @@ function thread(g: G, a: Fighter, b: Fighter, k: number, t: number): void {
     g.fillStyle = pass ? C.mung : C.ink;
     g.beginPath();
     for (let i = 0; i < beads * 2; i++) {
-      const v = ((i + 0.6) / (beads * 2 - 1 + 1.2)) * 1;
+      const v = (i + 0.6) / (beads * 2 + 0.2);
       if (Math.abs(v - 0.5) < 0.09) continue; // that is where the die hangs
       const x = (1 - v) ** 2 * x0 + 2 * v * (1 - v) * cx + v * v * x1;
       const y = (1 - v) ** 2 * y0 + 2 * v * (1 - v) * cy + v * v * y1;
@@ -382,7 +384,7 @@ const DONE = 1e9;
 function burst(g: G, b: Pop): void {
   const { x, y, r, age: a } = b;
   const k = outCubic(clamp01((a + 1.5) / 7));
-  const hole = clamp01((a - 5) / 13) ** 1.3;
+  const hole = clamp01((a - 3) / 11) ** 1.2;
   const turn = 0.2 + (calm.matches ? 0 : a * 0.018);
   if (hole < 1) {
     g.beginPath();

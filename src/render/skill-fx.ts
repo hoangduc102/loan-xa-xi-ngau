@@ -290,7 +290,7 @@ function glyph(g: G, l: Letter, dy: number, edge: number): void {
   g.restore();
 }
 
-export function lettering(lines: readonly string[], colors: readonly string[], width: number, max: number, res: number, deep: number): Sprite {
+export function lettering(lines: readonly string[], colors: readonly string[], width: number, max: number, res: number, deep: number, roof = 0.12): Sprite {
   const probe = document.createElement('canvas').getContext('2d')!;
   const letters: (Letter & { row: number })[] = [];
   let y = 0;
@@ -316,7 +316,7 @@ export function lettering(lines: readonly string[], colors: readonly string[], w
   });
   const last = rows[rows.length - 1]!;
   const pad = last.size * 0.2 + 8;
-  const top = first * 0.12 - pad; // room for stacked accents
+  const top = first * roof - pad; // room for stacked accents
   const x0 = -wide / 2 - pad;
   const h = last.y + last.size * 0.3 + pad - top;
   const canvas = () => {

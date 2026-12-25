@@ -34,7 +34,7 @@ function tiles(c: Clay, hw: number, l: Look, p: Paper): void {
 }
 
 /** Window with its frame; `kind` 0 shutters, 1 round, 2 a wide one with a flower box. */
-function pane(c: Clay, p: Paper, x: number, y: number, kind: number, l: Look, lit: boolean): void {
+function pane(c: Clay, p: Paper, x: number, y: number, kind: number, l: Look, lit: boolean, box: boolean): void {
   const glass = lit ? LIT : DARK;
   if (kind === 1) {
     for (const [r, tone, k] of [[25.6, C.ink, 0], [23.4, TRIM, 1], [18.6, C.ink, 2], [17.4, glass, 3]] as const) p.oval(x, y, r, r, Z + k * 0.6, tone, 18);
@@ -51,10 +51,13 @@ function pane(c: Clay, p: Paper, x: number, y: number, kind: number, l: Look, li
   p.rect(x, at + 4, w, 2.6, Z + 1.8, TRIM);
   for (const u of kind ? [-0.25, 0.25] : [0]) p.rect(x + u * w, at + (kind ? 0 : 3), 2.6, h + (kind ? 0 : 6), Z + 1.8, TRIM);
   if (kind) {
-    c.add('trim', stack(rim(33, 3, 40, 12, 0, 1), [{ y: -11, out: -2 }, { y: -10, out: 0 }, { y: 0, out: 0 }, { y: 0, out: -3 }], l.wood), null, [x, y - 20, FRONT]);
+    if (!box) return;
+    c.add('trim', stack(rim(33, 3, 70, 12, 0, 1), [{ y: -11, out: -2 }, { y: -10, out: 0 }, { y: 0, out: 0 }, { y: 0, out: -3 }], l.wood), null, [x, y - 20, FRONT]);
+    const bush = (k: number, r: number, z: number, tone: string) => p.oval(x - 24 + k * 12, y - 16 + (k % 2) * 3, r, r * 0.9, FRONT + z, tone, 12);
+    for (let k = 0; k < 5; k++) bush(k, 10.6, 9, '#6F5A78');
     for (let k = 0; k < 5; k++) {
-      c.add('soft', ball(7, 4), k % 2 ? '#A9D89A' : '#93C98C', [x - 24 + k * 12, y - 16 + (k % 2) * 3, FRONT + 9], [0, 0, 0], [9, 8, 5]);
-      c.add('flat', ball(5, 3), ['#FFB3CB', '#FFF3C4', '#FFFFFF'][k % 3]!, [x - 25 + k * 12, y - 13 + (k % 2) * 4, FRONT + 14], [0, 0, 0], [2.6, 2.6, 1.6]);
+      bush(k, 9, 9.6 + (k % 2) * 0.4, k % 2 ? '#A9D89A' : '#93C98C');
+      p.oval(x - 25 + k * 12, y - 13 + (k % 2) * 4, 2.8, 2.8, FRONT + 10.6, ['#FFB3CB', '#FFF3C4', '#FFFFFF'][k % 3]!, 8);
     }
     return;
   }
@@ -102,7 +105,7 @@ function walls(c: Clay, q: Plan): void {
     bays.forEach((x, i) => {
       // One house in two is asleep: its face takes the place of the middle window.
       if (f === 0 && q.v % 2 === 0 && n > 1 && (n % 2 ? i === (n - 1) / 2 : i === n / 2 || i === n / 2 - 1)) return;
-      pane(c, p, x, y, (i + f + q.v) % 3, l, hash(i + f * 9, q.v) > 0.4);
+      pane(c, p, x, y, (i + f + q.v) % 3, l, hash(i + f * 9, q.v) > 0.4, f < 2);
     });
     if (f === 0 && q.v % 2 === 0) face(c, relief(body), 0, y + 4, 27, 'zz', C.ink, '#FF9F9A');
   }

@@ -344,7 +344,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       say2(offlineOnly[1]!, trial ? 'Về xưởng' : 'Về màn hình chính');
       hud.match(st, who, me, how.pal);
       root.classList.toggle('two', how.pal >= 0);
-      if (how.training) training.open();
+      if (how.training) training.open(how.pal >= 0);
       else training.close();
     },
 

@@ -20,8 +20,8 @@ const BARRELS: readonly (readonly [string, string])[] = [['#A9D3EC', '#86B9DA'],
 function barrel(c: Clay, x: number, half: number, tone: readonly [string, string], asleep: boolean): void {
   const [R, y, z] = [16.4, -43, FRONT - 19];
   const shape = [[-1, 0.8], [-0.97, 0.95], [-0.42, 1], [-0.4, 1.09], [-0.32, 1.09], [-0.3, 1], [0.3, 1], [0.32, 1.09], [0.4, 1.09], [0.42, 1], [0.97, 0.95], [1, 0.8]] as const;
-  const body = skin(shape.length, 12, (i, j, v) => {
-    const a = (j / 12) * Math.PI * 2;
+  const body = skin(shape.length, 10, (i, j, v) => {
+    const a = (j / 10) * Math.PI * 2;
     const [u, k] = shape[i]!;
     v.set(x + u * half, y + Math.sin(a) * R * k, z + Math.cos(a) * R * k);
   }, (i) => (i < 0 || i > 10 || i === 3 || i === 7 ? tone[1] : tone[0]));
@@ -30,14 +30,14 @@ function barrel(c: Clay, x: number, half: number, tone: readonly [string, string
 }
 
 function raft(c: Clay, q: Plan): void {
-  const { xs, w } = pieces(q.hw, 27);
+  const { xs, w } = pieces(q.hw, q.hw > 450 ? 34 : 29);
   const R = w / 2 - 0.4;
   const p = new Paper();
   for (const x of xs) {
     const light = hash(x, q.v) > 0.5;
-    c.add('trim', cord([[x, -R, BACK + 6], [x, -R, FRONT - 6]], R, (i) => (i < 0 || i > 2 ? '#F8EBC2' : light ? '#EBDA9C' : '#E3CE8B'), { n: 1, sides: 9 }));
-    p.oval(x, -R, R * 0.5, R * 0.5, FRONT - 6 + R * 0.76, '#D2B975', 10);
-    p.oval(x, -R, R * 0.36, R * 0.36, FRONT - 5.4 + R * 0.76, '#F2E2B0', 10);
+    c.add('trim', cord([[x, -R, BACK + 6], [x, -R, FRONT - 6]], R, (i) => (i < 0 || i > 1 ? '#FFF6D8' : light ? '#F6EAB8' : '#EDDDA4'), { n: 1, sides: 9 }));
+    p.oval(x, -R, R * 0.5, R * 0.5, FRONT - 6 + R * 0.76, '#DCC68A', 10);
+    p.oval(x, -R, R * 0.36, R * 0.36, FRONT - 5.4 + R * 0.76, '#FBF0CB', 10);
   }
   // Rope over the poles, one round in front, one at the back.
   for (const z of [28, -62]) for (const [dz, tone] of [[0, '#B98A5E'], [2.4, '#DDB382']] as const) p.floor(-q.hw + 6, q.hw - 6, z + dz, z + dz + 2.4, 0.5, tone);
@@ -91,7 +91,7 @@ function boat(c: Clay, q: Plan): void {
     c.add('trim', ball(14, 8), '#FFFFFF', [0, 0, 0], [0, 0, 0], [19, 19, 6]);
     c.add('flat', ball(12, 6), C.ink, [-way * 5, -2, 4.4], [0, 0, 0], [10, 10.6, 3]);
     c.add('flat', ball(7, 4), '#FFFFFF', [-way * 5 - 3, 2.4, 6.8], [0, 0, 0], [3.4, 3.4, 1.4]);
-    c.add('flat', cord([[-20, 5, 3.6], [0, 17.4, 5.6], [20, 5, 3.6]], 2.3, C.ink, { n: 6, sides: 4 }));
+    c.add('flat', cord([[-21, 11, 1.6], [0, 23.4, 3.6], [21, 11, 1.6]], 2.3, C.ink, { n: 6, sides: 4 }));
   });
   const lip = (u: number): number => way * (hw - 112 + u * 26);
   c.add('flat', cord([0, 0.25, 0.5, 0.75, 1].map((u) => [lip(u), -88 - Math.sin(u * Math.PI) * 8, (on(lip(u), -90) ?? FRONT) + 1] as const), 2, C.ink, { n: 8, sides: 4 }));
@@ -159,10 +159,11 @@ function awning(c: Clay, q: Plan): void {
   const strip = (x: number): number => Math.min(xs.length - 1, Math.max(0, Math.floor((x + hw) / w)));
   const ring = rim(hw, 5, w / 6, front, back, 1);
   const hem = (r: Rim): number => -12 - 11 * Math.sqrt(Math.max(0, 1 - (r.nz > 0.5 ? ((((r.x + hw) / w) % 1) * 2 - 1) ** 2 : 0.4)));
-  c.add('body', stack(ring, [{ y: hem, out: -1.4 }, { y: hem, out: 1 }, { y: -9, out: 1.4 }, { y: -1.4, out: 0.6 }, { y: 0, out: -1.6 }, { y: -0.4, out: -30 }], (i, j) => {
+  c.add('body', stack(ring, [{ y: hem, out: -1.4 }, { y: hem, out: 1 }, { y: -9, out: 1.4 }, { y: -1.4, out: 0.6 }, { y: 0, out: -1.6 }], (i, j) => {
     const a = strip((ring[j]!.x + ring[(j + 1) % ring.length]!.x) / 2) % 2;
     return i < 2 && a === 0 ? dark : a ? white : tone;
   }, false, false));
+  c.add('flat', stack(rim(hw - 2, 5, 400, front - 1, back + 1, 1), [{ y: -10 }, { y: -9.6 }], dark, true, false)); // seen from below
   // The bamboo it is sewn to.
   for (const z of [front - 6, back + 8]) c.add('trim', cord([[-hw + 4, -13, z], [hw - 4, -13, z]], 4, '#E3CE8B', { n: 1, sides: 6 }));
 }

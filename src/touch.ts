@@ -280,7 +280,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
       const pair = canJoin(s, me) || (!!mate && mate.energy >= DUO_COST && (mate.energy >= ENERGY_FULL || f.energy >= ENERGY_FULL));
       if (pair === both) return;
       both = pair;
-      buttons[ULT_PAD]!.b.classList.toggle('duo', pair);
+      buttons[ULT_PAD]!.b.classList.toggle('pair', pair);
       buttons[ULT_PAD]!.b.lastElementChild!.textContent = pair ? 'Đôi!' : PADS[ULT_PAD]!.label;
     },
   };

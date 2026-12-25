@@ -1,7 +1,7 @@
 // What the new items do to the fight, made visible: statuses read straight from the state every
 // frame, one-off events from small fixed pools. Sprites come from the props.ts baker.
 
-import { cast, castNo } from './cast.ts';
+import { cast, castNo, isOurs } from './cast.ts';
 import { usingTouch } from '../touch.ts';
 import {
   BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, MAP_TICKS, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
@@ -979,17 +979,11 @@ export function placeName(s: State): Sprite {
   return made.art();
 }
 
-interface Warning {
-  sign: Art;
-  text: Art;
-  glow: string;
-  down?: boolean; // arrows: down instead of away from the edge
-  quiet?: boolean; // no arrows, it is here already
-}
+interface Warning { sign: Art; glow: string }
 /** Signs on the edge trouble comes from. Which surprise it is, the house xí ngầu says (house-die.ts). */
 const WARNINGS: Partial<Record<Surprise, Warning>> = {
-  buffalo: { sign: buffaloSign, text: word('Trâu tới!', C.mung, 50), glow: C.red },
-  wind: { sign: windSock, text: word('Gió lốc!', C.sky, 50), glow: C.blue },
+  buffalo: { sign: buffaloSign, glow: C.red },
+  wind: { sign: windSock, glow: C.blue },
 };
 
 const HINT_FONT = '700 27px "Mali", sans-serif';
@@ -1107,6 +1101,8 @@ const HINTS: Record<number, readonly [string, string]> = {
   [SWITCH]: ['Đổi chỗ cho nhau cái rụp!', 'Đổi chỗ cho nhau cái rụp!'],
   [MORPH]: ['Biến hình rồi, thử chiêu mới!', 'Đối thủ biến thành con khác rồi!'],
 };
+/** Items whose picker is the only one who has to know. */
+const OWN_BUSINESS: ReadonlySet<number> = new Set([PAN, ROD, GUN, BALLOON, CHARM, CRACKER, ENERGY, MORPH, MIX, BOMB, LIXI, MIRROR, SWITCH]);
 const OTHERS_SWAPPED = 'Hai người vừa tráo hồn cho nhau!';
 const FROZEN = 'Bạn bị đông đá, ráng chờ tan!';
 const WARM = 'Kem tan rồi, trùm đâu sợ lạnh!';
@@ -1411,6 +1407,8 @@ class ItemFx implements FxLayer {
         break;
       }
       case 'pick': {
+        // With three others on stage somebody always picks something up: only what touches us is news.
+        if (!isOurs(e.who) && s.fighters.length > 2 && OWN_BUSINESS.has(e.kind)) break;
         const text = hintFor(e.kind, e.who, s);
         if (!text) break;
         this.hintAge = e.kind === TICKET && !slides(s) ? -0.7 * MAP_TICKS : 0;
@@ -1704,7 +1702,7 @@ class ItemFx implements FxLayer {
     const a = this.warnAge;
     const dir = this.warnDir;
     if (!this.warning) return;
-    const { sign, text, glow, down, quiet } = this.warning;
+    const { sign, glow } = this.warning;
     const slide = popIn(a * 0.6) * smooth(clamp01((EVENT_WARNING - a) / 10)) * clamp01(a / 5);
     const edge = dir > 0 ? 0 : w;
     const x = edge + dir * (-160 + 304 * slide) * u;
@@ -1716,17 +1714,12 @@ class ItemFx implements FxLayer {
     g.globalAlpha = was * (0.34 + beat * 0.16) * Math.min(1, slide);
     fill(g, glow, (p) => p.ellipse(edge, y, (64 + beat * 10) * u, h * 0.4, 0, 0, TAU));
     g.globalAlpha = was;
-    const wag = still ? 0 : sign === windSock ? Math.sin(t * 9) * 0.06 : down || quiet ? Math.sin(t * 4) * 0.13 : beat * 0.07;
+    const wag = still ? 0 : sign === windSock ? Math.sin(t * 9) * 0.06 : beat * 0.07;
     const k = u * (1.32 + beat * 0.05);
     put(g, sign(), x, y, wag, dir * k, k);
-    // Long words keep clear of the edge.
-    const label = text();
-    put(g, label, x + dir * Math.max(8, label.w * 0.51 - 138) * u, y + 138 * u, -0.05 * dir, u * 1.02);
-    if (quiet) return;
     for (let i = 0; i < 3; i++) {
       const on = (still ? 1 : 0.62 + 0.5 * clamp01(Math.sin(a * 0.3 - i * 0.9))) * u * 1.5;
-      if (down) put(g, chevron(), x + dir * 152 * u, y + (i - 1) * 44 * u, Math.PI / 2, on);
-      else put(g, chevron(), x + dir * (142 + i * 44) * u, y, 0, dir * on, on);
+      put(g, chevron(), x + dir * (142 + i * 44) * u, y, 0, dir * on, on);
     }
   }
 

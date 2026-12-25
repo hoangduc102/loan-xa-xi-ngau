@@ -1,10 +1,9 @@
 // Home-made ground among the rice terraces: turf over earth that sleeps like a hill, and mats of
 // straw on bamboo for the soft ones.
 
-import * as THREE from 'three';
 import { C } from '../../contracts.ts';
 import { rng } from '../../stage/kit.ts';
-import { ball, cord, face, relief, sauce, spot, stack, trace, type Clay, type Relief, type Rim, type Row } from '../platforms-geo.ts';
+import { ball, cord, face, relief, sauce, stack, type Clay, type Relief, type Rim, type Row } from '../platforms-geo.ts';
 import { BACK, FRONT, Paper, SLIM, hash, pieces, rim, tufts, type Plan } from './yard-kit.ts';
 
 export function field(c: Clay, q: Plan): void {
@@ -13,7 +12,6 @@ export function field(c: Clay, q: Plan): void {
 }
 
 const EARTH = ['#EFC795', '#E5B782', '#DAA771', '#CF9864'];
-const BLADE = new THREE.ConeGeometry(1, 1, 3, 1, true).translate(0, 0.5, 0);
 const CROPS: readonly { field: string; deep: string; rice: readonly [string, string]; tall: number }[] = [
   { field: '#CDEB9C', deep: '#AFDB82', rice: ['#93D274', '#B9E48A'], tall: 13 },
   { field: '#C9ECF4', deep: '#A9DCEA', rice: ['#8CCE72', '#AEE282'], tall: 19 }, // under water
@@ -76,14 +74,17 @@ function hill(c: Clay, q: Plan): void {
   for (let row = 0; row < 2; row++) {
     const z = -78 + row * 24;
     for (const x of pieces(hw, gap, 20 + row * 8).xs) {
-      const turn = r(-0.6, 0.6);
-      for (const [k, lean, h] of [[-1, -0.34, 0.86], [0, 0.05, 1], [1, 0.4, 0.8]] as const) c.add('flat', BLADE.clone(), k ? rice[0] : rice[1], [x + k * 2.6, 0, z + r(-2, 2)], [0.1 * k, turn, -lean], [2.5, tall * h, 1.6]);
+      const turn = r(-3, 3);
+      for (const [k, lean, h] of [[-1, -0.4, 0.86], [0, 0.04, 1], [1, 0.44, 0.8]] as const) {
+        const [at, tip] = [x + k * 3, tall * h];
+        p.fan([[at - 2.6, 0, z], [at + 2.6, 0, z], [at + lean * tip + turn, tip, z + k * 2]], [0, 0.6, 0.8], k ? rice[0] : rice[1]);
+      }
     }
   }
 
   // Stones, roots, a flower here and there.
   const deepest = Math.min(q.h, 620);
-  const n = Math.round((hw * deepest) / 15000) + 1;
+  const n = Math.min(24, Math.round((hw * deepest) / 13000) + 2);
   const asleep = !thin && hw > 70;
   const free = (x: number, y: number): boolean => !asleep || Math.abs(x) > 66 || y < -112;
   for (let k = 0; k < n; k++) {
@@ -96,7 +97,7 @@ function hill(c: Clay, q: Plan): void {
   for (let k = 0; k < n * 2; k++) {
     const x = r(-hw + 20, hw - 20);
     const y = -r(34, thin ? 44 : deepest - 14);
-    if (free(x, y)) c.add('flat', spot(on, x, y, r(2, 3.6), r(1.6, 2.6), r(-1, 1), 0.7), k % 2 ? '#C48C60' : '#F8DDB2');
+    if (free(x, y)) p.oval(x, y, r(2.4, 4.2), r(1.8, 2.8), (on(x, y) ?? FRONT) + 1, k % 2 ? '#C48C60' : '#F8DDB2', 7);
   }
   for (const top of tiers.slice(1)) for (const x of pieces(hw, 260, 30).xs) blossom(c, x + r(-60, 60) * (hw > 90 ? 1 : 0.3), -top - 1, ['#FFFFFF', '#FFC1D3', '#D9C6F6'][Math.floor(r(0, 3))]!);
   if (thin) for (const x of pieces(hw, 74, 18).xs) {
@@ -134,8 +135,7 @@ function mat(c: Clay, q: Plan): void {
   const hw = q.hw - 2;
   const ring = rim(hw, 12, 6, 42, -62);
   const edge = tufts(q.v + 5, 6, 12, 13);
-  const body = stack(ring, [{ y: (p) => -edge(p), out: 1 }, { y: (p) => -edge(p) * 0.7, out: 3 }, { y: -2.6, out: 2.2 }, { y: 0, out: -3.4 }], (i) => [low, side, lip][Math.max(0, i)] ?? lid, false, true);
-  c.add('body', body);
+  c.add('body', stack(ring, [{ y: (p) => -edge(p), out: 1 }, { y: (p) => -edge(p) * 0.7, out: 3 }, { y: -2.6, out: 2.2 }, { y: 0, out: -3.4 }], (i) => [low, side, lip][Math.max(0, i)] ?? lid, false, true));
   // Bamboo underneath, tied with bast.
   for (const [z, y] of [[36, -15.6], [-50, -14]] as const) c.add('trim', cord([[-hw + 5, y, z], [hw - 5, y, z]], 7, z > 0 ? '#C6DE8C' : '#A9C870', { n: 1, sides: 8 }));
   const p = new Paper();
@@ -143,12 +143,11 @@ function mat(c: Clay, q: Plan): void {
   for (const x of pieces(hw, 132, 8).xs) c.add('soft', cord([[x - 3.4, -14.6, 37], [x + 3.4, -14.6, 37]], 9.4, '#D9A777', { n: 1, sides: 8 }));
   // Rows of stitches and loose straws.
   for (const z of [-40, -14, 14]) p.floor(-hw + 10, hw - 10, z, z + 2.2, 0.4, side);
-  p.put(c);
   const r = rng(q.v + 9);
   for (const x of pieces(hw, 34, 12).xs) {
     const [a, z] = [r(-0.5, 0.5), r(-34, 26)];
-    c.add('flat', cord([[x - 11, 0.6, z - a * 9], [x + 11, 0.6, z + a * 9]], 1, r(0, 1) > 0.5 ? low : '#FFFBE6', { n: 1, sides: 3 }));
+    p.fan([[x - 11, 0.6, z - a * 9 + 1], [x + 11, 0.6, z + a * 9 + 1], [x + 11, 0.6, z + a * 9 - 1], [x - 11, 0.6, z - a * 9 - 1]], [0, 1, 0], r(0, 1) > 0.5 ? low : '#FFFBE6');
   }
-  const on = relief(body);
-  for (const x of pieces(hw, 15, 6).xs) c.add('flat', trace(on, [[x, -3.4], [x + r(-2, 2), -7 - r(0, 3)]], 0.9, low, 0.3, 3));
+  for (const x of pieces(hw, 15, 6).xs) p.rect(x, -5.6, 1.7, 3 + r(0, 3), 45.6, low);
+  p.put(c);
 }

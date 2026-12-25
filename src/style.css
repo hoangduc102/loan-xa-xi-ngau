@@ -386,14 +386,15 @@ kbd {
 .dialog .sign { font-size: 2.7em; }
 .dialog .guide { font-size: 14px; }
 /* Counted like the faces of a xí ngầu, because the order matters. */
-.steps { display: grid; gap: 10px; list-style: none; counter-reset: step; }
+.steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; counter-increment: step; font-weight: 700; line-height: 1.35; }
 .steps li::before {
   content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper);
   color: var(--son); font: 400 17px/1 var(--display); transform: rotate(-5deg);
 }
 .steps li:nth-child(even)::before { transform: rotate(4deg); }
-.steps .icon { width: 1.5em; height: 1.5em; margin: 0 .15em; vertical-align: -.38em; }
+.full-dialog .btn.primary { font-size: 1.3em; }
+.steps .icon { display: inline-block; width: 1.5em; height: 1.5em; margin: 0 .15em; vertical-align: -.38em; }
 .stack { display: grid; gap: 13px; padding: 0 5px 5px 0; }
 .stack .btn { width: 100%; }
 .rules-dialog, .dialog.closet { width: min(600px, 100%); }
@@ -492,7 +493,7 @@ kbd {
 .bench-about { display: grid; width: 17em; line-height: 1.3; }
 .bench-about b { font: 400 1.1em/1.25 var(--display); }
 .bench-about span { font-size: .88em; }
-.bench-card .level { padding-inline: .7em; white-space: nowrap; }
+.bench-card .level { flex: none; padding-inline: .7em; white-space: nowrap; }
 .bench-acts { display: flex; gap: 10px; padding-bottom: 3px; }
 .bench-acts .btn { --lip: 3px; white-space: nowrap; }
 .scene { display: flex; align-items: center; gap: 6px; }
@@ -693,7 +694,7 @@ kbd {
   position: fixed; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--ink);
   inset: 0 env(safe-area-inset-right) max(6px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
-.thumbs .pads, .thumbs .pads * { touch-action: none; }
+.thumbs .pads, .thumbs .pads *, .thumbs .bench, .thumbs .bench * { touch-action: none; } /* or a drag becomes a scroll */
 .pads::before { content: ''; position: fixed; inset: 0; } /* no strip around the edges is left to the browser */
 .pads[hidden] { display: none; }
 .stick {
@@ -722,7 +723,7 @@ kbd {
 .pad.skill i { background: #d6bdf3; }
 .pad.ult i { background: #ff9d5c; }
 .pad.ult.ready { opacity: 1; animation: ready .5s steps(2) infinite alternate; }
-.pad.duo { opacity: 1; background: radial-gradient(circle, var(--nghe) 58%, var(--son) 60% 65%, var(--nghe) 67%); color: var(--son-dark); animation: ready .3s steps(2) infinite alternate; }
+.pad.pair { opacity: 1; background: radial-gradient(circle, var(--nghe) 58%, var(--son) 60% 65%, var(--nghe) 67%); color: var(--son-dark); animation: ready .3s steps(2) infinite alternate; }
 .pad.on { opacity: 1; transform: scale(.92); filter: brightness(.93); }
 .pause-pad {
   position: fixed; top: max(5px, env(safe-area-inset-top)); left: 50%; width: 42px; height: 36px; margin-left: -21px; padding: 0;
@@ -791,7 +792,10 @@ kbd {
   .thumbs .hud.crowd .wing:last-child { align-items: flex-end; }
 
   .panel, .result, .result.many { font-size: clamp(11.5px, 3.2vw, 15px); background: var(--weave), var(--mat); }
-  .scroll { padding: calc(.9em + env(safe-area-inset-top)) 1em 1.4em; gap: .7em; }
+  .scroll { padding: calc(.7em + env(safe-area-inset-top)) 1em 1.4em; gap: .55em; }
+  .menu .caption { min-height: 1.9em; }
+  .menu .ticket { padding-block: .55em .5em; }
+  .choices .level { padding-inline: .12em; }
   .panel > .scroll > .sound.square { top: calc(1.1em + env(safe-area-inset-top)); right: 1em; }
   .panel > .scroll > .full.square { top: calc(4.5em + env(safe-area-inset-top)); }
   .title .logo { height: auto; width: min(72%, 21em); }
