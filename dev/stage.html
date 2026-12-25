@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Sàn đấu</title>
+<style>body{margin:0;background:#fff;font:13px sans-serif;color:#4A2A57}canvas{display:block;width:100%;margin-bottom:6px}#log{white-space:pre;padding:6px 10px}</style>
+<body>
+<div id="log"></div>
+<script type="module">
+// Static frames of the stage. ?f=0,3 picks frames, ?w=1920 sets the width, ?t=2.5 the time.
+import { createStage } from '../src/render/stage.ts';
+import { PLATS } from '../src/game/data.ts';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') ?? 1600);
+const T = Number(q.get('t') ?? 2.5);
+const log = document.querySelector('#log');
+const say = (s) => { log.textContent += s + '\n'; };
+
+// name, aspect, camera x, y, zoom (relative to height / 720)
+const FRAMES = [
+  ['thường', 16 / 9, 0, -130, 0.85],
+  ['gần', 16 / 9, 140, -110, 1.35],
+  ['xa nhất', 16 / 9, 0, -150, 0.55],
+  ['rìa trái, thấp', 21 / 9, -700, 150, 0.55],
+  ['rìa phải, cao', 4 / 3, 700, -400, 0.55],
+  ['mây trái', 16 / 9, -700, -100, 1.2],
+];
+// ?map=0|1|2 (&from= &k=) picks the mood, ?gap=120 pulls the slab apart.
+const map = Number(q.get('map') ?? 0);
+const gap = Number(q.get('gap') ?? 0) / 2;
+const state = {
+  map, mapFrom: Number(q.get('from') ?? map), mapK: Number(q.get('k') ?? 1),
+  plats: [...PLATS, PLATS[0]].map((p, i) => (i === 0 ? { ...p, x0: -620 - gap, x1: -gap } : i === 8 ? { ...p, x0: gap, x1: 620 + gap } : { ...p })),
+};
+const pick = q.get('f')?.split(',').map(Number) ?? FRAMES.map((_, i) => i);
+
+function dummy(g, x, y) { // 88 tall placeholder fighter
+  const body = () => { g.beginPath(); g.roundRect(x - 15, y - 42, 30, 40, 12); g.moveTo(x + 24, y - 62); g.arc(x, y - 62, 25, 0, 7); };
+  g.lineJoin = 'round';
+  body(); g.strokeStyle = '#FFF9EF'; g.lineWidth = 13; g.stroke();
+  g.fillStyle = '#F2506B'; g.fill(); g.strokeStyle = '#4A2A57'; g.lineWidth = 4.5; g.stroke();
+}
+
+function paint(g, stage, w, h, cam, t, people) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  stage.back(g, cam, t, state);
+  g.setTransform(cam.zoom, 0, 0, cam.zoom, w / 2 - cam.x * cam.zoom, h / 2 - cam.y * cam.zoom);
+  stage.platforms(g, t, state);
+  if (people) PLATS.forEach((p, i) => dummy(g, i ? (p.x0 + p.x1) / 2 + 40 : 180, p.y));
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  stage.front(g, cam, t);
+}
+
+const make = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+};
+
+const stage = createStage();
+for (const i of pick) {
+  const [name, aspect, x, y, zoom] = FRAMES[i];
+  const h = Math.round(W / aspect);
+  const c = make(W, h);
+  document.body.append(name, c);
+  const t0 = performance.now();
+  stage.resize(W, h);
+  const ms = performance.now() - t0;
+  paint(c.getContext('2d'), stage, W, h, { x, y, zoom: (zoom * h) / 720 }, T, true);
+  say(`${i} ${name}: resize ${ms.toFixed(0)} ms`);
+}
+
+// Looks for background the layers fail to cover: paint magenta first, count what is left.
+window.gaps = () => {
+  let bad = 0;
+  for (const aspect of [16 / 9, 21 / 9, 4 / 3]) {
+    const h = 270; const w = Math.round(h * aspect);
+    const c = make(w, h); const g = c.getContext('2d', { willReadFrequently: true });
+    const s = createStage(); s.resize(w, h);
+    for (const x of [-1100, -700, -233, 0, 351, 700]) for (const y of [-430, -150, 150]) for (const z of [0.55, 0.9, 1.35]) for (const t of [0, 97.3]) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#f0f'; g.fillRect(0, 0, w, h);
+      s.back(g, { x, y, zoom: (z * h) / 720 }, t, state);
+      const d = g.getImageData(0, 0, w, h).data;
+      let n = 0;
+      for (let k = 0; k < d.length; k += 4) if (d[k] > 225 && d[k + 2] > 225 && d[k + 1] < 170) n++;
+      if (n) { bad++; console.log('gap', aspect.toFixed(2), x, y, z, t, n); }
+    }
+  }
+  return `frames with gaps: ${bad}`;
+};
+
+// Script time per frame, and the same including raster work (forced by reading a pixel at the end).
+window.bench = (w = 1920, h = 1080, n = 240) => {
+  const c = make(w, h); const g = c.getContext('2d');
+  const s = createStage(); s.resize(w, h);
+  const cam = { x: 0, y: -130, zoom: 1.2 };
+  const run = () => {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) {
+      cam.x = Math.sin(i * 0.05) * 500; cam.zoom = (0.9 + 0.35 * Math.sin(i * 0.031)) * (h / 720);
+      paint(g, s, w, h, cam, i / 60, false);
+    }
+    return (performance.now() - t0) / n;
+  };
+  run(); g.getImageData(0, 0, 1, 1);
+  const t0 = performance.now();
+  const js = run();
+  g.getImageData(0, 0, 1, 1);
+  return { js: +js.toFixed(3), withRaster: +((performance.now() - t0) / n).toFixed(3) };
+};
+document.title = 'Sàn đấu ✓';
+</script>
+</body>
+</html>

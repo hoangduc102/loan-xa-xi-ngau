@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Sàn 3D</title>
+<style>body{margin:0;background:#fff;font:13px sans-serif;color:#4A2A57}canvas{display:block;margin-bottom:4px}#log{white-space:pre;padding:4px 10px}</style>
+<body>
+<div id="log"></div>
+<script type="module">
+// Still frames of the 3D platforms and crates, with the light and the camera of world.ts.
+// ?f=0,3 picks frames, ?v=x,y,zoom adds a view of your own, ?w=1600, ?t=2.5, ?people=0.
+import * as THREE from 'three';
+import { PLATS } from '../src/game/data.ts';
+import { createCrates } from '../src/render/three/crates.ts';
+import { createPlatforms } from '../src/render/three/platforms.ts';
+import { EYE_Z, SKY } from '../src/render/three/world.ts';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') ?? 1600);
+const T = Number(q.get('t') ?? 2.5);
+const log = document.querySelector('#log');
+const say = (s) => { log.textContent += s + '\n'; };
+
+// name, aspect, camera x, y, zoom (relative to height / 720)
+const FRAMES = [
+  ['thường', 16 / 9, 0, -130, 0.85], ['xa nhất', 16 / 9, 0, -150, 0.56],
+  ['mặt bánh', 16 / 9, 0, 30, 1.8], ['trái', 16 / 9, -420, 0, 1.8], ['phải', 16 / 9, 420, 0, 1.8],
+  ['mây trái', 16 / 9, -800, -20, 2], ['mây phải', 16 / 9, 800, -20, 2], ['bánh quế', 16 / 9, -395, -130, 2.4], ['kem', 16 / 9, 395, -130, 2.4],
+  ['pía', 16 / 9, 0, -250, 2.4], ['thạch', 16 / 9, -675, -290, 2.8], ['thuyền', 16 / 9, 675, -290, 2.8], ['hòm', 16 / 9, 0, -170, 2],
+];
+const own = q.get('v')?.split(',').map(Number);
+const list = own ? [['riêng', 16 / 9, ...own]] : (q.get('f')?.split(',').map(Number) ?? FRAMES.map((_, i) => i)).map((i) => FRAMES[i]);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setClearColor(SKY);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(SKY, EYE_Z + 250, EYE_Z + 5200);
+scene.add(new THREE.HemisphereLight('#ffffff', '#ffd9e8', 1.75));
+const sun = new THREE.DirectionalLight('#fff6df', 1.9);
+sun.position.set(-500, 900, 900);
+scene.add(sun);
+const t0 = performance.now();
+const pieces = [createPlatforms(), createCrates()];
+say(`build ${(performance.now() - t0).toFixed(0)} ms`);
+for (const p of pieces) scene.add(p.root);
+
+const crate = (id, x, y, on, age) => ({ id, x, y, vy: 0, on, age });
+const GAP = Number(q.get('gap') ?? 0); // pulls the halves of the slab apart
+const plats = [...PLATS.map((p) => ({ ...p })), { ...PLATS[0], x0: GAP / 2, x1: 620 + GAP / 2 }];
+plats[0].x0 -= GAP / 2;
+const air = { plats, crates: [crate(1, -120, -330, -1, 60), crate(2, 60, 0, 0, 500 + Number(q.get('since') ?? 0)), crate(3, 230, -120, -1, 95)] };
+for (let i = 4; i <= Number(q.get('crates') ?? 3); i++) air.crates.push(crate(i, -520 + i * 60, 0, 0, 600));
+for (const p of pieces) p.update?.(T, { plats, crates: [crate(2, 60, 0, -1, 499)] });
+const update = (t, s) => { for (const p of pieces) p.update?.(t, s); };
+
+const camera = new THREE.PerspectiveCamera();
+function shoot(w, h, x, y, zoom, t = T, s = air) {
+  update(t, s);
+  renderer.setSize(w, h, false);
+  const halfW = w / zoom / 2;
+  const halfH = h / zoom / 2;
+  const ox = x * 0.22;
+  const oy = 330;
+  camera.position.set(x + ox, -y + oy, EYE_Z);
+  const k = 200 / EYE_Z;
+  camera.projectionMatrix.makePerspective((-halfW - ox) * k, (halfW - ox) * k, (halfH - oy) * k, (-halfH - oy) * k, 200, 9000);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  renderer.render(scene, camera);
+}
+
+function dummy(g, x, y) { // 88 tall placeholder fighter
+  g.lineJoin = 'round';
+  g.beginPath(); g.roundRect(x - 15, y - 42, 30, 40, 12); g.moveTo(x + 24, y - 62); g.arc(x, y - 62, 25, 0, 7);
+  g.strokeStyle = '#FFF9EF'; g.lineWidth = 13; g.stroke();
+  g.fillStyle = '#F2506B'; g.fill(); g.strokeStyle = '#4A2A57'; g.lineWidth = 4.5; g.stroke();
+}
+
+for (const [name, aspect, x, y, z] of list) {
+  const h = Math.round(W / aspect);
+  const zoom = (z * h) / 720;
+  shoot(W, h, x, y, zoom);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(renderer.domElement, 0, 0);
+  if (q.get('people') !== '0') {
+    g.setTransform(zoom, 0, 0, zoom, W / 2 - x * zoom, h / 2 - y * zoom);
+    PLATS.forEach((p, i) => dummy(g, i ? (p.x0 + p.x1) / 2 + 60 : 180, p.y));
+  }
+  document.body.append(name, c);
+}
+shoot(1920, 1080, 0, -150, 0.84);
+say(`draw calls ${renderer.info.render.calls}, triangles ${renderer.info.render.triangles}, geometries ${renderer.info.memory.geometries}, programs ${renderer.info.programs.length}`);
+
+// Script time of update() per frame, in ms.
+window.bench = (n = 20000) => {
+  const t1 = performance.now();
+  for (let i = 0; i < n; i++) update(i / 60, air);
+  return (performance.now() - t1) / n;
+};
+document.title = 'Sàn 3D ✓';
+</script>
+</body>
+</html>

@@ -1,0 +1,287 @@
+// Everything about the picture: camera, the order things are drawn in, and how much detail
+// this machine can afford. Knows nothing about menus, keys or the network.
+
+import { SHOTS } from './game/data.ts';
+import { bodyOf, isUp, scaleOf } from './game/sim.ts';
+import { ATTACK, DURIAN, OVER, type Ev, type Fighter, type State } from './game/types.ts';
+import { TICK, type Play } from './play.ts';
+import { cast } from './render/cast.ts';
+import type { Camera, FxLayer, Stage } from './render/contracts.ts';
+import { createEffects, drawBuffs } from './render/effects.ts';
+import { drawFighter } from './render/fighter.ts';
+import { createItemFx } from './render/item-fx.ts';
+import { drawNewItem, warmItems } from './render/items-new.ts';
+import { drawCrate, drawHammer, drawItem, drawShot } from './render/props.ts';
+import { createSkillFx, warmSkills } from './render/skill-fx.ts';
+import { drawSkillShot } from './render/skill-shots.ts';
+import { createStage } from './render/stage.ts';
+import { createWorld } from './render/three/world.ts';
+import { usingTouch } from './touch.ts';
+
+const VIEW_H = 720; // world units visible vertically at zoom 1
+
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const g = canvas.getContext('2d')!;
+const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
+// ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
+let world = new URLSearchParams(location.search).has('2d') ? null : createWorld(worldCanvas);
+let stage: Stage | null = world ? null : createStage();
+const effects = createEffects();
+const layers: FxLayer[] = [createItemFx(), createSkillFx()];
+
+export const cam: Camera = { x: 0, y: -170, zoom: 1 };
+const view: Camera = { x: 0, y: 0, zoom: 1 };
+let scale = 1; // device pixels per world unit at zoom 1
+let play: Play;
+let state: State;
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+
+/** A new match: forget the effects of the old one. */
+export function showMatch(p: Play): void {
+  play = p;
+  state = p.state;
+  effects.clear();
+  for (const l of layers) l.clear();
+}
+
+/** Bakes the sprites of skills and items while the player is still choosing. */
+export function warmUp(): void {
+  setTimeout(warmItems, 700);
+  setTimeout(warmSkills, 1200);
+}
+
+/** Feeds what happened and moves the effects and the camera on. `ticks` may be fractional. */
+export function animate(ev: readonly Ev[], ticks: number, dt: number, cover: number, foot: number): void {
+  state = play.state;
+  if (ev.length) {
+    effects.add(ev, state);
+    for (const l of layers) l.add(ev, state);
+  }
+  effects.update(ticks, state);
+  for (const l of layers) l.update(ticks, state);
+  updateCamera(dt / TICK, cover, foot);
+}
+
+// ---------------------------------------------------------------- camera
+
+/**
+ * Shares of the screen that are taken: `cover` by a panel on the left, `foot` by the cards at
+ * the bottom. The fight is framed in the rest.
+ */
+function updateCamera(dt: number, cover: number, foot: number): void {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const include = (x: number, y: number, pad: number) => {
+    x0 = Math.min(x0, x - pad);
+    x1 = Math.max(x1, x + pad);
+    y0 = Math.min(y0, y - pad);
+    y1 = Math.max(y1, y + pad * 0.6);
+  };
+  for (const f of state.fighters) {
+    if (!isUp(f)) continue;
+    include(clamp(f.x + f.vx * 8, -1180, 1180), clamp(f.y - 45, -760, 330), 210);
+  }
+  if (x0 === Infinity) include(0, -140, 420);
+
+  // Step back for an ultimate, so all of it fits.
+  const grand = state.ultT > 0 || state.shots.some((o) => SHOTS[o.kind].ult);
+  const viewW = canvas.width / scale;
+  const zoom = clamp(Math.min((viewW * (1 - cover)) / (x1 - x0), (VIEW_H * (1 - foot)) / (y1 - y0 + 40)), 0.56, grand ? 0.92 : 1.3);
+  const tx = clamp((x0 + x1) / 2, -620, 620) - (viewW * cover) / 2 / zoom;
+  const ty = clamp((y0 + y1) / 2 - 20 + (VIEW_H * foot) / 2 / zoom, -430, 110);
+  const k = 1 - Math.pow(0.93, dt);
+  cam.zoom += (zoom - cam.zoom) * (zoom < cam.zoom ? k * 1.5 : k * 0.6);
+  cam.x += (tx - cam.x) * k;
+  cam.y += (ty - cam.y) * k;
+}
+
+// ---------------------------------------------------------------- drawing
+
+/** Draws the current match; `t` is the animation clock in seconds. */
+export function draw(t: number): void {
+  state = play.state;
+  const w = canvas.width;
+  const h = canvas.height;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  // The stage thinks in 720-unit-high screens scaled to device pixels.
+  view.x = cam.x + effects.shakeX;
+  view.y = cam.y + effects.shakeY;
+  view.zoom = cam.zoom * scale;
+  if (world) {
+    world.render(view, state, t);
+    g.clearRect(0, 0, w, h);
+  } else stage!.back(g, view, t, state);
+
+  const z = view.zoom;
+  g.setTransform(z, 0, 0, z, w / 2 - view.x * z, h / 2 - view.y * z);
+  stage?.platforms(g, t, state);
+  for (const f of state.fighters) drawShadow(f);
+  effects.under(g);
+  for (const l of layers) l.under(g, state, t);
+  if (!world) for (const c of state.crates) drawCrate(g, c, t);
+  for (const it of state.items) (it.kind <= DURIAN ? drawItem : drawNewItem)(g, it, t);
+
+  drawShots(true, t);
+
+  // The most recent attacker is drawn on top.
+  const f = state.fighters;
+  const first = f.length === 2 && f[0]!.act === ATTACK && f[1]!.act !== ATTACK ? 1 : 0;
+  for (let n = 0; n < f.length; n++) drawOne(f[(n + first) % f.length]!, (n + first) % f.length, t);
+
+  drawShots(false, t);
+  for (const l of layers) l.over(g, state, t);
+  effects.over(g);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  stage?.front(g, view, t);
+  // Banners and hints would only clutter the menu.
+  if (play.me >= 0) for (const l of layers) l.screen(g, w, h, state, t);
+}
+
+/** Big columns and beams go behind the fighters, or nobody inside them could be seen. */
+function drawShots(behind: boolean, t: number): void {
+  for (const o of state.shots) {
+    if (o.age < 0 || (o.kind === 'beam' || o.kind === 'geyser' || o.kind === 'bigluffa') !== behind) continue;
+    drawShot(g, o, t);
+    drawSkillShot(g, o, t, state);
+  }
+}
+
+/** Flat shadow on the platform below, so a jump reads as height. */
+function drawShadow(f: Fighter): void {
+  if (!isUp(f)) return;
+  let top = Infinity;
+  for (const p of state.plats) if (f.x > p.x0 && f.x < p.x1 && p.y >= f.y - 2 && p.y < top) top = p.y;
+  if (top === Infinity) return;
+  const k = Math.max(0.3, 1 - (top - f.y) / 420);
+  g.fillStyle = `rgba(74, 42, 87, ${0.26 * k})`;
+  g.beginPath();
+  g.ellipse(f.x, top + 1, 34 * k * scaleOf(f), 7 * k, 0, 0, 7);
+  g.fill();
+}
+
+const look = { t: 0, sub: 0, won: false, hammer: drawHammer };
+
+function drawOne(f: Fighter, i: number, t: number): void {
+  if (!isUp(f)) return;
+  const alpha = play.alpha;
+  const [bx, by] = [play.beforeX[i]!, play.beforeY[i]!];
+  const x = bx + (f.x - bx) * alpha + (play.slipX?.[i] ?? 0);
+  const y = by + (f.y - by) * alpha + (play.slipY?.[i] ?? 0);
+  g.save();
+  g.translate(x, y);
+  drawBuffs(g, f, t, false);
+  g.restore();
+  look.t = t;
+  look.sub = alpha - 1;
+  look.won = state.phase === OVER && f.team === state.winner;
+  drawFighter(g, f, x, y, look);
+  g.save();
+  g.translate(x, y);
+  drawBuffs(g, f, t, true);
+  g.restore();
+  if (play.me < 0) return;
+  // The arrow follows the body the player is steering, which is not always their own.
+  const top = y - 40 - 88 * scaleOf(f);
+  if (i === bodyOf(state, play.me)) drawMarker(x, top, t, cast.tints[play.me]!);
+  else if (cast.tags && state.swapT <= 0) drawTag(i, x, top - 6);
+}
+
+/** Small arrow over the player's own fighter. */
+function drawMarker(x: number, y: number, t: number, color: string): void {
+  const by = y + Math.sin(t * 5) * 3;
+  g.beginPath();
+  g.moveTo(x - 11, by - 10);
+  g.lineTo(x + 11, by - 10);
+  g.lineTo(x, by + 4);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = '#FFF9EF';
+  g.lineWidth = 11;
+  g.stroke();
+  g.strokeStyle = '#4A2A57';
+  g.lineWidth = 5;
+  g.stroke();
+  g.fillStyle = color;
+  g.fill();
+}
+
+/** Name over another player's or computer's head. */
+function drawTag(i: number, x: number, y: number): void {
+  const name = cast.names[i]!;
+  g.font = '700 15px Mali, sans-serif';
+  g.textAlign = 'center';
+  const half = g.measureText(name).width / 2 + 9;
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.roundRect(x - half, y - 12, half * 2, 21, 10);
+  g.strokeStyle = '#FFF9EF';
+  g.lineWidth = 7;
+  g.stroke();
+  g.strokeStyle = '#4A2A57';
+  g.lineWidth = 3;
+  g.stroke();
+  g.fillStyle = cast.tints[i]!;
+  g.fill();
+  g.fillStyle = '#4A2A57';
+  g.fillText(name, x, y + 4);
+}
+
+// ---------------------------------------------------------------- detail
+
+export function resize(): void {
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  // A tall window would show a thin slice of a wide arena: keep the picture landscape.
+  const tall = Math.min(innerHeight, Math.round(innerWidth / 1.3));
+  const spare = innerHeight - tall;
+  // On an upright phone the cards sit above the picture and the thumbs below it.
+  const top = Math.round(usingTouch() ? Math.min(spare * 0.26, 128) : spare * 0.4);
+  for (const c of [worldCanvas, canvas]) {
+    c.style.height = `${tall}px`;
+    c.style.top = `${top}px`;
+  }
+  const [most, most3d] = QUALITY[rung]!;
+  const cap = Math.min(1, Math.sqrt(most / (innerWidth * tall * ratio * ratio)));
+  canvas.width = Math.max(1, Math.round(innerWidth * ratio * cap));
+  canvas.height = Math.max(1, Math.round(tall * ratio * cap));
+  scale = canvas.height / VIEW_H;
+  world?.resize(canvas.width, canvas.height, Math.min(1, Math.sqrt(most3d / (canvas.width * canvas.height))));
+  stage?.resize(canvas.width, canvas.height);
+}
+
+/**
+ * Largest canvases, in pixels, per quality step: the sticker layer, then the 3D layer, which
+ * is soft and pale and hides a lower resolution well. After the last step comes the flat stage.
+ */
+const QUALITY = [[3_700_000, 1_600_000], [2_100_000, 1_100_000], [1_300_000, 700_000]] as const;
+let rung = 0;
+let pace = TICK; // smoothed frame time
+let slowFor = -4000; // loading is always bumpy: do not judge the first seconds
+
+/** Steps down when the machine cannot hold 60 fps. */
+export function adapt(dt: number): void {
+  pace += (Math.min(dt, 50) - pace) * 0.05;
+  // Without focus the browser may throttle us, which says nothing about the machine.
+  if (document.hidden || !document.hasFocus()) return;
+  slowFor = slowFor < 0 || pace > 20.5 ? slowFor + dt : 0;
+  if (slowFor < 3000) return;
+  slowFor = -2000; // let the new setting settle before judging it
+  if (rung < QUALITY.length - 1) rung++;
+  else if (world) {
+    world = null;
+    worldCanvas.remove();
+    stage = createStage();
+  } else return;
+  resize();
+}
+
+/** For checking the running game from the console. */
+export const inspect = {
+  get pace() { return pace; },
+  get rung() { return rung; },
+  forceRung(n: number) { rung = n; resize(); },
+};

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>Âm thanh</title>
+<style>
+  body { margin: 0; padding: 20px; background: #d9f1f8; color: #4a2a57; font: 15px/1.5 sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  button { font: inherit; color: inherit; background: #fff; border: 2px solid #4a2a57; border-radius: 10px; padding: 5px 12px; margin: 0 4px 6px 0; cursor: pointer; }
+  button:active { background: #ffd86b; }
+  button[aria-pressed='true'] { background: #ffd86b; }
+  label { margin-right: 16px; }
+  table { border-collapse: collapse; background: #fff; font-variant-numeric: tabular-nums; }
+  td, th { border: 1px solid #c9b8d2; padding: 2px 10px; text-align: right; }
+  td:first-child, th:first-child { text-align: left; }
+  .bad { background: #ffc9c9; }
+</style>
+<body>
+<h1>Âm thanh</h1>
+<div id="top"></div>
+<div id="pads"></div>
+<h2>Đo</h2>
+<button id="measure">Đo tất cả</button> <span id="status"></span>
+<div id="out"></div>
+
+<script type="module">
+  import { createAudio, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, GAME_LEVEL, MUSIC_LEVEL } from '/src/audio.ts';
+  import { ITEM_NAMES } from '/src/game/data.ts';
+
+  const CHARS = ['li', 'na', 'meo', 'vit', 'mon', 'bot', 'ma', 'mi'];
+  const audio = createAudio();
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+  // ---- everything the game can ask for, as the events it would send
+  let pan = 0;
+  const state = (...chars) => ({ map: 0, partyT: 0, dragT: 0, shots: [], fighters: chars.map((char) => ({ char, bombT: 330, danceT: 0 })) });
+  const at = (o) => ({ x: pan, y: 0, who: 0, ...o });
+  const hit = (k) => at({ t: 'hit', k, dx: 1, dy: 0, by: 1, to: 0 });
+  const GROUPS = {
+    'Trúng đòn': { 'giáp k=0': [hit(0)], 'nhẹ k=5': [hit(5)], 'vừa k=10': [hit(10.9)], 'nặng k=16': [hit(16)], 'cực mạnh k=30': [hit(30)] },
+    'Di chuyển': Object.fromEntries(['jump', 'airjump', 'dodge', 'land', 'bounce', 'slam', 'respawn'].map((t) => [t, [at({ t })]])),
+    'Ra đòn': { 'swing': [at({ t: 'swing', heavy: false })], 'swing nặng': [at({ t: 'swing', heavy: true })], shoot: [at({ t: 'shoot' })], splat: [at({ t: 'splat' })], boom: [at({ t: 'boom' })] },
+    'Hòm': { crateland: [at({ t: 'crateland' })], crate: [at({ t: 'crate' })], poof: [at({ t: 'poof' })], },
+    'Nhặt đồ': Object.fromEntries(ITEM_NAMES.map((n, kind) => [n, [at({ t: 'pick', kind })]]).filter((_, kind) => kind !== 4)),
+    'Đồ và sự kiện': {
+      ...Object.fromEntries(['cut', 'join', 'map', 'swap', 'unswap'].map((t) => [t, [{ t }]])),
+      ...Object.fromEntries(['tick', 'pass', 'crow', 'reflect'].map((t) => [t, [at({ t })]])),
+      'trâu tới': [{ t: 'warn', what: 'buffalo', dir: 1 }], 'gió tới': [{ t: 'warn', what: 'wind', dir: 1 }],
+      ...Object.fromEntries(['firework', 'mine', 'meteor', 'bigbread'].map((kind) => [`nổ ${kind}`, [at({ t: 'burst', r: 1, kind })]])),
+    },
+    'Trận': { go: [{ t: 'go' }], over: [{ t: 'over' }], 'ko + over': [at({ t: 'ko', by: 1 }), { t: 'over' }] },
+  };
+
+  // ---- pads
+  const pads = document.getElementById('pads');
+  const pad = (label, onclick) => el('button', { textContent: label, onclick: (e) => { audio.unlock(); onclick(e); } });
+  for (const [title, group] of Object.entries(GROUPS)) {
+    pads.append(el('h2', { textContent: title }), ...Object.entries(group).map(([n]) => pad(n, () => audio.events(GROUPS[title][n].map((e) => ('x' in e ? { ...e, x: pan } : e)), state('li')))));
+  }
+  pads.append(el('h2', { textContent: 'Giọng: trúng nặng' }), ...CHARS.map((c) => pad(c, () => audio.events([{ ...hit(14), x: pan }], state(c)))));
+  pads.append(el('h2', { textContent: 'Giọng: KO' }), ...CHARS.map((c) => pad(c, () => audio.events([at({ t: 'ko', by: 1 })], state(c)))));
+  for (const t of ['skill', 'ult']) pads.append(el('h2', { textContent: t }), ...CHARS.map((char) => pad(char, () => audio.events([at({ t, char })], state(char)))));
+  pads.append(el('h2', { textContent: 'Nút bấm' }), ...['move', 'click', 'start'].map((k) => pad(k, () => audio.ui(k))));
+  pads.append(el('h2', { textContent: 'Nhạc' }), ...['menu', 'fight', 'none'].map((m) => pad(m, () => audio.music(m))));
+
+  // A pretend match, followed every frame like the game does.
+  const live = state('li', 'na');
+  const flags = {
+    'cát xét': (on) => { live.partyT = on ? 600 : 0; }, 'đĩa xước': (on) => { live.dragT = on ? 360 : 0; }, 'bắt nhảy': (on) => { live.fighters[1].danceT = on ? 130 : 0; },
+    ...Object.fromEntries(['beam', 'bigluffa', 'duck', 'buffalo'].map((kind) => [kind, (on) => { live.shots = on ? [{ kind, age: 1, x: pan }] : []; }])),
+  };
+  pads.append(el('h2', { textContent: 'Trong trận (bấm fight trước)' }), ...['ngày', 'chiều', 'đêm'].map((n, i) => pad(`map ${n}`, () => { live.map = i; })), ...Object.entries(flags).map(([n, set]) => {
+    const b = pad(n, () => { const on = b.ariaPressed !== 'true'; b.ariaPressed = String(on); set(on); });
+    b.ariaPressed = 'false';
+    return b;
+  }));
+  (function frame() { audio.follow(live); requestAnimationFrame(frame); })();
+
+  const slider = el('input', { type: 'range', min: -1000, max: 1000, value: 0, oninput: () => { pan = +slider.value; } });
+  const mute = el('button', { textContent: 'Tiếng', ariaPressed: String(audio.on), onclick: () => { audio.unlock(); mute.ariaPressed = String(audio.toggle()); } });
+  const hold = el('button', { textContent: 'Tạm dừng', ariaPressed: 'false', onclick: () => { const p = hold.ariaPressed !== 'true'; audio.pause(p); hold.ariaPressed = String(p); } });
+  document.getElementById('top').append(mute, hold, el('label', {}, ' Trái / phải ', slider));
+
+  // ---- offline measuring
+  const SR = 48000;
+  /** Renders `fill(mixerOrCtx)` and returns the channels. */
+  async function render(sec, fill, { master = true, level = GAME_LEVEL } = {}) {
+    const ctx = new OfflineAudioContext(2, Math.ceil(sec * SR), SR);
+    const kit = buildKit(ctx);
+    const dest = new GainNode(ctx, { gain: level });
+    dest.connect(master ? buildMaster(ctx, ctx.destination) : ctx.destination);
+    fill(ctx, kit, dest);
+    return ctx.startRendering();
+  }
+  /** K-weighted copy: how loud it feels, rather than how big the numbers are. */
+  async function weighted(buf) {
+    const ctx = new OfflineAudioContext(2, buf.length, SR);
+    const src = new AudioBufferSourceNode(ctx, { buffer: buf });
+    src.connect(new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 1681, gain: 4 }))
+      .connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 38, Q: -6 })).connect(ctx.destination);
+    src.start();
+    return ctx.startRendering();
+  }
+  const dB = (v) => 20 * Math.log10(v + 1e-9);
+  async function metrics(buf, win = 0.1) {
+    const chans = [buf.getChannelData(0), buf.getChannelData(1)];
+    let peak = 0, bad = 0, first = -1, lastLoud = 0, sum = 0;
+    for (const c of chans) for (let i = 0; i < c.length; i++) {
+      const a = Math.abs(c[i]);
+      if (!Number.isFinite(a)) bad++;
+      if (a > peak) peak = a;
+      if (a > 0.001 && i > lastLoud) lastLoud = i;
+      sum += c[i] * c[i];
+    }
+    for (let i = 0; i < chans[0].length && first < 0; i++) if (Math.abs(chans[0][i]) > peak * 0.1) first = i;
+    const w = await weighted(buf);
+    const n = Math.round(win * SR), hop = Math.round(0.01 * SR);
+    const [l, r] = [w.getChannelData(0), w.getChannelData(1)];
+    let loud = 0;
+    for (let s = 0; s + n <= l.length; s += hop) {
+      let e = 0;
+      for (let i = s; i < s + n; i++) e += l[i] * l[i] + r[i] * r[i];
+      loud = Math.max(loud, e / n);
+    }
+    return { peak: dB(peak), rms: 10 * Math.log10(sum / 2 / chans[0].length + 1e-12), loud: 10 * Math.log10(loud + 1e-12) - 0.69, ms: (lastLoud / SR) * 1000, startMs: (first / SR) * 1000, bad };
+  }
+
+  /** Every sound, as a list of [label, play(mixer)]. */
+  function catalogue() {
+    const list = [];
+    for (const g of Object.values(GROUPS)) for (const [n, ev] of Object.entries(g)) list.push([n, (m) => m.events(ev, state('li'))]);
+    for (const c of CHARS) list.push([`yelp ${c}`, (m) => m.play('yelp', 0, { char: c })]);
+    for (const c of CHARS) list.push([`wail ${c}`, (m) => m.play('wail', 0, { char: c })]);
+    for (const c of CHARS) list.push([`skill ${c}`, (m) => m.play('skill', 0, { char: c })]);
+    list.push(['ult', (m) => m.play('ult')]);
+    for (const c of CHARS) list.push([`shout ${c}`, (m) => m.play('shout', 0, { char: c })]);
+    for (const k of ['steam', 'roll', 'flock', 'hooves']) list.push([`lớp ${k}`, (m) => m.play(k)]);
+    list.push(['tick gấp', (m) => m.play('tick', 0, { left: 0.1 })]);
+    for (const k of ['move', 'click', 'start']) list.push([`ui ${k}`, (m) => m.play(k)]);
+    return list;
+  }
+
+  async function measureAll({ master = true, tries = 3 } = {}) {
+    const rows = [];
+    for (const [name, play] of catalogue()) {
+      const runs = [];
+      for (let i = 0; i < tries; i++) runs.push(await metrics(await render(3, (ctx, kit, dest) => play(new Mixer(ctx, kit, dest)), { master })));
+      rows.push({ name, ...Object.fromEntries(Object.keys(runs[0]).map((k) => [k, +(k === 'peak' ? Math.max(...runs.map((r) => r[k])) : runs.reduce((a, r) => a + r[k], 0) / tries).toFixed(1)])) });
+    }
+    return rows;
+  }
+  async function song(name, rounds = 1, opt) {
+    const s = SONGS[name], n = songSteps(s) * rounds;
+    return render(n * stepTime(s) + 1.5, (ctx, kit, dest) => { for (let i = 0; i < n; i++) playStep(ctx, kit, dest, s, i, 0.02 + i * stepTime(s)); }, { level: MUSIC_LEVEL, ...opt });
+  }
+
+  window.lab = { audio, live, catalogue, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, render, metrics, measureAll, song, state, hit, at, CHARS };
+
+  document.getElementById('measure').onclick = async () => {
+    const status = document.getElementById('status');
+    status.textContent = 'đang đo…';
+    const rows = await measureAll();
+    for (const m of Object.keys(SONGS)) rows.push({ name: `nhạc ${m}`, ...Object.fromEntries(Object.entries(await metrics(await song(m), 0.4)).map(([k, v]) => [k, +v.toFixed(1)])) });
+    const cols = Object.keys(rows[0]);
+    const cell = (r, c) => el('td', { textContent: r[c], className: (c === 'peak' && r[c] > -0.5) || (c === 'bad' && r[c]) ? 'bad' : '' });
+    document.getElementById('out').replaceChildren(el('table', {}, el('tr', {}, ...cols.map((c) => el('th', { textContent: c }))), ...rows.map((r) => el('tr', {}, ...cols.map((c) => cell(r, c))))));
+    status.textContent = 'peak dBFS · loud LUFS trong 100 ms · ms';
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+// Buttons held this tick, packed in one integer so a tick of input stays tiny
+// (that is what an online mode will send over the wire).
+export const LEFT = 1;
+export const RIGHT = 2;
+export const UP = 4;
+export const DOWN = 8;
+export const JUMP = 16;
+export const ATK = 32;
+export const SPC = 64;
+export const DODGE = 128;
+export const SKILL = 256;
+export const ULT = 512;
+
+// Fighter.act
+export const FREE = 0;
+export const ATTACK = 1;
+export const STUN = 2;
+export const DODGING = 3;
+export const DEAD = 4; // waiting to respawn
+export const OUT = 5; // no lives left
+
+// State.phase
+export const READY = 0;
+export const FIGHT = 1;
+export const OVER = 2;
+
+// Item.kind
+export const HAMMER = 0;
+export const TEA = 1;
+export const CHILI = 2;
+export const BUN = 3;
+export const DURIAN = 4;
+export const MIX = 5; // the picker's buttons are scrambled
+export const MASK = 6; // both players swap bodies
+export const BOMB = 7; // sticks to the picker, jumps to whoever they hit, then explodes
+export const KNIFE = 8; // cuts the main slab in two
+export const TICKET = 9; // rearranges the map
+export const LIXI = 10; // rains crates
+export const BAND = 11; // ties two fighters together
+export const LEMON = 12; // shrinks the opponents
+export const SPEAKER = 13; // makes the opponents dance
+export const OIL = 14; // slippery floors for everyone
+export const MAGNET = 15; // drags the opponents closer
+export const TAPE = 16; // changes the song, everybody speeds up
+export const VINYL = 17; // the song drags, the opponents slow down
+export const ROOSTER = 18; // crows: the opponents jump out of their skin
+export const MIRROR = 19; // sends projectiles back
+export const MARBLES = 20; // a hail of glass marbles
+
+export type CharId = 'li' | 'na' | 'meo' | 'vit' | 'mon' | 'bot' | 'ma' | 'mi';
+export type ShotKind = 'luffa' | 'egg' | 'slipper' | 'star' | 'paddle' | 'wisp' | 'chili'
+  // skills
+  | 'orbit' | 'mine' | 'duckling' | 'hair' | 'geyser' | 'goo' | 'leaf'
+  // ultimates
+  | 'bigslip' | 'firework' | 'bigluffa' | 'duck' | 'meteor' | 'beam' | 'spirit' | 'bigbread'
+  // items and events
+  | 'marble' | 'buffalo';
+
+export interface Fighter {
+  char: CharId;
+  team: number;
+  x: number; // feet, centre
+  y: number;
+  vx: number;
+  vy: number;
+  face: number; // 1 right, -1 left
+  on: number; // platform index, -1 in the air
+  jumps: number; // air jumps left
+  coyote: number;
+  hop: number; // 1 while a jump can still be cut short
+  fast: number;
+  drop: number; // ticks left ignoring soft platforms
+  downT: number;
+  rec: number; // rising special used since last landing
+  airDodge: number;
+  act: number;
+  af: number; // ticks in the current act
+  move: number;
+  mask: number; // targets the current move already hit
+  stun: number;
+  combo: number;
+  stop: number; // hit freeze
+  inv: number;
+  dodgeCd: number;
+  prev: number; // input of the previous tick
+  buf: number;
+  bufT: number;
+  dmg: number;
+  lives: number;
+  hammer: number; // swings left
+  chiliT: number;
+  bunT: number;
+  energy: number; // 0..100, full = ultimate ready
+  skillCd: number;
+  mixT: number;
+  mixK: number; // how the buttons are shuffled
+  bombT: number;
+  danceT: number;
+  tinyT: number;
+  slowT: number;
+  magnetT: number;
+  mirrorT: number;
+  last: number; // last fighter who hit us
+  lastT: number;
+  kos: number;
+  dealt: number;
+  opened: number;
+}
+
+export interface Shot {
+  id: number;
+  kind: ShotKind;
+  owner: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  dir: number;
+  age: number; // negative while waiting for its turn in a volley
+  n: number; // place in the volley
+  next: number[]; // per fighter: age at which this shot may hit them again
+}
+
+export interface Plat {
+  x0: number;
+  x1: number;
+  y: number;
+  h: number;
+  vx: number; // moved by this much during the current tick
+  vy: number;
+}
+
+export interface Crate {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  on: number;
+  age: number;
+}
+
+export interface Item {
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  on: number;
+  age: number;
+}
+
+export interface State {
+  tick: number;
+  rng: number;
+  nextId: number;
+  phase: number;
+  phaseT: number;
+  winner: number; // team, -1 for a draw
+  plats: Plat[]; // 0 and 8 are the halves of the main slab, 1-7 as in PLATS
+  map: number; // 0 day, 1 sunset, 2 moonlit night
+  mapFrom: number;
+  mapK: number; // 0..1 on the way from mapFrom to map
+  split: number; // 0..1 how far the slab halves are apart
+  splitT: number;
+  swapT: number;
+  swapA: number; // the two fighters whose players have traded bodies
+  swapB: number;
+  bandT: number;
+  bandA: number;
+  bandB: number;
+  oilT: number;
+  partyT: number; // cassette: fast song, fast feet
+  dragT: number; // scratched record: slow song
+  ultT: number; // the world holds its breath while an ultimate starts
+  ultBy: number;
+  eventT: number; // ticks until the next surprise
+  windT: number;
+  windX: number; // 1 blows to the right, -1 to the left
+  crateT: number;
+  fighters: Fighter[];
+  shots: Shot[];
+  crates: Crate[];
+  items: Item[];
+}
+
+// What happened during a tick, for sound and effects. Never read by the rules.
+export type Ev =
+  | { t: 'hit'; x: number; y: number; k: number; dx: number; dy: number; by: number; to: number }
+  | { t: 'swing'; x: number; y: number; who: number; heavy: boolean }
+  | { t: 'jump' | 'airjump' | 'dodge' | 'respawn' | 'shoot'; x: number; y: number; who: number }
+  | { t: 'land' | 'slam' | 'bounce'; x: number; y: number; who: number }
+  | { t: 'ko'; x: number; y: number; who: number; by: number }
+  | { t: 'crate' | 'crateland' | 'poof' | 'splat'; x: number; y: number }
+  | { t: 'boom'; x: number; y: number; cake: boolean } // the time bomb, or else the durian
+  | { t: 'pick'; x: number; y: number; who: number; kind: number }
+  | { t: 'skill' | 'ult'; x: number; y: number; who: number; char: CharId }
+  | { t: 'burst'; x: number; y: number; r: number; kind: ShotKind }
+  | { t: 'tick' | 'pass'; x: number; y: number; who: number } // the bomb counts, the bomb changes owner
+  | { t: 'map'; to: number }
+  | { t: 'warn'; what: 'buffalo' | 'wind'; dir: number } // a surprise is coming, moving towards dir
+  | { t: 'crow' | 'reflect'; x: number; y: number; who: number }
+  | { t: 'cut' | 'join' | 'swap' | 'unswap' | 'go' | 'over' };
+
+export interface Slot {
+  char: CharId;
+  team: number;
+}

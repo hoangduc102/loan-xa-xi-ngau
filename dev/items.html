@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Vật phẩm mới</title>
+<body style="margin:0;background:#d9f1f8;font:14px sans-serif;color:#4A2A57">
+<script type="module">
+// Contact sheets: /dev/items.html?only=items|icons|status|events|screen|bench&k=1 (default: all but bench)
+import '@fontsource/coiny/latin-400.css';
+import '@fontsource/coiny/vietnamese-400.css';
+import '@fontsource/mali/latin-700.css';
+import '@fontsource/mali/vietnamese-700.css';
+import { createState } from '../src/game/sim.ts';
+import {
+  BAND_TICKS, BOMB_TICKS, DANCE_TICKS, DRAG_TICKS, ITEM_NAMES, MAGNET_TICKS, MIRROR_TICKS, MIX_TICKS, OIL_TICKS, PARTY_TICKS,
+  SPLIT_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
+} from '../src/game/data.ts';
+import { drawItem, drawHammer } from '../src/render/props.ts';
+import { drawFighter } from '../src/render/fighter.ts';
+import { drawNewItem, newItemIcon, warmItems } from '../src/render/items-new.ts';
+import { createItemFx } from '../src/render/item-fx.ts';
+
+const query = new URLSearchParams(location.search);
+const only = query.get('only');
+const K = Number(query.get('k') ?? 1);
+const show = (name) => (only ? only === name : name !== 'bench');
+
+function sheet(title, cells, cols, cw, ch, k, bg = '#d9f1f8') {
+  k *= K;
+  const h = document.createElement('h3');
+  h.textContent = title;
+  h.style.margin = '6px 10px';
+  const c = document.createElement('canvas');
+  c.width = cols * cw * k;
+  c.height = Math.ceil(cells.length / cols) * ch * k;
+  c.style.cssText = `display:block;width:${c.width}px;background:${bg}`;
+  document.body.append(h, c);
+  const g = c.getContext('2d');
+  cells.forEach(([label, draw], n) => {
+    const x = (n % cols) * cw * k;
+    const y = Math.floor(n / cols) * ch * k;
+    g.save();
+    g.beginPath();
+    g.rect(x, y, cw * k, ch * k);
+    g.clip();
+    g.strokeStyle = '#ffffff';
+    g.strokeRect(x + 0.5, y + 0.5, cw * k - 1, ch * k - 1);
+    g.translate(x, y);
+    g.scale(k, k);
+    g.save();
+    draw(g, cw, ch);
+    g.restore();
+    g.fillStyle = '#4A2A57';
+    g.font = `${12 / k}px sans-serif`;
+    g.fillText(label, 6 / k, 14 / k);
+    g.restore();
+  });
+}
+
+const KINDS = Array.from({ length: 16 }, (_, i) => i + 5);
+const fresh = (a = 'meo', b = 'vit', map = 0) => {
+  const s = createState([{ char: a, team: 0 }, { char: b, team: 1 }], 1, map);
+  s.phase = 1;
+  s.fighters[0].x = -130;
+  s.fighters[1].x = 130;
+  return s;
+};
+
+function slabs(g, s) {
+  g.fillStyle = '#8FD06A';
+  for (const p of s.plats) g.fillRect(p.x0, p.y, p.x1 - p.x0, p.h || 18);
+  g.fillStyle = '#FFDD6B';
+  for (const p of s.plats) if (p.h) g.fillRect(p.x0, p.y + 34, p.x1 - p.x0, 30);
+}
+const look = { t: 0.4, sub: 0, won: false, hammer: drawHammer };
+
+/** World scene: state, fighters and both fx layers. */
+function scene(g, s, fx, t, x, y, zoom, w, h) {
+  g.save();
+  g.translate(w / 2, h / 2);
+  g.scale(zoom, zoom);
+  g.translate(-x, -y);
+  slabs(g, s);
+  fx.under(g, s, t);
+  for (const f of s.fighters) if (f.act !== 4) drawFighter(g, f, f.x, f.y, { ...look, t });
+  fx.over(g, s, t);
+  g.restore();
+}
+
+function run(fx, s, ev, age) {
+  fx.clear();
+  fx.add(ev, s);
+  for (let i = 0; i < age; i++) fx.update(1, s);
+}
+
+function drawAll() {
+  document.body.replaceChildren();
+  const fx = createItemFx();
+
+  if (show('items')) {
+    const cell = (kind, more = {}) => (g) => {
+      g.fillStyle = '#8FD06A';
+      g.fillRect(15, 100, 90, 6);
+      const it = { id: 1, kind, x: 60, y: 100, vx: 0, vy: 0, on: 0, age: 100, ...more };
+      (kind < 5 ? drawItem : drawNewItem)(g, it, 0.62);
+    };
+    sheet('Vật phẩm 2x', [
+      ...KINDS.map((k) => [k + ' ' + ITEM_NAMES[k], cell(k)]),
+      ['cũ: trà sữa', cell(1)], ['cũ: bánh bao', cell(3)], ['mới bật ra', cell(9, { age: 5, on: -1, y: 70, vx: 1 })], ['sắp hết giờ', cell(12, { age: 610 })],
+    ], 7, 120, 112, 2);
+  }
+
+  if (show('icons')) {
+    sheet('Icon HUD 40 px', [['', (g) => KINDS.forEach((k, i) => {
+      g.save();
+      g.translate(34 + i * 50, 32);
+      newItemIcon(g, k, 40);
+      g.restore();
+    })]], 1, 830, 62, 1 / K);
+    sheet('Icon 40 px trên nền tối, 26 px', [['', (g) => KINDS.forEach((k, i) => {
+      g.save();
+      g.translate(34 + i * 50, 32);
+      newItemIcon(g, k, i % 2 ? 26 : 40);
+      g.restore();
+    })]], 1, 830, 62, 1 / K, '#6B4FA3');
+  }
+
+  const status = (set, t = 0.55, x = -130, y = -80, zoom = 1, chars = []) => (g, w, h) => {
+    const s = fresh(...chars);
+    set(s, s.fighters[0], s.fighters[1]);
+    fx.clear();
+    scene(g, s, fx, t, x, y, zoom, w, h);
+  };
+  if (show('status')) {
+    sheet('Trạng thái', [
+      ['mixT', status((s, a) => { a.mixT = MIX_TICKS - 30; })],
+      ['mixT, nhân vật to', status((s, a) => { a.mixT = 300; }, 1.1, -130, -90, 0.9, ['mon'])],
+      ['bombT 5 giây', status((s, a) => { a.bombT = BOMB_TICKS - 40; }, 0.5, -130, -100, 0.9)],
+      ['bombT 3 giây', status((s, a) => { a.bombT = 150; }, 0.5, -130, -100, 0.9, ['li'])],
+      ['bombT 1 giây', status((s, a) => { a.bombT = 50; }, 0.5, -130, -80, 0.62, ['vit'])],
+      ['danceT', status((s, a) => { a.danceT = DANCE_TICKS - 20; }, 0.6, -130, -120, 0.85)],
+      ['danceT, màu khác', status((s, a) => { a.danceT = 60; }, 1.0, -130, -120, 0.85, ['bot'])],
+      ['tinyT vừa dính', status((s, a) => { a.tinyT = TINY_TICKS - 14; })],
+      ['slowT', status((s, a) => { a.slowT = 200; }, 0.7, -150, -60, 1.15)],
+      ['magnetT', status((s, a) => { a.magnetT = MAGNET_TICKS - 40; }, 0.5, -130, -60, 0.8)],
+      ['mirrorT', status((s, a) => { a.mirrorT = MIRROR_TICKS - 40; }, 0.5)],
+      ['mirrorT, Ú Chôm', status((s, a) => { a.mirrorT = 200; }, 0.9, -130, -80, 0.9, ['mon'])],
+    ], 4, 280, 260, 1);
+    sheet('Hai người', [
+      ['dây thun chùng', status((s, a, b) => { Object.assign(s, { bandT: BAND_TICKS - 50, bandA: 0, bandB: 1 }); a.x = -70; b.x = 80; }, 0.5, 0, -60)],
+      ['dây thun vừa', status((s, a, b) => { Object.assign(s, { bandT: 300, bandA: 0, bandB: 1 }); a.x = -115; b.x = 115; }, 0.5, 0, -60)],
+      ['dây thun căng', status((s, a, b) => { Object.assign(s, { bandT: 300, bandA: 0, bandB: 1 }); a.x = -300; b.x = 260; b.y = -150; b.on = -1; }, 0.51, -20, -100, 0.7)],
+      ['tráo hồn, đang bay', status((s) => { s.swapT = SWAP_TICKS - 16; }, 0.5, 0, -110, 0.85)],
+      ['tráo hồn, đã đổi', status((s) => { s.swapT = 180; }, 0.9, 0, -110, 0.85)],
+      ['tráo hồn + bom', status((s, a, b) => { s.swapT = 80; b.bombT = 200; }, 1.3, 0, -120, 0.8)],
+    ], 3, 440, 280, 1);
+    sheet('Mỡ hành và nhạc', [
+      ['oilT', status((s) => { s.oilT = OIL_TICKS - 100; }, 0.7, 0, -120, 0.52)],
+      ['partyT', status((s) => { s.partyT = PARTY_TICKS - 100; }, 0.7, 0, -120, 0.52)],
+      ['oilT gần', status((s) => { s.oilT = 300; s.split = 0; }, 0.7, 470, -70, 1.2)],
+      ['dragT', status((s) => { s.dragT = DRAG_TICKS - 100; }, 0.7, 0, -120, 0.52)],
+    ], 2, 660, 330, 1);
+  }
+
+  const event = (ev, age, set = () => {}, t = 0.5, x = 0, y = -120, zoom = 0.55) => (g, w, h) => {
+    const s = fresh('li', 'bot');
+    set(s, s.fighters[0], s.fighters[1]);
+    run(fx, s, ev, age);
+    scene(g, s, fx, t, x, y, zoom, w, h);
+  };
+  if (show('events')) {
+    const row = (name, ev, ages, ...more) => ages.map((a) => [`${name} +${a}`, event(ev, a, ...more)]);
+    sheet('Sự kiện', [
+      ...row('cut', [{ t: 'cut' }], [4, 9, 20, 36], (s) => { s.splitT = SPLIT_TICKS - 9; }, 0.5, 0, -150, 0.5),
+      ...row('join', [{ t: 'join' }], [3, 10], undefined, 0.5, 0, -70, 0.8),
+      ...row('swap', [{ t: 'swap' }], [6, 16], (s) => { s.swapT = SWAP_TICKS - 8; }, 0.5, 0, -110, 0.75),
+      ...row('crow', [{ t: 'crow', x: -130, y: 0, who: 0 }], [5, 20, 36], undefined, 0.5, -60, -170, 0.62),
+      ...row('reflect', [{ t: 'reflect', x: -70, y: -60, who: 0 }], [7], (s, a) => { a.mirrorT = 200; }, 0.5, -110, -60, 1.1),
+      ...row('tick', [{ t: 'tick', x: -130, y: 0, who: 0 }], [3], (s, a) => { a.bombT = 120; }, 0.5, -130, -90, 1),
+      ...row('pass', [{ t: 'pass', x: 130, y: 0, who: 1 }], [5, 12, 22], (s, a, b) => { b.bombT = 200; }, 0.5, 0, -110, 0.8),
+    ], 4, 330, 260, 1);
+  }
+
+  const overlay = (ev, age, set = () => {}, t = 0.8, w0 = 1280, h0 = 720) => (g, w, h) => {
+    const s = fresh('li', 'bot');
+    set(s);
+    run(fx, s, ev, age);
+    g.scale(w / w0, h / h0);
+    scene(g, s, fx, t, 0, -170, 0.9, w0, h0);
+    fx.screen(g, w0, h0, s, t);
+  };
+  if (show('screen')) {
+    const pick = (kind, who) => [{ t: 'pick', x: 0, y: 0, who, kind }];
+    sheet('Lớp phủ 1280x720', [
+      ['map ngày +22', overlay([{ t: 'map', to: 0 }], 22)], ['map hoàng hôn +34', overlay([{ t: 'map', to: 1 }], 34)],
+      ['map đêm +55, gợi ý', overlay([{ t: 'map', to: 2 }, ...pick(9, 0)], 55, (s) => { s.map = 2; })],
+      ['trâu, từ trái', overlay([{ t: 'warn', what: 'buffalo', dir: 1 }], 40)],
+      ['gió lốc, từ phải', overlay([{ t: 'warn', what: 'wind', dir: -1 }], 40, (s) => { s.windT = WIND_TICKS + 60; s.windX = -1; })],
+      ['gió mạnh', overlay([], 0, (s) => { s.windT = 200; s.windX = -1; }, 1.3)],
+      ['gợi ý: Bạn, kẹo loạn não', overlay(pick(5, 0), 40, (s) => { s.fighters[0].mixT = 300; })],
+      ['gợi ý: Máy, tráo hồn', overlay(pick(6, 1), 60, (s) => { s.swapT = 200; })],
+    ], 2, 1280, 720, 0.5);
+    sheet('Mọi câu gợi ý', KINDS.flatMap((k) => [0, 1].map((who) => ['', (g) => {
+      const s = fresh();
+      run(fx, s, pick(k, who), 40);
+      g.translate(-300, -30);
+      fx.screen(g, 1280, 720, s, 0);
+    }])), 4, 680, 120, 0.5);
+    sheet('Điện thoại 390x300', [
+      ['gợi ý dài', overlay(pick(7, 0), 40, undefined, 0.8, 390, 300)], ['trâu', overlay([{ t: 'warn', what: 'buffalo', dir: -1 }], 40, undefined, 0.8, 390, 300)],
+    ], 2, 390, 300, 1);
+  }
+
+  if (show('bench')) bench(fx);
+}
+
+/** Milliseconds of script per frame for each load. */
+function bench(fx) {
+  const c = document.createElement('canvas');
+  c.width = 960;
+  c.height = 540;
+  const g = c.getContext('2d');
+  const time = (name, set, ev = []) => {
+    const s = fresh();
+    set(s, s.fighters[0], s.fighters[1]);
+    fx.clear();
+    fx.add(ev, s);
+    const N = 240;
+    let sum = 0;
+    for (let i = -40; i < N; i++) {
+      if (ev.length && i % 40 === 0) fx.add(ev, s);
+      const t0 = performance.now();
+      fx.update(1, s);
+      g.setTransform(0.75, 0, 0, 0.75, 480, 350);
+      fx.under(g, s, i / 60);
+      fx.over(g, s, i / 60);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      fx.screen(g, 960, 540, s, i / 60);
+      if (i >= 0) sum += performance.now() - t0;
+    }
+    return `${name}: ${(sum / N).toFixed(3)} ms`;
+  };
+  const all = (s, a, b) => {
+    Object.assign(s, { oilT: 300, windT: 300, swapT: 200, partyT: 300, bandT: 300, bandA: 0, bandB: 1 });
+    a.mixT = b.mixT = a.slowT = a.magnetT = b.mirrorT = b.danceT = 300;
+    a.bombT = 80;
+  };
+  const pre = document.createElement('pre');
+  pre.id = 'bench';
+  pre.style.padding = '10px';
+  time('', () => {}); // first run is warm-up
+  pre.textContent = [
+    time('không có gì', () => {}),
+    time('mỡ hành', (s) => { s.oilT = 300; }),
+    time('gió', (s) => { s.windT = 300; }),
+    time('bom + dây thun + loạn nút', (s, a) => { Object.assign(s, { bandT: 300, bandA: 0, bandB: 1 }); a.bombT = 80; a.mixT = 300; }),
+    time('tráo hồn + nhạc + nam châm + gương', (s, a, b) => { s.swapT = 200; s.partyT = 200; a.magnetT = 200; b.mirrorT = 200; }),
+    time('tất cả trạng thái', all),
+    time('tất cả + sự kiện mỗi 40 tick', all, [{ t: 'cut' }, { t: 'join' }, { t: 'map', to: 1 }, { t: 'swap' }, { t: 'crow', x: 0, y: 0, who: 0 }, { t: 'warn', what: 'buffalo', dir: 1 }, { t: 'pick', x: 0, y: 0, who: 0, kind: 5 }]),
+  ].join('\n');
+  document.body.append(pre);
+}
+
+warmItems();
+if (only !== 'bench') drawAll();
+// Lettering needs the webfonts: draw once more when they are in.
+Promise.all([
+  document.fonts.load('40px Coiny', 'XẮT Bạn ngày Đêm trăng Hoàng hôn Gió lốc 0123'),
+  document.fonts.load('700 27px Mali', 'Nút bấm lộn hết rồi Đối thủ'),
+]).then(() => setTimeout(drawAll, 60));
+</script>
+</body>
+</html>

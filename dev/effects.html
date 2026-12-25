@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Hiệu ứng và đồ vật</title>
+<body style="margin:0;background:#d9f1f8;font:14px sans-serif;color:#4A2A57">
+<script type="module">
+// Contact sheets: /dev/effects.html?only=props|fx|buffs|bench&k=2 (default: the first three; k magnifies)
+import '@fontsource/coiny/400.css';
+import { createState } from '../src/game/sim.ts';
+import { ITEM_NAMES, SHOTS } from '../src/game/data.ts';
+import { STUN } from '../src/game/types.ts';
+import { C } from '../src/render/contracts.ts';
+import { drawCrate, drawHammer, drawItem, drawShot, itemIcon } from '../src/render/props.ts';
+import { createEffects, drawBuffs } from '../src/render/effects.ts';
+
+const query = new URLSearchParams(location.search);
+const only = query.get('only');
+const K = Number(query.get('k') ?? 1);
+const text = 'BỐP!CHÁT!BINH!ÚI!ĐAU!HỰ!CỤP THÚI BAY MÀU Búa kẹo mút Trà sữa Ớt hiểm Bánh bao Sầu riêng';
+const show = (name) => !only || only === name;
+const fresh = () => createState([{ char: 'meo', team: 0 }, { char: 'bot', team: 1 }], 1);
+
+function sheet(title, cells, cols, cw, ch, k) {
+  k *= K;
+  const h = document.createElement('h3');
+  h.textContent = title;
+  h.style.margin = '6px 10px';
+  const c = document.createElement('canvas');
+  c.width = cols * cw * k;
+  c.height = Math.ceil(cells.length / cols) * ch * k;
+  c.style.cssText = 'display:block;width:' + c.width + 'px';
+  document.body.append(h, c);
+  const g = c.getContext('2d');
+  cells.forEach(([label, draw], n) => {
+    const x = (n % cols) * cw * k;
+    const y = Math.floor(n / cols) * ch * k;
+    g.save();
+    g.beginPath();
+    g.rect(x, y, cw * k, ch * k);
+    g.clip();
+    g.strokeStyle = '#ffffff';
+    g.strokeRect(x + 0.5, y + 0.5, cw * k - 1, ch * k - 1);
+    g.translate(x, y);
+    g.scale(k, k);
+    g.save();
+    draw(g);
+    g.restore();
+    g.fillStyle = '#4A2A57';
+    g.font = `${12 / k}px sans-serif`;
+    g.fillText(label, 6 / k, 14 / k);
+    g.restore();
+  });
+}
+
+const ground = (g, x, y, w) => {
+  g.fillStyle = '#8FD06A';
+  g.fillRect(x - w / 2, y, w, 6);
+};
+
+if (show('props')) {
+  const crate = (o) => (g) => {
+    if (o.on >= 0) ground(g, 75, 190, 130);
+    drawCrate(g, { id: 1, x: 75, y: o.on < 0 ? 196 : 190, vy: 0, on: 0, age: 300, ...o }, o.t ?? 0.9);
+  };
+  sheet('Hòm xí ngầu', [
+    ['rơi, lắc trái', crate({ on: -1, age: 40, t: 0.2 })], ['rơi, lắc phải', crate({ on: -1, age: 60, t: 1.55 })],
+    ['vừa chạm đất', crate({ id: 1, age: 62 })], ['+8 tick', crate({ id: 1, age: 70 })],
+    ['đứng yên', crate({ id: 2, t: 1 })], ['nhún nhảy', crate({ id: 2, t: 2.7 })],
+    ['sắp hết giờ', crate({ id: 2, age: 962, t: 1 })],
+  ], 7, 150, 215, 1.35);
+
+  const item = (o) => (g) => {
+    ground(g, 60, 100, 90);
+    drawItem(g, { id: 1, kind: 0, x: 60, y: 100, vx: 0, vy: 0, on: 0, age: 100, ...o }, 0.6);
+  };
+  sheet('Đồ rơi ra', [
+    ...[0, 1, 2, 3].map((kind) => [ITEM_NAMES[kind], item({ kind })]),
+    ['mới bật ra', item({ kind: 1, age: 4, on: -1, y: 70, vx: 1 })],
+    ...[2, 24, 30, 46, 50, 61].map((age) => ['sầu riêng ' + age, item({ kind: 4, age })]),
+    ['icon HUD', (g) => [0, 1, 2, 3, 4].forEach((n) => {
+      g.save();
+      g.translate(24 + (n % 3) * 36, 45 + (n > 2 ? 40 : 0));
+      itemIcon(g, n, 32);
+      g.restore();
+    })],
+  ], 6, 120, 118, 2);
+
+  const kinds = Object.keys(SHOTS);
+  const shot = (kind, age, vx = 9, vy = 0) => (g) => {
+    g.strokeStyle = '#ffffff';
+    g.beginPath();
+    g.arc(65, 55, SHOTS[kind].r, 0, 7);
+    g.stroke();
+    drawShot(g, { id: 1, kind, owner: 0, x: 65, y: 55, vx, vy, dir: Math.sign(vx), age }, 0.4);
+  };
+  sheet('Đạn', [
+    ...kinds.map((k) => [k, shot(k, 0, 9, k === 'chili' ? 3 : 0)]),
+    ...kinds.map((k) => [k + ' bay trái', shot(k, 11, -9, k === 'chili' ? 3 : 0)]),
+  ], 7, 125, 105, 1.7);
+
+  sheet('Búa kẹo mút trên tay', [
+    ['cầm', (g) => { g.translate(70, 110); g.rotate(0.35); drawHammer(g, 0.2); }],
+    ['đập', (g) => { g.translate(40, 70); g.rotate(1.75); drawHammer(g, 0.2); }],
+  ], 2, 150, 140, 2);
+}
+
+function drawAll() {
+  const fx = createEffects();
+  const at = (events, age, w, h, k, ox = 0.5, oy = 0.5) => (g) => {
+    const s = fresh();
+    fx.clear();
+    fx.add(events, s);
+    s.phase = 1;
+    for (let i = 0; i < age; i++) fx.update(1, s);
+    g.scale(k, k);
+    g.translate((w / k) * ox, (h / k) * oy);
+    fx.under(g);
+    fx.over(g);
+  };
+  if (show('fx')) {
+    const hit = (k, dx = 0.85, dy = -0.55) => [{ t: 'hit', x: 0, y: 0, k, dx, dy, by: 0, to: 1 }];
+    const ages = [1, 5, 9, 14, 20, 28];
+    const row = (name, ev, list, k, oy) => list.map((a) => [`${name}, tick ${a}`, at(ev, a, 230, 200, k, 0.5, oy)]);
+    sheet('Trúng đòn', [
+      ...row('nhẹ k=5', hit(5), ages, 0.9), ...row('vừa k=11', hit(11), ages, 0.75), ...row('mạnh k=17', hit(17, -0.8, -0.6), ages, 0.6, 0.55),
+      ...row('rất mạnh k=26', hit(26), ages, 0.42, 0.55), ...row('có giáp k=0', hit(0), ages, 0.9),
+    ], 6, 230, 200, 1);
+    const e = (t, more = {}) => [{ t, x: 0, y: 0, who: 0, kind: 1, heavy: true, by: 1, ...more }];
+    sheet('Sự kiện', [
+      ...row('mở hòm', e('crate'), [2, 7, 14, 22, 34, 50], 0.62, 0.6), ...row('nổ sầu riêng', e('boom'), [2, 9, 20, 32, 42, 60], 0.36, 0.55),
+      ...row('nhảy', e('jump'), [2, 6, 12], 1.3, 0.7), ...row('nhảy trên không', e('airjump'), [2, 6, 11], 1.3, 0.6),
+      ...row('đáp đất', e('land'), [3, 9, 15], 1.3, 0.7), ...row('nảy', e('bounce'), [2, 7, 15], 1, 0.7),
+      ...row('giậm', e('slam'), [2, 7, 15], 0.7, 0.7), ...row('né', e('dodge'), [2, 7, 13], 1.1, 0.8),
+      ...row('nhặt đồ', e('pick'), [2, 9, 20], 0.8, 0.6), ...row('vỡ', e('splat'), [2, 7, 14], 1.2, 0.65),
+      ...row('hồi sinh', e('respawn'), [4, 14, 34], 0.85, 0.7), ...row('biến mất', e('poof'), [2, 9, 18], 1.2, 0.5),
+      ...row('bắn', e('shoot'), [2, 6, 10], 1.3, 0.5), ...row('hòm chạm đất', e('crateland'), [2, 9, 18], 1, 0.7),
+    ], 6, 230, 200, 1);
+    sheet('Hạ gục từ mép phải', [2, 8, 20, 36, 46].map((a) => [`tick ${a}`, at(e('ko', { x: 1360, y: -300 }), a, 460, 300, 0.33, -0.05, 0.75)])
+      .concat([['từ dưới, tick 10', at(e('ko', { x: 300, y: 640 }), 10, 460, 300, 0.24, 0.4, 0.5)]]), 3, 460, 300, 1);
+
+    sheet('Vệt bay khi bị đánh văng', [['k lớn', (g) => {
+      const s = fresh();
+      fx.clear();
+      const f = s.fighters[0];
+      Object.assign(f, { act: STUN, on: -1, x: 60, y: 260, vx: 24, vy: -17 });
+      for (let i = 0; i < 26; i++) {
+        f.x += f.vx;
+        f.y += f.vy;
+        f.vx *= 0.982;
+        f.vy += 0.42;
+        fx.update(1, s);
+      }
+      fx.under(g);
+      fx.over(g);
+    }]], 1, 760, 260, 1);
+  }
+  if (show('buffs')) {
+    const aura = (over, t) => (g) => {
+      const f = { ...fresh().fighters[0], x: 0, y: 0, ...over };
+      g.translate(75, 135);
+      ground(g, 0, 0, 120);
+      drawBuffs(g, f, t, false);
+      const k = over.bunT ? 1.5 : 1;
+      g.fillStyle = C.lilac;
+      g.strokeStyle = C.ink;
+      g.lineWidth = 4.5;
+      g.beginPath();
+      g.roundRect(-24 * k, -80 * k, 48 * k, 80 * k, 22);
+      g.fill();
+      g.stroke();
+      drawBuffs(g, f, t, true);
+    };
+    sheet('Hào quang', [
+      ['ớt', aura({ chiliT: 300 }, 0.3)], ['ớt', aura({ chiliT: 300, vx: 9 }, 0.62)], ['ớt sắp hết', aura({ chiliT: 40 }, 0.3)],
+      ['bánh bao', aura({ bunT: 300 }, 0.3)], ['bất tử', aura({ inv: 120 }, 0.3)], ['bất tử', aura({ inv: 120 }, 0.9)],
+    ], 6, 150, 160, 1.5);
+  }
+  if (only === 'bench' && document.fonts.check('40px "Coiny"', text)) bench(fx);
+}
+
+// Script time per frame with every pool as full as a match can make it.
+async function bench(fx) {
+  const c = document.createElement('canvas');
+  c.width = 1920;
+  c.height = 1080;
+  c.style.width = '100%';
+  document.body.append(c);
+  const g = c.getContext('2d');
+  const s = fresh();
+  s.phase = 1;
+  const load = () => fx.add([
+    { t: 'ko', x: 1360, y: -300, who: 0, by: 1 }, { t: 'boom', x: 0, y: -40 }, { t: 'crate', x: -300, y: -40 },
+    { t: 'hit', x: 100, y: -60, k: 26, dx: 1, dy: -0.4, by: 0, to: 1 }, { t: 'slam', x: 200, y: 0, who: 0 },
+  ], s);
+  const props = () => {
+    for (let i = 0; i < 3; i++) {
+      drawCrate(g, { id: i, x: -500 + i * 200, y: -100, vy: 0, on: i - 1, age: 300 }, 1);
+      drawItem(g, { id: i, kind: i + 2, x: 200 + i * 90, y: 0, vx: 0, vy: 0, on: 0, age: 30 }, 1);
+      drawShot(g, { id: i, kind: 'paddle', owner: 0, x: i * 90, y: -200, vx: 9, vy: 0, dir: 1, age: 9 }, 1);
+    }
+    for (const f of s.fighters) {
+      f.chiliT = f.bunT = f.inv = 300;
+      drawBuffs(g, f, 1, false);
+      drawBuffs(g, f, 1, true);
+    }
+  };
+  const times = { fx: [], props: [] };
+  for (let n = 0; n < 400; n++) {
+    if (n % 40 === 0) load();
+    await new Promise((r) => setTimeout(r)); // let the browser present, like a real frame
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#d9f1f8';
+    g.fillRect(0, 0, 1920, 1080);
+    g.setTransform(0.7, 0, 0, 0.7, 960, 640);
+    const a = performance.now();
+    fx.update(1, s);
+    fx.under(g);
+    fx.over(g);
+    const b = performance.now();
+    props();
+    const d = performance.now();
+    if (n > 40) {
+      times.fx.push(b - a);
+      times.props.push(d - b);
+    }
+  }
+  const stat = (v) => {
+    v.sort((x, y) => x - y);
+    return `trung vị ${v[v.length >> 1].toFixed(2)} ms, 95% ${v[(v.length * 0.95) | 0].toFixed(2)} ms, tối đa ${v[v.length - 1].toFixed(2)} ms`;
+  };
+  const p = document.createElement('p');
+  p.id = 'bench';
+  p.textContent = `Hiệu ứng: ${stat(times.fx)}. Đồ vật: ${stat(times.props)}.`;
+  document.body.prepend(p);
+}
+
+drawAll(); // once straight away, then again with the real lettering
+document.fonts.load('40px "Coiny"', text).then(() => new Promise((r) => setTimeout(r, 60))).then(() => {
+  const props = show('props') ? 8 : 0;
+  while (document.body.children.length > props + 1) document.body.lastElementChild.remove();
+  drawAll();
+  document.title = 'xong';
+});
+</script>
+</body>
+</html>

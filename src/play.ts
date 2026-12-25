@@ -1,0 +1,174 @@
+// The three ways a match can run: here against the computer, here as the host of a room, or
+// on a friend's machine with us as a guest. The rest of the game only sees `Play`.
+
+import { newMind, think, type BotMind, type Level } from './game/bot.ts';
+import { createState, step } from './game/sim.ts';
+import type { Ev, State } from './game/types.ts';
+import type { GuestRoom } from './net/guest.ts';
+import type { HostRoom } from './net/host.ts';
+import type { MatchSetup, Who } from './net/types.ts';
+
+export const TICK = 1000 / 60;
+
+export interface Play {
+  /** What to draw. For a guest this is a guess of the present. */
+  readonly state: State;
+  /** What has certainly happened: decides about countdown, end and result. */
+  readonly sure: State;
+  readonly me: number; // -1: nobody here plays, both are computers
+  readonly who: readonly Who[];
+  /** Positions one tick ago, and how far between the two ticks we are now. */
+  readonly beforeX: readonly number[];
+  readonly beforeY: readonly number[];
+  readonly alpha: number;
+  /** Corrections of a guess, fading out. Null when there is no guessing. */
+  readonly slipX: readonly number[] | null;
+  readonly slipY: readonly number[] | null;
+  /** Moves the match on by `dt` ms and collects what happened. */
+  frame(dt: number, read: () => number, ev: Ev[]): void;
+}
+
+/** Remembers positions before each tick, for drawing in between. */
+class Trail {
+  x: number[] = [];
+  y: number[] = [];
+
+  note(s: State): void {
+    s.fighters.forEach((f, i) => {
+      this.x[i] = f.x;
+      this.y[i] = f.y;
+    });
+  }
+
+  /** A respawn must not be smeared across the screen. */
+  settle(s: State, ev: readonly Ev[], from: number): void {
+    for (let i = from; i < ev.length; i++) {
+      const e = ev[i]!;
+      if (e.t !== 'respawn') continue;
+      this.x[e.who] = s.fighters[e.who]!.x;
+      this.y[e.who] = s.fighters[e.who]!.y;
+    }
+  }
+}
+
+export class LocalPlay implements Play {
+  readonly state: State;
+  readonly me: number;
+  readonly who: readonly Who[];
+  readonly slipX = null;
+  readonly slipY = null;
+  speed = 1; // below 1: slow motion
+  alpha = 1;
+  private readonly level: Level;
+  private readonly minds: BotMind[];
+  private readonly trail = new Trail();
+  private acc = 0;
+  private pace = TICK;
+
+  constructor(setup: MatchSetup, level: Level) {
+    this.state = createState(setup.slots, setup.seed, setup.map);
+    this.me = setup.me;
+    this.who = setup.who;
+    this.level = level;
+    this.minds = setup.slots.map(() => newMind());
+    this.trail.note(this.state);
+  }
+
+  get sure(): State { return this.state; }
+  get beforeX(): readonly number[] { return this.trail.x; }
+  get beforeY(): readonly number[] { return this.trail.y; }
+
+  tick(read: () => number, ev: Ev[]): void {
+    const s = this.state;
+    this.trail.note(s);
+    const inputs = s.fighters.map((_, i) => (i === this.me ? read() : think(s, i, this.level, this.minds[i]!, Math.random)));
+    const from = ev.length;
+    step(s, inputs, ev);
+    this.trail.settle(s, ev, from);
+  }
+
+  frame(dt: number, read: () => number, ev: Ev[]): void {
+    this.pace += (Math.min(dt, 50) - this.pace) * 0.05;
+    if (this.speed === 1 && Math.abs(this.pace - TICK) < 0.7) {
+      // 60 Hz screen: one tick per frame, shown the moment it is simulated.
+      this.acc = 0;
+      this.alpha = 1;
+      const n = Math.min(4, Math.max(1, Math.round(dt / TICK)));
+      for (let i = 0; i < n; i++) this.tick(read, ev);
+      return;
+    }
+    this.acc += dt * this.speed;
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      this.tick(read, ev);
+    }
+    this.alpha = this.acc / TICK;
+  }
+}
+
+/** The host's match runs on the clock, never on the screen: others depend on it. */
+export class HostPlay implements Play {
+  readonly me: number;
+  readonly who: readonly Who[];
+  readonly slipX = null;
+  readonly slipY = null;
+  alpha = 1;
+  private readonly room: HostRoom;
+  private readonly trail = new Trail();
+  private last: State;
+  private acc = 0;
+
+  constructor(room: HostRoom, setup: MatchSetup) {
+    this.room = room;
+    this.me = setup.me;
+    this.who = setup.who;
+    this.last = room.state!;
+    this.trail.note(this.last);
+  }
+
+  /** Stays available after the room has closed the match, for the result screen. */
+  get state(): State { return this.room.state ?? this.last; }
+  get sure(): State { return this.state; }
+  get beforeX(): readonly number[] { return this.trail.x; }
+  get beforeY(): readonly number[] { return this.trail.y; }
+
+  frame(dt: number, read: () => number, ev: Ev[]): void {
+    if (!this.room.state) return;
+    this.last = this.room.state;
+    this.acc = Math.min(this.acc + dt, TICK * 30);
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      this.trail.note(this.last);
+      const from = ev.length;
+      this.room.tick(read(), ev);
+      this.trail.settle(this.last, ev, from);
+    }
+    this.alpha = this.acc / TICK;
+  }
+}
+
+export class GuestPlay implements Play {
+  readonly me: number;
+  readonly who: readonly Who[];
+  private readonly room: GuestRoom;
+  private readonly match: NonNullable<GuestRoom['match']>;
+
+  constructor(room: GuestRoom, setup: MatchSetup) {
+    this.room = room;
+    this.match = room.match!;
+    this.me = setup.me;
+    this.who = setup.who;
+  }
+
+  get state(): State { return this.match.guess; }
+  get sure(): State { return this.match.sure; }
+  get beforeX(): readonly number[] { return this.match.beforeX; }
+  get beforeY(): readonly number[] { return this.match.beforeY; }
+  get slipX(): readonly number[] { return this.match.slipX; }
+  get slipY(): readonly number[] { return this.match.slipY; }
+  get alpha(): number { return this.room.alpha; }
+
+  frame(dt: number, read: () => number, ev: Ev[]): void {
+    this.room.frame(dt, read, ev);
+  }
+}

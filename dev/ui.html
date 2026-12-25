@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xem thử giao diện</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      /* ?screen=<any name in SCREENS below>  &bar=0 hides the switcher  &me=meo  &foe=mon  &still=1 ends all entry animations */
+      #dev { position: fixed; top: 60px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 34vw; z-index: 9; }
+      #dev button { font: 12px sans-serif; padding: 3px 7px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+    <div id="dev"></div>
+    <script type="module">
+      import { createUi } from '/src/ui/ui.ts';
+      import { createState } from '/src/game/sim.ts';
+      import { resultImage } from '/src/ui/share.ts';
+      import { drawPortrait } from '/src/render/fighter.ts';
+
+      const q = new URLSearchParams(location.search);
+      const log = (...x) => console.log('[action]', ...x);
+      const LINK = 'https://loan-xa-xi-ngau.pages.dev/#K7MPV';
+      const portrait = (c, char, mood, t) => drawPortrait(c, char, mood, t, c.height < 110);
+
+      // ---- a pretend room: the host's buttons work, friends come and go
+      const LONG = 'WWWWMMMMWWWWWW';
+      const human = (name, char, more = {}) => ({ human: true, name, char, you: false, host: false, online: true, ...more });
+      const bot = (name, char) => ({ human: false, name, char, you: false, host: false, online: true });
+      const room = { code: 'K7MPV', host: true, mode: '1v1', level: 1, seats: [], playing: false };
+      const SIZE = { '1v1': 2, '2v2': 4, ffa: 4 };
+      const BOTS = [bot('Ú Chôm', 'mon'), bot('Vịt Nón', 'vit'), bot('Tút Cơm', 'bot'), bot('Ma Gòn', 'ma')];
+      const lobby = () => ui.lobby(structuredClone(room), LINK);
+      const seats = (mode, people, more = {}) => {
+        Object.assign(room, { host: true, playing: false, level: 1, mode }, more);
+        room.seats = Array.from({ length: SIZE[mode] }, (_, i) => people[i] ?? BOTS[i]);
+        lobby();
+      };
+
+      let sound = true;
+      const ui = createUi(document.getElementById('ui'), {
+        start: (...x) => { log('start', ...x); go(x[2] === '1v1' ? 'hud' : x[2] === '2v2' ? 'hud-2v2' : 'hud-ffa'); },
+        resume: () => { log('resume'); ui.pause(false); },
+        quit: () => { log('quit'); go('menu'); },
+        toggleSound: () => (sound = !sound),
+        portrait,
+        click: () => log('click'),
+        host: (...x) => { log('host', ...x); go('host'); },
+        join: (...x) => { log('join', ...x); ui.trouble('connecting'); },
+        setMe: (name, char) => { log('setMe', name, char); Object.assign(room.seats.find((s) => s.you), { name, char }); setTimeout(lobby, 60); },
+        setRoom: (mode, level) => { log('setRoom', mode, level); seats(mode, room.seats.filter((s) => s.human), { level }); },
+        sit: (i) => { log('sit', i); const at = room.seats.findIndex((s) => s.you); [room.seats[at], room.seats[i]] = [room.seats[i], room.seats[at]]; lobby(); },
+        kick: (i) => { log('kick', i); ui.toast(`${room.seats[i].name} đã rời phòng`); room.seats[i] = BOTS[i]; lobby(); },
+        startRoom: () => { log('startRoom'); go('online'); },
+        backToRoom: () => { log('backToRoom'); lobby(); },
+      }, { soundOn: sound });
+
+      // ---- a pretend match
+      let s, who, me;
+      const NUMBERS = [
+        { dmg: 47.4, lives: 2, hammer: 3, chiliT: 320, energy: 62, skillCd: 160, kos: 2, dealt: 214.6, opened: 3 },
+        { dmg: 128, lives: 1, bunT: 410, energy: 100, kos: 1, dealt: 163.2, opened: 1 },
+        { dmg: 9, lives: 3, hammer: 2, energy: 35, kos: 2, dealt: 98, opened: 0 },
+        { dmg: 76, lives: 0, act: 5, energy: 80, kos: 0, dealt: 141, opened: 2 },
+      ];
+      const PEOPLE = [['Khách 27', true], ['Bin', true], ['Ú Chôm', false], ['Minh Khôi Pro', true]];
+      const CAST = [q.get('me') ?? 'meo', q.get('foe') ?? 'mon', 'vit', 'ma'];
+      function match(teams, mine = 0, people = PEOPLE, online = false) {
+        s = createState(teams.map((team, i) => ({ char: CAST[i], team })), 7);
+        s.phase = 1;
+        s.fighters.forEach((f, i) => Object.assign(f, NUMBERS[i]));
+        me = mine;
+        who = teams.map((_, i) => ({ name: people[i][0], human: people[i][1], you: i === me }));
+        ui.match(s, who, me, online);
+      }
+      const DUEL = [['Mèo Mướp', true], ['Ú Chôm', false]];
+      const LONGS = [[LONG, true], [LONG, true], [LONG, true], [LONG, false]];
+      const T = { duel: [0, 1], pairs: [0, 0, 1, 1], ffa: [0, 1, 2, 3], three: [0, 1, 2] };
+      const end = (winner, online = null) => { s.phase = 2; s.winner = winner; ui.result(s, who, me, online); };
+
+      let live = false;
+      const later = [];
+      const you = (name = 'Khách 27', more = {}) => human(name, CAST[0], { you: true, host: true, ...more });
+      const guest = { host: false };
+      const SCREENS = {
+        menu: () => ui.menu(),
+        friends: () => { ui.menu(); [...document.querySelectorAll('.menu .btn')].find((b) => b.textContent === 'Chơi với bạn bè').click(); },
+        invited: () => ui.invited('K7MPV'),
+        host: () => { ui.trouble('connecting'); later.push(setTimeout(() => seats('1v1', [you()]), 900), setTimeout(() => { seats('1v1', [you(), human('Bin', 'na')]); ui.toast('Bin vừa vào phòng'); }, 3500)); },
+        'lobby-1v1': () => seats('1v1', [you()]),
+        'lobby-1v1-full': () => seats('1v1', [you(), human('Bin', 'na')]),
+        'lobby-2v2': () => seats('2v2', [you(), human('Bin', 'na'), undefined, human('Minh Khôi Pro', 'ma', { online: false })]),
+        'lobby-ffa': () => seats('ffa', [you(), human('Bin', 'na'), human('Bé Na', 'bot')]),
+        'lobby-long': () => seats('2v2', [you(LONG), human(LONG, 'na', { online: false }), human(LONG, 'bot'), human('<b>V V</b> 🐱‍👤', 'ma')]),
+        'lobby-guest': () => seats('2v2', [human('Bin', 'na', { host: true }), you('Khách 27', guest)], guest),
+        'lobby-guest-1v1': () => seats('1v1', [human('Bin', 'na', { host: true }), you('Khách 27', guest)], guest),
+        'lobby-playing': () => seats('ffa', [human('Bin', 'na', { host: true }), human('Bé Na', 'bot'), you('Khách 27', guest)], { ...guest, playing: true }),
+        hud: () => match(T.duel, 0, DUEL),
+        'hud-online': () => { match(T.duel, 1, PEOPLE, true); ui.ping(48); ui.toast('Bin vừa vào phòng'); },
+        'hud-long': () => { match(T.duel, 0, LONGS, true); ui.ping(182); },
+        'hud-2v2': () => match(T.pairs),
+        'hud-2v2-right': () => { match(T.pairs, 2, PEOPLE, true); ui.ping(182); ui.trouble('lost'); ui.toast('Minh Khôi Pro mất kết nối, máy chơi thay'); },
+        'hud-ffa': () => match(T.ffa, 1),
+        'hud-3': () => match(T.three, 0),
+        'hud-crowd-long': () => match(T.pairs, 1, LONGS, true),
+        online: () => { match(T.pairs, 0, PEOPLE, true); live = true; },
+        live: () => { match(T.duel, 0, DUEL); live = true; },
+        ready: () => { match(T.duel, 0, DUEL); ui.countdown('Sẵn sàng…'); },
+        go: () => { match(T.duel, 0, DUEL); ui.countdown('Đánh!'); },
+        end: () => { match(T.duel, 0, DUEL); ui.countdown('Hết trận!'); },
+        pause: () => { match(T.duel, 0, DUEL); ui.pause(true); },
+        'pause-online': () => { match(T.pairs, 0, PEOPLE, true); ui.ping(48); ui.pause(true); },
+        win: () => { match(T.duel, 0, DUEL); s.fighters[1].lives = 0; end(0); },
+        lose: () => { match(T.duel, 0, DUEL); s.fighters[0].lives = 0; end(1); },
+        draw: () => { match(T.duel, 0, DUEL); end(-1); },
+        'win-guest': () => { match(T.duel, 1, PEOPLE, true); s.fighters[0].lives = 0; end(1, { host: false }); },
+        'win-2v2': () => { match(T.pairs, 0, PEOPLE, true); end(0, { host: true }); },
+        'lose-2v2': () => { match(T.pairs, 0, PEOPLE, true); end(1, { host: false }); },
+        'win-ffa': () => { match(T.ffa, 1); end(1); },
+        'lose-ffa': () => { match(T.ffa, 1, LONGS, true); end(2, { host: true }); },
+        'draw-ffa': () => { match(T.ffa, 1); end(-1); },
+      };
+      for (const what of ['connecting', 'not-found', 'blocked', 'full', 'version', 'host-left', 'kicked', 'lost']) {
+        SCREENS[`trouble-${what}`] = () => { if (what === 'lost') match(T.duel, 0, PEOPLE, true); else ui.invited('K7MPV'); ui.trouble(what); };
+      }
+      // The picture to share: ?screen=share&team=2v2&win=1
+      SCREENS.share = async () => {
+        match(q.get('team') === '2v2' ? T.pairs : q.get('team') === 'ffa' ? T.ffa : q.get('team') === '3' ? T.three : T.duel, +(q.get('mine') ?? 0));
+        s.winner = +(q.get('win') ?? 0);
+        const blob = await resultImage(s, who, me, q.get('online') ? null : 'Vừa', portrait);
+        const img = Object.assign(new Image(), { src: URL.createObjectURL(blob) });
+        img.style.cssText = 'position:fixed;inset:0;width:100%;z-index:8';
+        document.body.append(img);
+      };
+
+      function go(name) {
+        live = false;
+        while (later.length) clearTimeout(later.pop());
+        (SCREENS[name] ?? SCREENS.menu)();
+        // Entry animations stand still in a hidden tab; finish them for screenshots.
+        if (q.get('still')) setTimeout(() => document.getAnimations().forEach((x) => { try { x.finish(); } catch { x.cancel(); } }), 300);
+      }
+
+      const bar = document.getElementById('dev');
+      if (q.get('bar') !== '0') for (const n of Object.keys(SCREENS)) {
+        const b = document.createElement('button');
+        b.textContent = n;
+        b.onclick = () => { b.blur(); go(n); };
+        bar.append(b);
+      }
+      addEventListener('keydown', (e) => { if (e.code === 'Escape' && who) ui.pause(!document.querySelector('.veil:not([hidden])')); });
+
+      // Pale stand-in for the arena, to judge contrast over the canvas.
+      const cv = document.getElementById('game');
+      const g = cv.getContext('2d');
+      const paint = () => {
+        const w = (cv.width = innerWidth), hh = (cv.height = innerHeight);
+        g.fillStyle = '#D9F2FA'; g.fillRect(0, 0, w, hh);
+        g.fillStyle = '#F6E7F5'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc((i * w) / 7, hh * 0.78, 90 + (i % 3) * 30, 0, 7); g.fill(); }
+        g.fillStyle = '#8FD06A'; g.fillRect(w * 0.2, hh * 0.66, w * 0.6, 40);
+        g.fillStyle = '#FFDD6B'; g.fillRect(w * 0.2, hh * 0.66 + 40, w * 0.6, 40);
+      };
+      paint();
+      addEventListener('resize', paint);
+
+      // look(k, x, y): magnify around a point given in percent, without changing the layout
+      const look = (k, x = 0, y = 0) => { document.documentElement.style.cssText = `transform-origin:${x}% ${y}%;transform:scale(${k})`; };
+      // audit(): on every panel, how far it scrolls and which boxes spill out of their parent
+      const audit = async () => {
+        const out = {};
+        for (const n of Object.keys(SCREENS)) {
+          go(n);
+          await new Promise((r) => setTimeout(r, 60));
+          const e = document.querySelector('.panel:not([hidden]) .scroll');
+          if (!e) continue;
+          const over = [];
+          for (const x of e.querySelectorAll('.seat, .btn, .level, .seat-body, .link-row, .code-row, .go, .tags')) {
+            const r = x.getBoundingClientRect();
+            if (r.width) for (const c of x.children) {
+              const k = c.getBoundingClientRect();
+              if (k.width && !c.matches('.kick') && (k.right > r.right + 1 || k.left < r.left - 1)) over.push(`${c.className} ${Math.round(k.right - r.right)}`);
+            }
+          }
+          out[n] = [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth, ...over].join(' ');
+        }
+        return out;
+      };
+      window.dev = { ui, room, look, audit, lobby, go, get s() { return s; } };
+      go(q.get('screen') ?? 'menu');
+      requestAnimationFrame(function loop(ms) {
+        if (live) {
+          s.tick++;
+          for (const f of s.fighters) {
+            if (Math.random() < 0.02) { f.dmg += 3 + Math.random() * 12; f.act = 2; } else if (Math.random() < 0.05) f.act = 0;
+            f.energy = Math.min(100, f.energy + 0.1);
+            f.skillCd = f.skillCd > 0 ? f.skillCd - 1 : 0;
+            f.chiliT = f.chiliT > 0 ? f.chiliT - 1 : Math.random() < 0.005 ? 480 : 0;
+            f.bunT = f.bunT > 0 ? f.bunT - 1 : Math.random() < 0.005 ? 480 : 0;
+          }
+          ui.hud(s);
+        }
+        ui.frame(ms / 1000);
+        requestAnimationFrame(loop);
+      });
+    </script>
+  </body>
+</html>

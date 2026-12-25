@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script type="module">
+  import { connect } from '/src/net/trystero.ts';
+  const role = new URLSearchParams(location.search).get('r');
+  window.met = {};
+  window.notes = [];
+  const t0 = performance.now();
+  const note = (s) => window.notes.push(`${((performance.now() - t0) / 1000).toFixed(1)} ${s}`);
+  const link = await connect(location.hash.slice(1), {
+    join: (p) => { note('join'); link ? link.send(p, { role }) : setTimeout(() => link.send(p, { role }), 50); },
+    leave: () => note('leave'),
+    message: (p, m) => { window.met[m.role] = true; note(`met ${m.role}`); },
+    fast: () => {},
+    blocked: () => note('blocked'),
+  });
+  note('ready');
+</script>

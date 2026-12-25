@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Thử nhiều lượt</title>
+<body style="font:14px sans-serif">
+<pre id="log"></pre>
+<script type="module">
+  // Reliability check in one page: `n` rounds of one host and `g` guests, each in its own iframe.
+  const q = new URLSearchParams(location.search);
+  const rounds = Number(q.get('n') ?? 5);
+  const guests = Number(q.get('g') ?? 1);
+  const wait = Number(q.get('wait') ?? 0); // ms the host waits alone first
+  const code = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[b % 31]).join('');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const lines = (window.lines = []);
+  const log = (s) => { lines.push(s); document.getElementById('log').textContent = lines.join('\n'); };
+  const frame = (c, role) => { const f = document.createElement('iframe'); f.src = `./net-one.html?r=${role}#${c}`; f.style.cssText = 'width:300px;height:60px'; document.body.append(f); return f; };
+  window.done = (async () => {
+    for (let i = 0; i < rounds; i++) {
+      const c = code();
+      const host = frame(c, 'host');
+      await sleep(1000 + wait);
+      const t0 = performance.now();
+      const all = Array.from({ length: guests }, () => frame(c, 'guest'));
+      const met = await Promise.all(all.map(async (f) => {
+        while (performance.now() - t0 < 25000) {
+          await sleep(100);
+          if (f.contentWindow?.met?.host) return `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+        }
+        return `FAILED ${JSON.stringify(f.contentWindow?.notes)}`;
+      }));
+      log(`round ${i + 1}: ${met.join(', ')}  host notes ${JSON.stringify(host.contentWindow.notes)}`);
+      host.remove();
+      all.forEach((f) => f.remove());
+      await sleep(300);
+    }
+    log('done');
+  })();
+</script>
+</body>
+</html>

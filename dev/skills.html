@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Kỹ năng và tuyệt chiêu</title>
+<body style="margin:0;background:#fff;font:14px sans-serif;color:#4A2A57">
+<script type="module">
+// Contact sheets: /dev/skills.html?only=shots|ults|items|banner|burst|skill|scene|bench&bg=pale|dark&k=1
+import '@fontsource/coiny/400.css';
+import { createState, step } from '../src/game/sim.ts';
+import { CHARS, CHAR_IDS, SHOTS, ULT_FREEZE } from '../src/game/data.ts';
+import { SKILL, ULT, FIGHT } from '../src/game/types.ts';
+import { drawFighter } from '../src/render/fighter.ts';
+import { drawHammer } from '../src/render/props.ts';
+import { drawSkillShot } from '../src/render/skill-shots.ts';
+import { createSkillFx, warmSkills } from '../src/render/skill-fx.ts';
+
+const query = new URLSearchParams(location.search);
+const only = query.get('only');
+const K = Number(query.get('k') ?? 1);
+const who = query.get('char');
+const grounds = { pale: '#D9F1F8', dark: '#2E2350' };
+const show = (name) => (only ? only === name : name !== 'bench');
+const fresh = (char = 'li', foe = 'meo') => createState([{ char, team: 0 }, { char: foe, team: 1 }], 1);
+
+function sheet(title, cells, cols, cw, ch, k = 1) {
+  k *= K;
+  for (const [name, color] of Object.entries(grounds)) {
+    if (query.get('bg') && query.get('bg') !== name) continue;
+    const h = document.createElement('h3');
+    h.textContent = title;
+    h.style.margin = '6px 10px';
+    const c = document.createElement('canvas');
+    c.width = cols * cw * k;
+    c.height = Math.ceil(cells.length / cols) * ch * k;
+    c.style.cssText = `display:block;width:${c.width}px`;
+    document.body.append(h, c);
+    const g = c.getContext('2d');
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    cells.forEach(([label, draw], n) => {
+      g.save();
+      g.translate((n % cols) * cw * k, Math.floor(n / cols) * ch * k);
+      g.scale(k, k);
+      g.beginPath();
+      g.rect(0, 0, cw, ch);
+      g.clip();
+      g.strokeStyle = '#ffffff66';
+      g.strokeRect(0.5, 0.5, cw - 1, ch - 1);
+      g.save();
+      draw(g, cw, ch);
+      g.restore();
+      g.fillStyle = name === 'dark' ? '#fff' : '#4A2A57';
+      g.font = '12px sans-serif';
+      g.fillText(label, 6, 14);
+      g.restore();
+    });
+  }
+}
+
+const floorAt = (g, y, x0, x1) => {
+  g.fillStyle = '#8FD06A';
+  g.fillRect(x0, y, x1 - x0, 9);
+};
+/** One shot, `floor` below it (null = in the air), drawn at zoom z. */
+const shot = (kind, age, { z = 1, floor = null, dx = 0, dy = 0, vx = 9, vy = 0, dir = 1, n = 0, more = [] } = {}) => (g, cw, ch) => {
+  g.scale(z, z);
+  g.translate(cw / z / 2 + dx, ch / z / 2 + dy);
+  if (floor !== null) floorAt(g, floor, -2000, 2000);
+  const s = fresh();
+  for (const o of [{ age, vx, vy, dir, n }, ...more]) {
+    drawSkillShot(g, { id: 1 + (o.n ?? 0), kind, owner: 0, x: 0, y: 0, vx, vy, dir, n: 0, next: [], ...o }, o.age / 60, s);
+  }
+};
+
+const spoke = (n, age) => {
+  const a = age * 0.11 + n * 2.094;
+  return { vx: Math.cos(a), vy: Math.sin(a), x: Math.cos(a) * 82, y: Math.sin(a) * 62, n, age };
+};
+const ring = Array.from({ length: 8 }, (_, i) => [Math.cos(i * 0.785), Math.sin(i * 0.785)]);
+
+function shots() {
+  const at = (kind, ages, o) => ages.map((age) => [`${kind} ${age}`, shot(kind, age, o)]);
+  sheet('Kỹ năng', [
+    ...[2, 30, 47].map((age) => ['orbit ' + age, shot('orbit', age, { ...spoke(0, age), more: [spoke(1, age), spoke(2, age)] })]),
+    ['mine bay', shot('mine', 9, { floor: 60, vx: 5, vy: 3 })], ['mine nằm', shot('mine', 20, { floor: 16, vx: 0 })],
+    ...at('mine', [29, 60, 84], { floor: 16, vx: 0 }),
+    ...at('duckling', [6, 10, 14], { floor: 19, vx: 5.4 }), ['duckling trái', shot('duckling', 17, { floor: 19, vx: -5.4, dir: -1 })],
+    ['hair ×8', shot('hair', 9, { x: 0, more: ring.map(([x, y], n) => ({ age: 9, n, x: x * 70, y: y * 70, vx: x * 11, vy: y * 11 })) })],
+    ['goo', shot('goo', 3, { vx: 11, vy: -4 })], ['goo rơi', shot('goo', 16, { vx: 9, vy: 6 })], ['goo trái', shot('goo', 9, { vx: -11, vy: 1, dir: -1 })],
+    ...[0, 1, 2].map((n) => ['leaf ' + n, shot('leaf', 8, { n, vx: (n - 3) * 3, vy: 7 })]),
+  ], 6, 250, 210);
+  sheet('Cột hơi nước', at('geyser', [4, 18, 31, 33, 37, 48, 58, 66, 69], { floor: 150, dy: 30, z: 0.8 }), 9, 200, 340);
+}
+
+function ults() {
+  const at = (kind, ages, o, label = kind) => ages.map((age) => [`${label} ${age}`, shot(kind, age, o)]);
+  sheet('Mưa dép', [
+    ['bigslip cao', shot('bigslip', 8, { y: -700, floor: 0, dy: 280, z: 0.45, more: [{ age: 20, n: 1, x: 250, y: -430 }, { age: 34, n: 2, x: -250, y: -220 }] })],
+    ...[10, 24, 40].map((age, n) => ['bigslip ' + age, shot('bigslip', age, { n, y: 0, dy: 20 })]),
+  ], 4, 330, 330);
+  sheet('Pháo hoa bay lên', [3, 10, 18, 26].map((age, n) => ['firework ' + age, shot('firework', age, { n, z: 0.55, dy: -130 })]), 4, 330, 420);
+  sheet('Mướp khổng lồ', at('bigluffa', [0, 10, 24, 38], { floor: 108, vx: 14.5, z: 0.9 }).concat([['trái', shot('bigluffa', 6, { floor: 108, vx: -14.5, dir: -1, z: 0.9 })]]), 5, 330, 310);
+  sheet('Vịt chạy đồng', [
+    ...[0, 1, 2, 3, 4].map((n) => ['duck ' + n, shot('duck', 20 + n * 3, { n, floor: 32, dy: 20, z: 1.3, vx: 12.5 })]),
+    ['trái', shot('duck', 11, { n: 1, floor: 32, dy: 20, z: 1.3, vx: -12.5, dir: -1 })],
+  ], 6, 250, 210);
+  sheet('Thiên thạch', [5, 24, 43, 52, 66].map((age) => ['meteor ' + age, shot('meteor', age, { y: age < 44 ? -980 : -980 + 32 * (age - 43), floor: 0, dy: 330, z: 0.42 })]), 5, 330, 360);
+  sheet('Ổ mì', [4, 20, 35, 46, 58].map((age) => ['bigbread ' + age, shot('bigbread', age, { y: age < 36 ? -900 : -900 + 32 * (age - 35), floor: 0, dy: 330, z: 0.5 })]), 5, 330, 360);
+  sheet('Tia cơm sôi', [1, 4, 30, 55, 79, 86].map((age) => ['beam ' + age, shot('beam', age, { z: 0.68 })]).concat([['trái', shot('beam', 40, { dir: -1, z: 0.68 })]]), 2, 800, 150);
+  sheet('Đêm ma hội', [0, 1, 2, 3, 4].map((n) => ['spirit ' + n, shot('spirit', 22 + n * 7, { n, vx: [5, 3, -4, 5, -2][n], vy: [1, -3, 2, 0, 4][n], z: 1.8 })]), 5, 210, 200);
+}
+
+function items() {
+  sheet('Bi ve', [0, 1, 2, 3, 4].map((n) => ['marble ' + n, shot('marble', 12, { n, z: 2.6 })]), 5, 150, 130);
+  sheet('Trâu', [0, 5, 10, 15].map((age) => ['buffalo ' + age, shot('buffalo', age, { floor: 66, vx: 13 })]).concat([['trái', shot('buffalo', 22, { floor: 66, vx: -13, dir: -1 })]]), 5, 330, 270);
+}
+
+const at = (fx, ev, age, z, oy, char = 'li') => (g, cw, ch) => {
+  const s = fresh(char);
+  fx.clear();
+  fx.add([ev], s);
+  s.phase = FIGHT;
+  s.fighters[0].x = s.fighters[0].y = 0;
+  for (let i = 0; i < age; i++) {
+    if (ev.t === 'ult') s.ultT = Math.max(0, ULT_FREEZE - i - 1);
+    fx.update(1, s);
+  }
+  g.scale(z, z);
+  g.translate(cw / z / 2, (ch / z) * oy);
+  if (ev.kind !== 'firework') floorAt(g, ev.t === 'burst' ? 30 : 0, -2000, 2000);
+  fx.under(g, s, age / 60);
+  if (ev.t !== 'burst') drawFighter(g, s.fighters[0], 0, 0, { t: 0.4, sub: 0, won: false, hammer: drawHammer });
+  fx.over(g, s, age / 60);
+  return s;
+};
+
+function banners(fx) {
+  const cut = (char, age, face = 1) => (g, cw, ch) => {
+    const s = fresh(char);
+    s.fighters[0].face = face;
+    g.fillStyle = '#F6D9A8';
+    g.fillRect(0, ch * 0.7, cw, ch * 0.3);
+    fx.clear();
+    fx.add([{ t: 'ult', x: 0, y: 0, who: 0, char }], s);
+    for (let i = 0; i < age; i++) {
+      s.ultT = ULT_FREEZE - i - 1;
+      fx.update(1, s);
+    }
+    fx.screen(g, cw, ch, s, age / 60);
+  };
+  const cast = who ? [who] : CHAR_IDS;
+  sheet('Tuyệt chiêu, đỉnh điểm', cast.map((c, i) => [c, cut(c, 20, i % 3 === 2 ? -1 : 1)]), who ? 1 : 2, 760, 428, 1);
+  if (!who) {
+    sheet('Từng nhịp', [1, 3, 5, 9, 30, 34, 37, 41].map((a) => ['tick ' + a, cut('na', a)]), 4, 380, 214);
+    sheet('Màn hình dọc', [['mon', cut('mon', 20)], ['mi', cut('mi', 20, -1)]], 2, 300, 560);
+  }
+}
+
+function bursts(fx) {
+  const row = (kind, r, ages, z, oy) => ages.map((a) => [`${kind} ${a}`, at(fx, { t: 'burst', x: 0, y: 0, r, kind }, a, z, oy)]);
+  sheet('Pháo hoa nổ', [0, 1, 2, 3].flatMap(() => []).concat([2, 7, 13, 20, 28, 38].flatMap((a) => [0, 1, 2, 3].map((n) => [`firework ${a}`, at(fx, { t: 'burst', x: 0, y: 0, r: 130, kind: 'firework' }, a, 0.68, 0.5)]))), 4, 280, 260);
+  sheet('Thiên thạch chạm đất', row('meteor', 250, [1, 4, 8, 13, 22, 36, 52, 68], 0.42, 0.72), 4, 400, 300);
+  sheet('Ổ mì chạm đất', row('bigbread', 280, [1, 4, 8, 13, 22, 36, 48, 60], 0.42, 0.72), 4, 400, 300);
+  sheet('Bẫy sao nổ', row('mine', 100, [1, 4, 8, 11, 16, 24], 0.8, 0.55), 6, 260, 240);
+}
+
+function skills(fx) {
+  const cells = (t, ages, z, oy) => (who ? [who] : CHAR_IDS).flatMap((char) => ages.map((a) => [`${char} ${a}`, at(fx, { t, x: 0, y: 0, who: 0, char }, a, z, oy, char)]));
+  sheet('Kỹ năng khởi động', cells('skill', [3, 9, 18, 40], 0.72, 0.72), 8, 230, 230);
+  sheet('Tuyệt chiêu bung ra', cells('ult', [36, 42, 50, 60], 0.4, 0.6), 8, 230, 230);
+}
+
+/** The real rules running, as the game would show them. */
+function scenes(fx) {
+  const run = (char, key, ticks) => (g, cw, ch) => {
+    const s = fresh(char, 'li');
+    s.phase = FIGHT;
+    fx.clear();
+    s.fighters[0].x = -260;
+    s.fighters[1].x = 180;
+    s.fighters[0].energy = 100;
+    for (let i = 0; i < 60; i++) step(s, [0, 0], []);
+    for (let i = 0; i < ticks; i++) {
+      const ev = [];
+      step(s, [i < 2 ? key : 0, 0], ev);
+      fx.add(ev, s);
+      fx.update(1, s);
+    }
+    const z = 0.44;
+    g.scale(z, z);
+    g.translate(cw / z / 2, (ch / z) * 0.76);
+    for (const p of s.plats) floorAt(g, p.y, p.x0, p.x1);
+    const t = s.tick / 60;
+    fx.under(g, s, t);
+    for (const f of s.fighters) drawFighter(g, f, f.x, f.y, { t, sub: 0, won: false, hammer: drawHammer });
+    for (const o of s.shots) drawSkillShot(g, o, t, s);
+    fx.over(g, s, t);
+  };
+  const plan = {
+    li: [40, 175], na: [60, 145], meo: [30, 135], vit: [70, 170], mon: [28, 92], bot: [50, 100], ma: [24, 150], mi: [28, 88],
+  };
+  sheet('Trong trận', Object.entries(plan).filter(([c]) => !who || c === who).flatMap(([c, [a, b]]) => [[CHARS[c].skill.name, run(c, SKILL, a)], [CHARS[c].ult.name, run(c, ULT, b)]]), 2, 700, 400);
+}
+
+/** JS cost per frame of the busiest moments, 1600x900. */
+async function bench(fx) {
+  const c = document.createElement('canvas');
+  c.width = 1600;
+  c.height = 900;
+  c.style.width = '800px';
+  document.body.append(c);
+  const g = c.getContext('2d');
+  // One draw per task, as in the game; the median hides pauses of a busy machine.
+  const time = async (name, draw) => {
+    const took = [];
+    for (let i = 0; i < 120; i++) {
+      const t0 = performance.now();
+      draw(i % 60);
+      if (i > 59) took.push(performance.now() - t0);
+      await new Promise((done) => setTimeout(done, 3));
+    }
+    took.sort((a, b) => a - b);
+    const p = document.createElement('p');
+    p.textContent = `${name}: ${took[30].toFixed(2)} ms, 90%: ${took[54].toFixed(2)} ms`;
+    p.style.margin = '4px 10px';
+    document.body.append(p);
+  };
+  const s = fresh();
+  const mk = (kind, n, f) => Array.from({ length: n }, (_, i) => ({ id: i, kind, owner: 0, x: i * 60 - 500, y: -40, vx: 9, vy: 0, dir: 1, age: 20 + i, n: i, next: [], ...f?.(i) }));
+  const all = (list) => (i) => {
+    g.setTransform(0.6, 0, 0, 0.6, 800, 600);
+    for (const o of list) {
+      o.age += i % 2 ? 1 : -1;
+      drawSkillShot(g, o, i / 60, s);
+    }
+  };
+  await time('băng rôn', (i) => {
+    if (i === 0) {
+      fx.clear();
+      fx.add([{ t: 'ult', x: 0, y: 0, who: 0, char: 'mon' }], s);
+    }
+    s.ultT = 41 - (i % 40);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    fx.update(1, s);
+    fx.screen(g, 1600, 900, s, 0);
+  });
+  await time('18 vịt', all(mk('duck', 18)));
+  await time('22 dép', all(mk('bigslip', 22, (i) => ({ y: -i * 40 }))));
+  await time('14 ma', all(mk('spirit', 14)));
+  await time('tia cơm', all(mk('beam', 1, () => ({ age: 40, x: 0 }))));
+  await time('thiên thạch', all(mk('meteor', 1, () => ({ age: 60 }))));
+  await time('ổ mì', all(mk('bigbread', 1, () => ({ age: 60 }))));
+  await time('trâu', all(mk('buffalo', 1)));
+  await time('cột hơi nước', all(mk('geyser', 1, () => ({ age: 50 }))));
+  const boom = (kind, n, r) => (i) => {
+    if (i % 60 === 0) {
+      fx.clear();
+      for (let j = 0; j < n; j++) fx.add([{ t: 'burst', x: j * 200 - 300, y: -100, r, kind }], s);
+    }
+    g.setTransform(0.6, 0, 0, 0.6, 800, 600);
+    fx.update(1, s);
+    fx.under(g, s, 0);
+    fx.over(g, s, 0);
+  };
+  await time('3 pháo hoa nổ', boom('firework', 3, 130));
+  await time('thiên thạch nổ', boom('meteor', 1, 250));
+  await time('ổ mì nổ', boom('bigbread', 1, 280));
+  fx.clear();
+  await time('nghỉ', () => { fx.update(1, s); fx.under(g, s, 0); fx.over(g, s, 0); fx.screen(g, 1600, 900, s, 0); });
+}
+
+const fx = createSkillFx();
+await document.fonts.load('40px "Coiny"', CHAR_IDS.map((c) => CHARS[c].skill.name + CHARS[c].ult.name.toLocaleUpperCase('vi')).join(''));
+await new Promise((done) => setTimeout(done));
+const t0 = performance.now();
+warmSkills();
+const baked = performance.now() - t0;
+if (show('shots')) shots();
+if (show('ults')) ults();
+if (show('items')) items();
+if (show('banner')) banners(fx);
+if (show('burst')) bursts(fx);
+if (show('skill')) skills(fx);
+if (show('scene')) scenes(fx);
+if (show('bench')) await bench(fx);
+document.title = `Kỹ năng · nung ${baked.toFixed(0)} ms · xong`;
+window.done = { baked, kinds: Object.keys(SHOTS).length };
+</script>

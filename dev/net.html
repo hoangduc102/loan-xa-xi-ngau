@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8" />
+<title>Thử kết nối</title>
+<body style="font:14px sans-serif">
+<pre id="log"></pre>
+<script type="module">
+  // Raw connection check: open twice with the same ?code= and watch both sides greet each other.
+  import { connect, newCode, readCode } from '/src/net/trystero.ts';
+  const q = new URLSearchParams(location.search);
+  const code = readCode(q.get('code') ?? '') ?? newCode();
+  const t0 = performance.now();
+  const lines = (window.lines = [`code ${code}`]);
+  const log = (...a) => { lines.push(`${((performance.now() - t0) / 1000).toFixed(1)}s ${a.join(' ')}`); document.getElementById('log').textContent = lines.join('\n'); };
+  let link;
+  const trips = [];
+  link = await connect(code, {
+    join: (p) => { log('join', p.slice(0, 6)); setTimeout(() => { link.send(p, { hello: 1 }); for (let i = 0; i < 100; i++) setTimeout(() => link.fast(p, new Uint8Array(new Float64Array([performance.now()]).buffer)), i * 16); }, 300); },
+    leave: (p) => log('leave', p.slice(0, 6)),
+    message: (p, m) => log('message', JSON.stringify(m)),
+    fast: (p, d) => { if (d.byteLength === 8) link.fast(p, new Uint8Array([...new Uint8Array(d), 1])); else { trips.push(performance.now() - new Float64Array(d.slice(0, 8))[0]); if (trips.length % 25 === 0) log('fast', trips.length, 'round trip', (trips.reduce((a, b) => a + b) / trips.length).toFixed(1), 'ms'); } },
+    blocked: () => log('blocked'),
+  });
+  log('waiting');
+  window.link = link;
+</script>
+</body>
+</html>
