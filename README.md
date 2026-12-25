@@ -22,20 +22,23 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 
 | Chỗ | Việc |
 | --- | --- |
-| `src/game/data.ts` | số liệu nhân vật, đòn, sàn đấu, món đồ: chỉnh cân bằng ở đây |
+| `src/game/chars/` | mỗi nhân vật một file: chỉ số và bộ chiêu; `moves.ts` giải thích từng mảnh ghép của một đòn |
+| `src/game/data.ts` | đạn, vũ khí, món đồ, các con số chung |
+| `src/game/maps.ts` | địa hình bảy sân |
 | `src/game/sim.ts` | toàn bộ luật, mỗi lần `step` là 1/60 giây, không đụng tới màn hình |
 | `src/game/bot.ts` | máy AI, chỉ bấm nút như người chơi |
-| `src/render/` | vẽ nhân vật (`chars/`), map 3D (`three/`, dùng Three.js), map 2D dự phòng (`stage/`), món đồ, chiêu, hiệu ứng |
+| `src/render/` | vẽ nhân vật (`chars/`), sân 3D (`three/`, dùng Three.js, bốn sân địa hình trong `three/arenas/`), sân 2D dự phòng (`stage/`), đạn (`shots/`), món đồ, trạng thái, phụ kiện, hiệu ứng |
 | `src/input.ts`, `src/touch.ts` | bàn phím và nút cảm ứng |
-| `src/ui/` | menu, thanh thông tin, kết quả |
+| `src/ui/`, `src/style.css` | menu, thẻ trong trận, tập luyện, tủ đồ, phòng chơi, kết quả |
 | `src/audio.ts` | âm thanh và nhạc, tạo bằng code |
 | `src/net/` | chơi online: chủ phòng (`host.ts`), khách (`guest.ts`, `prediction.ts`), kết nối (`trystero.ts`) |
 | `src/online.ts`, `src/play.ts` | mở và vào phòng; ba kiểu trận: đấu máy, chủ phòng, khách |
+| `src/tower.ts`, `src/replay.ts`, `src/progress.ts` | leo tháp, chiếu lại cú cuối, nhiệm vụ và phiếu bé ngoan |
 | `src/view.ts` | camera, thứ tự vẽ, tự giảm chất lượng trên máy yếu |
 | `src/main.ts` | ghép các phần |
-| `dev/` | trang vẽ ảnh bìa (`cover.html`) và xem thử từng phần khi đang `npm run dev` |
+| `dev/` | trang vẽ ảnh bìa (`cover.html`) và xem thử từng phần khi đang `npm run dev`; `clip.html` chiếu một chiêu thành dải phim |
 
-`step` chỉ phụ thuộc trạng thái và nút bấm, nên cùng thao tác luôn cho cùng kết quả. Chế độ online sau này dựa vào điều đó: giữ nguyên tính chất này khi sửa luật.
+`step` chỉ phụ thuộc trạng thái và nút bấm, nên cùng thao tác luôn cho cùng kết quả. Chế độ online dựa vào điều đó: giữ nguyên tính chất này khi sửa luật.
 
 ## Thứ lấy từ ngoài
 
@@ -43,7 +46,7 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 | --- | --- | --- |
 | [Three.js](https://github.com/mrdoob/three.js) | dựng map 3D | MIT |
 | [Trystero](https://github.com/dmotz/trystero) | ghép phòng online không cần server | MIT |
-| [Coiny](https://fontsource.org/fonts/coiny), [Mali](https://fontsource.org/fonts/mali) | chữ | OFL 1.1 |
+| [Bungee](https://fontsource.org/fonts/bungee), [Coiny](https://fontsource.org/fonts/coiny), [Mali](https://fontsource.org/fonts/mali) | chữ | OFL 1.1 |
 | [Vite](https://github.com/vitejs/vite), [TypeScript](https://github.com/microsoft/TypeScript) | công cụ dựng web | MIT, Apache 2.0 |
 
 Nhân vật, map, món đồ, hiệu ứng, âm thanh và nhạc đều tự làm bằng code.

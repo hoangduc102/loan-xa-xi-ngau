@@ -79,7 +79,10 @@ function introduce(s: State, who: Play['who'], me: number): void {
 /** Two computers fight behind the menus. */
 function startDemo(): void {
   const setup = localSetup(null, '1v1');
-  run(new LocalPlay(setup, setup.slots.map(() => 1)), setup);
+  const p = new LocalPlay(setup, setup.slots.map(() => 1));
+  // Nothing hides the jump to another arena behind the menus, so nobody gets a ticket there.
+  p.after = (s) => { s.items = s.items.filter((it) => it.kind !== TICKET); };
+  run(p, setup);
 }
 
 function startMatch(p: Play, setup: MatchSetup): void {
