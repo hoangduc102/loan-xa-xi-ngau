@@ -128,6 +128,33 @@ test('every item kind has a name and can drop', () => {
   assert.ok(ITEM_WEIGHTS.every((w) => w > 0));
 });
 
+test('nobody changes character where everybody fights for themselves', () => {
+  /** Everything that comes out of a pile of crates opened by the first fighter. */
+  const loot = (teams: readonly number[]): Set<number> => {
+    const chars = ['li', 'na', 'meo', 'vit'] as const;
+    const s = createState(teams.map((team, i) => ({ char: chars[i]!, team })), 21);
+    while (s.phase !== FIGHT) step(s, [], []);
+    s.crateT = s.eventT = 1e9;
+    const seen = new Set<number>();
+    for (let n = 0; n < 900; n++) {
+      const f = s.fighters[0]!;
+      Object.assign(f, { act: FREE, x: 0, y: 0, on: 0, stop: 0, inv: 1e9, prev: 0 });
+      s.crates = [{ id: 1, kind: 1, x: 60 * f.face, y: 0, vy: 0, on: 0, age: 30 }];
+      s.items = [];
+      for (let t = 0; t < 12 && !s.items.length; t++) step(s, [t ? 0 : ATK], []);
+      for (const it of s.items) seen.add(it.kind);
+    }
+    return seen;
+  };
+  const all = loot([0, 1, 2, 3]);
+  assert.ok(!all.has(MASK) && !all.has(MORPH));
+  assert.equal(all.size, ITEM_WEIGHTS.length - 2, 'everything else still turns up');
+  for (const teams of [[0, 1], [0, 0, 1, 1], [0, 0, 0, 1]]) {
+    const seen = loot(teams);
+    assert.ok(seen.has(MASK) && seen.has(MORPH), `${teams}`);
+  }
+});
+
 test('dizzy candy: right goes left', () => {
   const s = fighting();
   grant(s, MIX);

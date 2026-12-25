@@ -75,7 +75,7 @@ Tay cầm cắm vào là chơi được: một tay cầm thì của Người 2, 
 
 - Kéo bục và bẫy từ khay thả thẳng vào sân. Kéo hai đầu bục để đổi độ rộng, chọn mềm (nhảy xuyên từ dưới) hay cứng, đứng yên hay trôi qua lại.
 - Tối đa 12 bục và 10 bẫy, bảy phong cảnh, chọn được sàn trơn và nhảy bay bay.
-- "Đánh thử" vào đánh ngay với máy, xong quay lại xưởng sửa tiếp. Sân tự cất vào kho trên máy, chứa được 12 sân.
+- "Đánh thử" vào đánh ngay với máy, xong quay lại xưởng sửa tiếp. Sân tự cất vào kho trên máy, chứa được 12 sân. Có sẵn bốn sân mẫu: Xóm cái lu, Bếp nhà ngoại, Sân thượng gió lộng, Bến ghe đua.
 - "Gửi link": cả cái sân nằm gọn trong link, không cần server. Ai mở link cũng đánh được, và chọn được làm sân trong phòng online.
 
 | Bẫy | Tác dụng |
@@ -152,7 +152,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 | Bánh bao | hóa khổng lồ trong 8 giây |
 | Sầu riêng | bẫy, chạy ngay kẻo nổ |
 | Kẹo loạn não | bẫy, nút bấm của bạn lộn hết trong 7 giây |
-| Mặt nạ tráo hồn | hai người đổi nhân vật cho nhau tới hết trận, kèm cả mạng và số trên hạt lô tô |
+| Mặt nạ tráo hồn | hai người đổi nhân vật cho nhau tới hết trận, kèm cả mạng và số trên hạt lô tô (không có trong Loạn đả) |
 | Bánh chưng hẹn giờ | bom dính trên đầu, đánh trúng ai thì chuyền sang người đó |
 | Dao cắt bánh | sàn bánh tách làm đôi, hở vực ở giữa |
 | Tấm vé đổi map | cả trận dọn qua sân khác |
@@ -176,7 +176,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 | Dây pháo | pháo nổ lẹt đẹt sau lưng |
 | Nước tăng lực | đầy năng lượng tuyệt chiêu ngay |
 | Dép xỏ lộn | đổi chỗ với đối thủ gần nhất |
-| Gương biến hình | biến thành nhân vật khác tới hết trận, giữ nguyên mạng và số trên hạt lô tô |
+| Gương biến hình | biến thành nhân vật khác tới hết trận, giữ nguyên mạng và số trên hạt lô tô (không có trong Loạn đả) |
 
 ## Chơi online
 

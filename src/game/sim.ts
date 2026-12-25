@@ -1480,6 +1480,15 @@ function scurry(s: State, c: Crate): void {
   c.x = clamp(c.x + from * 5, p.x0 + 34, p.x1 - 34);
 }
 
+/**
+ * How often each item comes up here. Where everybody fights for themselves, players know each
+ * other only by their characters, so nothing that trades or changes characters turns up.
+ */
+function chances(s: State): readonly number[] {
+  const sides = new Set(s.fighters.map((f) => f.team)).size;
+  return sides > 2 ? ITEM_WEIGHTS.map((w, kind) => (kind === MASK || kind === MORPH ? 0 : w)) : ITEM_WEIGHTS;
+}
+
 function openCrate(s: State, c: Crate, by: number, ev: Ev[]): void {
   if (c.age < 0) return;
   c.age = -1;
@@ -1487,10 +1496,12 @@ function openCrate(s: State, c: Crate, by: number, ev: Ev[]): void {
   if (opener) opener.opened++;
   ev.push({ t: 'crate', x: c.x, y: c.y - CRATE_R });
   const count = c.kind === 1 ? 3 : c.kind === 2 ? 2 : 1;
+  const weights = chances(s);
   for (let n = 0; n < count; n++) {
-    let roll = random(s) * ITEM_WEIGHTS.reduce((a, b) => a + b, 0);
+    let roll = random(s) * weights.reduce((a, b) => a + b, 0);
     let kind = 0;
-    while (kind < ITEM_WEIGHTS.length - 1 && (roll -= ITEM_WEIGHTS[kind]!) > 0) kind++;
+    while (kind < weights.length - 1 && (roll -= weights[kind]!) > 0) kind++;
+    if (weights[kind] === 0) kind = TEA; // only when the throw lands exactly on the edge
     if (kind === KNIFE && mapDef(arena(s), s.yard).ground) kind = TICKET; // only the cake can be cut
     const vx = (random(s) - 0.5) * 3 + (n - (count - 1) / 2) * 3.4;
     s.items.push({ id: s.nextId++, kind, x: c.x, y: c.y - 10, vx, vy: -9 - n * 0.7, on: -1, age: 0 });

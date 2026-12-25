@@ -84,6 +84,16 @@ export const SAMPLES: readonly Yard[] = [
     ],
     traps: [{ kind: 3, on: 0, x: 60, dir: 1 }, { kind: 3, on: 1, x: 480, dir: -1 }, { kind: 0, on: 0, x: 440 }, { kind: 0, on: 1, x: 100 }],
   }),
+  // Two boats go to and fro past a raft, each with a slingshot aimed at the middle.
+  make('Bến ghe đua', {
+    scene: 3,
+    plats: [
+      { x0: -220, x1: 220, y: 0, h: 60 }, { x0: -820, x1: -480, y: 20, h: 60, move: { dx: 200, dy: 0, period: 0 } },
+      { x0: 480, x1: 820, y: 20, h: 60, move: { dx: -200, dy: 0, period: 0 } }, { x0: -380, x1: -200, y: -160, h: 0, move: { dx: 0, dy: -100, period: 0 } },
+      { x0: 200, x1: 380, y: -160, h: 0, move: { dx: 0, dy: -100, period: 0 } }, { x0: -100, x1: 100, y: -320, h: 0 },
+    ],
+    traps: [{ kind: 4, on: 1, x: 60, dir: 1 }, { kind: 4, on: 2, x: 280, dir: -1 }, { kind: 0, on: 0, x: 220 }],
+  }),
 ];
 
 // ---------------------------------------------------------------- links
