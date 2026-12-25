@@ -697,27 +697,32 @@ function clod(g: G, x: number, y: number, s: number, fill: string = SAND): void 
   inked(g, fill, 5.6);
 }
 
-/** A fountain of sand out of the hole at (0, y), `w` to each side at the top. */
+/** Sand thrown up and outwards on both sides of the hole at (0, y); whoever jumped out stays in view. */
 function splash(g: G, y: number, w: number, tall: number): void {
   if (tall < 4) return;
-  const tongues = [[-1.15, 0.78], [-0.6, 1.05], [0.02, 0.8], [0.62, 1.1], [1.16, 0.74]] as const;
-  g.beginPath();
-  g.moveTo(-w * 0.74, y);
-  tongues.forEach(([x, k], i) => {
-    const dip = i < 4 ? (x + tongues[i + 1]![0]) / 2 : 0.74;
-    g.quadraticCurveTo(w * x * 0.8, y - tall * k * 0.42, w * x - 3, y - tall * k);
-    g.quadraticCurveTo(w * x + 4, y - tall * k - 5, w * x + 5, y - tall * k + 3);
-    g.quadraticCurveTo(w * mix(x, dip, 0.55), y - tall * k * 0.55, w * dip * (i < 4 ? 0.9 : 1), i < 4 ? y - tall * 0.34 : y);
-  });
-  g.quadraticCurveTo(0, y + 7, -w * 0.74, y);
-  g.closePath();
-  inked(g, SAND, 7);
-  line(g, '#FFF3D2', 4, () => {
-    for (const x of [-0.42, 0.04, 0.44]) {
-      g.moveTo(w * x * 0.7, y - 3);
-      g.lineTo(w * x * 1.05, y - tall * 0.36);
-    }
-  });
+  for (const s of [-1, 1]) {
+    g.save();
+    g.translate(0, y);
+    g.scale(s, 1);
+    g.beginPath();
+    g.moveTo(w * 0.1, 3);
+    g.quadraticCurveTo(w * 0.4, -tall * 0.12, w * 0.46, -tall * 0.56);
+    g.quadraticCurveTo(w * 0.62, -tall * 0.42, w * 0.68, -tall * 0.26);
+    g.quadraticCurveTo(w * 0.86, -tall * 0.5, w * 0.9, -tall * 1.12);
+    g.quadraticCurveTo(w * 1.12, -tall * 0.72, w * 1.06, -tall * 0.36);
+    g.quadraticCurveTo(w * 1.24, -tall * 0.44, w * 1.44, -tall * 0.74);
+    g.quadraticCurveTo(w * 1.46, -tall * 0.2, w * 1.14, 3);
+    g.quadraticCurveTo(w * 0.6, 8, w * 0.1, 3);
+    g.closePath();
+    inked(g, SAND, 6.8);
+    line(g, '#FFF3D2', 3.6, () => {
+      g.moveTo(w * 0.48, -4);
+      g.lineTo(w * 0.54, -tall * 0.2);
+      g.moveTo(w * 0.88, -5);
+      g.quadraticCurveTo(w * 0.98, -tall * 0.3, w * 0.97, -tall * 0.62);
+    });
+    g.restore();
+  }
 }
 
 function strike(g: G, r: Rig, h: Hit, m: Move): void {
@@ -755,10 +760,10 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       return;
     }
     case DIG: {
-      splash(g, 2, h.r * 1.08, h.r * 0.98 * Math.sin(Math.min(1, 0.3 + k * 0.6) * Math.PI * 0.86));
+      splash(g, 0, h.r * 0.96, h.r * 1.15 * Math.sin(Math.min(1, 0.3 + k * 0.6) * Math.PI * 0.86));
       for (let i = 0; i < 6; i++) {
-        const a = -Math.PI * (0.14 + i * 0.145);
-        const d = h.r * (0.85 + 0.75 * e);
+        const a = -Math.PI * [0.1, 0.3, 0.42, 0.58, 0.7, 0.9][i]!;
+        const d = h.r * (1.1 + 0.65 * e);
         clod(g, Math.cos(a) * d, -14 + Math.sin(a) * d, (i % 2 ? 6 : 8.5) * f, i % 2 ? SAND_LOW : SAND);
       }
       return;

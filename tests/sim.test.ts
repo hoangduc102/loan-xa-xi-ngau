@@ -631,3 +631,14 @@ test('computer matches finish on every arena', () => {
     assert.equal(s.phase, OVER, `map ${map}`);
   }
 });
+
+test('things that crawl along the floor cross the seam between the two halves', () => {
+  for (const x of [-60, -61, -63.75, 0]) {
+    const s = fighting('mon', 'li');
+    Object.assign(s.fighters[0]!, { x, face: 1 });
+    Object.assign(s.fighters[1]!, { x: -600 });
+    run(s, 14, (t) => [t === 0 ? DOWN | ATK : 0, 0]);
+    run(s, 14, () => [0, 0]);
+    assert.equal(s.shots.filter((o) => o.kind === 'quake').length, 2, `stomping at x = ${x}`);
+  }
+});

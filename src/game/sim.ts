@@ -1011,7 +1011,7 @@ function drop(s: State, i: number, kind: ShotKind): void {
 /** Top of the ground at x, looking down from y. 0 where there is none: the old floor line. */
 function groundAt(s: State, x: number, y: number, solid = false): number {
   let top = Infinity;
-  for (const p of s.plats) if ((!solid || p.h > 0) && x > p.x0 && x < p.x1 && p.y >= y - 4) top = Math.min(top, p.y);
+  for (const p of s.plats) if ((!solid || p.h > 0) && x >= p.x0 && x <= p.x1 && p.y >= y - 4) top = Math.min(top, p.y);
   return top === Infinity ? Math.max(0, solid ? 0 : y) : top;
 }
 
@@ -1128,7 +1128,7 @@ function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined,
     // Hugs the ground and ends with it.
     const half = spec.box?.[1] ?? spec.r;
     let top = Infinity;
-    for (const p of s.plats) if (o.x > p.x0 && o.x < p.x1 && Math.abs(p.y - half - o.y) < 46) top = Math.min(top, p.y);
+    for (const p of s.plats) if (o.x >= p.x0 && o.x <= p.x1 && Math.abs(p.y - half - o.y) < 46) top = Math.min(top, p.y);
     if (top === Infinity) return false;
     o.y = top - half;
     return true;
@@ -1143,7 +1143,7 @@ function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined,
   if (spec.at === 'edge') {
     // Runs over hill and dale; pits are jumped at the same height.
     const want = groundAt(s, o.x, -200, true) - (spec.box?.[1] ?? spec.r) - laneOf(o, spec);
-    if (s.plats.some((p) => p.h > 0 && o.x > p.x0 && o.x < p.x1)) o.y += clamp(want - o.y, -16, 9);
+    if (s.plats.some((p) => p.h > 0 && o.x >= p.x0 && o.x <= p.x1)) o.y += clamp(want - o.y, -16, 9);
   }
   if (spec.through) return true;
   for (const p of s.plats) {
@@ -1173,7 +1173,7 @@ function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined,
 
 /** Does the shot touch this body? Rectangles for beams and columns, circles for the rest. */
 function touches(o: Shot, spec: ShotSpec, v: Fighter): boolean {
-  if (!spec.box) return inBody(v, o.x, o.y, spec.r);
+  if (!spec.box) return inBody(v, o.x, o.y, spec.r * (0.6 + 0.4 * o.pw)); // charged shots are bigger
   const k = scaleOf(v);
   return Math.abs(v.x - o.x) < spec.box[0] + HALF_W * k && Math.abs(v.y - (HEIGHT * k) / 2 - o.y) < spec.box[1] + (HEIGHT * k) / 2;
 }

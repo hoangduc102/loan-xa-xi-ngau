@@ -546,7 +546,9 @@ const teu = sprite(-52, -68, 52, 46, (p) => {
     line(g, '#5F3F7C', 3.6, path('M-20 -14Q-14 -19 -7 -15M20 -14Q14 -19 7 -15'));
     fill(g, '#EE3C55', oval(0, -17, 3, 3.8));
     blush(g, 0, 6, 21, 6.2, '#FF6480');
-    fill(g, C.ink, path('M-14 7C-5 10 5 10 14 7C15 29 -15 29 -14 7Z'));
+    // Painted lips.
+    for (const [color, w] of [[C.ink, 8], ['#EE3C55', 4]] as const) line(g, color, w, path('M-13 7.5C-5 10.5 5 10.5 13 7.5C14 27 -14 27 -13 7.5Z'));
+    fill(g, C.ink, path('M-13 7.5C-5 10.5 5 10.5 13 7.5C14 27 -14 27 -13 7.5Z'));
     fill(g, '#fff', path('M-11 9.4C-4 11 4 11 11 9.4L10 14.4C4 15.6 -4 15.6 -10 14.4Z'));
     fill(g, '#FF8FA6', oval(0, 20.5, 7, 3.4));
     fill(g, '#EF937F', oval(0, 3, 4.6, 3.4));
@@ -1122,7 +1124,7 @@ function boltPath(g: G, x: number, top: number, floor: number, w: number, flip: 
 
 const SEAT = 392; // height of the thunder god's cloud over the floor
 
-function drawThunder(g: G, o: Shot, _t: number, s: State): void {
+function drawThunder(g: G, o: Shot, t: number, s: State): void {
   const { arm, life, box } = SHOTS.thunder;
   const [hw, hh] = box!;
   const top = o.y - hh;
@@ -1171,21 +1173,28 @@ function drawThunder(g: G, o: Shot, _t: number, s: State): void {
     g.closePath();
     stamp(g, '#FFF2A0', 4, 5);
   }
-  // Bolts on the same spot share one god: the oldest bolt has him, and he stays for the next.
-  let stay = false;
+  // Bolts close together share one god. The newest has him, as it is drawn on top, and he
+  // slides over from where he sat before.
+  let x = o.x;
+  let struck = a >= 0 && a < 5;
+  let moved = false;
   for (const p of s.shots) {
-    if (p.kind !== 'thunder' || p.age < 0 || p.owner !== o.owner || Math.abs(p.x - o.x) > 170) continue;
-    if (p.n < o.n) return;
-    if (p.n > o.n) stay = true;
+    if (p === o || p.kind !== 'thunder' || p.age < 0 || p.owner !== o.owner || Math.abs(p.x - o.x) > 170) continue;
+    if (p.n > o.n) return;
+    if (p.n === o.n - 1) {
+      x = p.x + (o.x - p.x) * outCubic(clamp01(o.age / 10));
+      moved = true;
+    }
+    if (p.age >= arm! && p.age < arm! + 5) struck = true;
   }
-  // He drums faster and faster, then strikes with both sticks at once.
-  const come = o.n > 0 && stay ? 1 : stay ? outBack(clamp01((o.age + 1) / 9)) : inOut(o, 9, 5);
-  const beat = Math.sin(o.age * (0.7 + 0.012 * o.age));
-  const y = floor - SEAT + (a >= 0 && a < 4 ? 7 : 0) + Math.sin(o.age * 0.2) * 2;
-  put(g, thunderGod(), o.x, y, 0, come * (1 + (a >= 0 && a < 5 ? 0.06 : 0)), come);
+  const come = moved ? clamp01((life + 1 - o.age) / 5) : inOut(o, 9, 5);
+  // He drums in turns and strikes with both sticks at once.
+  const beat = Math.sin(t * 40);
+  const y = floor - SEAT + (struck ? 6 : 0) + Math.sin(t * 9) * 2;
+  put(g, thunderGod(), x, y, 0, come * (struck ? 1.06 : 1), come);
   for (const s of [-1, 1]) {
-    const down = a >= 0 ? 1 : clamp01(0.5 + 0.9 * beat * s);
-    put(g, drumstick(), o.x + s * 70 * come, y - 90 * come, s * (0.25 - 2.25 * down), come);
+    const down = struck ? 1 : clamp01(0.5 + 0.9 * beat * s);
+    put(g, drumstick(), x + s * 70 * come, y - 90 * come, s * (0.25 - 2.25 * down), come);
   }
 }
 

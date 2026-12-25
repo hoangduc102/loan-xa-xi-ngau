@@ -335,7 +335,7 @@ function draw(p: Pen, r: Rig): void {
     const strain = wind < 1;
     const push = strain ? wind : 0;
     p.at(Math.sin(r.t * 44) * 1.6 * push, 0, 0, () => {
-      if (strain) egg(p, -25, -9 + push * 3, push * 0.85);
+      if (strain) egg(p, -33, -8 + push * 2, push * 0.95);
       duck(p, { ...r, mood: strain ? 'hurt' : 'win' });
     });
   } else if (move === SIT && wind > 0.5) {
@@ -373,10 +373,16 @@ function duck(p: Pen, r: Rig): void {
   p.shape(DOWN, (g) => bodyPath(g, bx, by));
   foot(p, bx + 10, by + 14, r.ff, -kick * 0.6);
 
-  const back = r.pose === 'throw' ? clamp(-r.pf[0] / 24) : 0;
+  // A held-back egg stays up behind the hat, where it can be seen growing.
+  const cocked = r.move === EGG && r.charge > 0 && r.wind < 1;
+  const back = cocked ? 1 : r.pose === 'throw' ? clamp(-r.pf[0] / 24) : 0;
   const herd = r.move === HERD && !r.armed ? r.wind : 0;
   let fy = wy(r.pf[1]) - back * 14 + herd * 16;
   let fx = r.pf[0] + (r.armed || r.pf[0] < 0 ? 0 : out(r.pf[1])) - back * 18 + flap * (14 - 6 * Math.abs(beat)) + herd * 6;
+  if (cocked) {
+    fx = -44;
+    fy = -72;
+  }
   if (r.move === CALL && !r.armed) {
     // A wing cupped behind the bill, to be heard across the field.
     fx += (43 - fx) * r.wind;
@@ -551,7 +557,7 @@ const strike: CharArt['strike'] = (g, r, h, m) => {
       wave(g, h.x - h.r * 0.9, 4, 1, h.r * (1.65 + 0.1 * Math.sin(r.t * 40)), 0.95);
       for (let i = 0; i < 5; i++) {
         const q = (r.t * 4 + i * 0.2) % 1;
-        drop(g, h.x + 12 - q * 96, -14 - Math.sin(q * Math.PI) * (22 + (i % 3) * 10), -0.9 - q, 6 * (1 - q * 0.6));
+        drop(g, h.x - 44 - q * 70, -14 - Math.sin(q * Math.PI) * (22 + (i % 3) * 10), -0.9 - q, 6 * (1 - q * 0.6));
       }
       return;
     }
