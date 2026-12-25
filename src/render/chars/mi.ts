@@ -510,16 +510,14 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       break;
     case 3: // Rắc vụn: two handfuls of crumbs skipping over the floor
       for (const s of [-1, 1]) {
-        for (let i = 0; i < 7; i++) {
-          const far = 0.45 + i * 0.13;
-          const q = clamp(out * 1.25 - i * 0.03);
-          const x = s * h.r * far * (0.55 + 0.75 * q);
-          const y = -4 - Math.abs(Math.sin(q * 4.4 + i * 0.9)) * (30 - i * 2.4);
-          if (i === 2) stick(g, x, y, 5.5, i + k * 6);
-          else if (i === 5) sprig(g, x, y, 7, s * k * 4);
-          else crumb(g, x, y, 7.5 - (i % 3) * 1.6, i + k * 6 * s);
+        for (let i = 0; i < 6; i++) {
+          const q = clamp(out * 1.2 - i * 0.035);
+          const x = s * h.r * (0.62 + i * 0.13 + q * 0.4);
+          const y = -5 - Math.abs(Math.sin(q * 4.2 + i * 1.3)) * (52 - i * 5);
+          if (i === 2) stick(g, x, y, 6.5, i + k * 6);
+          else if (i === 4) sprig(g, x, y, 9, s * k * 4);
+          else crumb(g, x, y, 8.5 - (i % 3) * 1.4, i + k * 6 * s);
         }
-        crunch(g, s * (h.r * (0.72 + 0.3 * out)), 2, 17, s > 0 ? -1.5 : Math.PI + 0.1, s > 0 ? -0.1 : Math.PI + 1.5, C.mung);
       }
       break;
     case 5: { // Lăn bột: flour everywhere
@@ -569,7 +567,7 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     }
     case 11: { // Xoay ổ: a crusty ring round the middle
       const a = t * 16;
-      for (let i = 0; i < 2; i++) crunch(g, h.x, h.y + 10, h.r * 1.02, a + i * Math.PI, a + i * Math.PI + 1.9, i ? C.orange : C.mung, 0.4);
+      for (let i = 0; i < 2; i++) crunch(g, h.x, h.y + 20, h.r * 1.02, a + i * Math.PI, a + i * Math.PI + 1.9, i ? C.orange : C.mung, 0.4);
       for (let i = 0; i < 6; i++) {
         const b = -a * 0.35 + (i / 6) * TAU;
         const d = h.r * (1.05 + 0.3 * out);
@@ -586,7 +584,7 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       crunch(g, h.x, h.y - 2, h.r * 1.28, 0.95, 2.19, C.orange);
       for (const s of [-1, 1]) {
         for (let i = 0; i < 2; i++) {
-          const x = h.x + s * (38 + i * 15);
+          const x = h.x + s * (50 + i * 14);
           const y = h.y - 22 - i * 20;
           g.beginPath();
           g.moveTo(x, y);
@@ -718,8 +716,9 @@ export const mi: CharArt = {
       p.tube(RADISH, 8, [[-6, -26], [-10, -42], [-22 + flow * 0.6, -41 - bob * 0.8]], 4);
       const grow = 1 + (r.move === 2 ? clamp((-r.pf[1] - 25) / 73) * 1.1 : 0);
       p.at(3 + flow * 0.8, -34 - bob, 0.05 + flow * 0.04, () => {
-        p.shape(HERB_L, (g) => leafPath(g, 13), 4);
+        p.shape(HERB_L, (g) => leafPath(g, 13 * grow), 4);
         p.detail((g) => {
+          g.scale(grow, grow);
           g.strokeStyle = HERB;
           g.lineWidth = 2.6;
           g.beginPath();
@@ -727,7 +726,7 @@ export const mi: CharArt = {
           g.moveTo(-7, -9); g.lineTo(0, -3); g.lineTo(7, -9);
           g.stroke();
         });
-      }, grow);
+      });
     });
 
     // Lettuce frill poking out of the open side.
@@ -860,7 +859,7 @@ export const mi: CharArt = {
       if (k > 0.12) {
         p.at(0, -36, -0.2 * k, () => p.at(44, 36 - 46, 0, () => {
           p.at(0, -gap, r.wind < 1 || shut ? -0.05 : -0.3, () => half(p, 41), size);
-          p.at(0, gap, r.wind < 1 || shut ? 0.05 : 0.2, () => half(p, 41), size, -size);
+          p.at(0, Math.min(gap, 40), r.wind < 1 || shut ? 0.05 : 0.12, () => half(p, 41), size, -size);
         }));
       }
     }

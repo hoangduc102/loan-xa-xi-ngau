@@ -922,7 +922,7 @@ function strike(
     v.lastT = 360;
   }
   const midY = v.y - HEIGHT * 0.5 * scaleOf(v);
-  ev.push({ t: 'hit', x: v.x, y: midY, k: armored ? 0 : k, dx, dy, by, to });
+  ev.push({ t: 'hit', x: v.x, y: midY, k: armored ? 0 : with_.hold ? 4 : k, dx, dy, by, to });
   if (armored) return;
   if (with_.ice && !v.boss) {
     v.iceT = with_.ice;

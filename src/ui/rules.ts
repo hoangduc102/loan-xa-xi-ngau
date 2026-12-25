@@ -6,7 +6,7 @@ import { h, sign } from './dom.ts';
 import type { Kit } from './kit.ts';
 
 const LIVES = [1, 3, 5] as const;
-const CRATES = ['Không có', 'Vừa vừa', 'Ngập sân'] as const;
+const CRATES = ['Không', 'Vừa', 'Ngập sân'] as const;
 
 /** Only what is not usual gets mentioned. */
 export function rulesInWords(o: Options): string {

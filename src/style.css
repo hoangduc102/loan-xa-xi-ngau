@@ -268,7 +268,7 @@ kbd {
 .tear { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .5em 1em; padding-top: 1em; border-top: 3px dashed rgb(74 42 87 / .45); }
 .code-input { text-transform: uppercase; letter-spacing: .12em; }
 .code-input::placeholder { text-transform: none; letter-spacing: 0; }
-.friends .headline { font-size: .95em; }
+.friends .sign { font-size: 2.6em; }
 .invited .ticket { display: grid; gap: .8em; }
 .code-word { font: 400 1.05em var(--display); color: var(--son-dark); }
 
@@ -688,6 +688,8 @@ kbd {
   .invite { padding-right: 0; }
   .link-row { margin-right: 0; }
   .code span { width: 1.95em; height: 1.95em; }
+  .seats.duel .seat { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .seats.duel .seat-body { justify-items: center; width: 100%; }
   .seats.teams { grid-template-columns: 1fr; gap: .5em; }
   .seats.teams .side { grid-template-columns: 1fr 1fr; }
   .seats.teams .team-name { grid-column: 1 / -1; }
@@ -744,7 +746,12 @@ kbd {
   .dialog .sign { font-size: 2.1em; }
   .dialog .stack { grid-template-columns: 1fr 1fr; gap: 12px; }
   .dialog .btn.primary { font-size: 1.3em; }
-  .dialog .phieus { grid-template-columns: repeat(3, 1fr); max-height: 48vh; }
+  .dialog .phieus { grid-template-columns: repeat(3, 1fr); max-height: 42vh; }
+  .dialog.closet { grid-template-columns: 1fr auto; align-items: center; }
+  .dialog.closet .closet-top, .dialog.closet .phieus { grid-column: 1 / -1; }
+  .dialog.closet .sign { grid-area: 1 / 1; }
+  .dialog.closet > .btn { grid-area: 1 / 2; font-size: 1.15em; }
+  .closet-top .podium { width: 4em; height: 4.2em; }
   .rules-dialog .choices { grid-template-columns: 1fr 1.3fr 1fr; }
 }
 

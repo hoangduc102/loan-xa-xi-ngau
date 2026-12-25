@@ -601,8 +601,20 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       return;
     }
     case 6: // Vút lên: straight up like a rocket, a corkscrew of air behind
-      needle(g, -52, h.y + 52, -35, h.y - 34 - e * 14, 6 * f + 1, '#fff');
-      needle(g, 54, h.y + 52, 38, h.y - 34 - e * 14, 6 * f + 1, YEL);
+      for (let i = 0; i < 4; i++) {
+        // Speed lines, long ones close to the body
+        const x = (i % 2 ? 1 : -1) * (i < 2 ? 44 : 60);
+        const y = h.y - 22 + (i < 2 ? 0 : 26) - e * 10;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x, y + (i < 2 ? 46 : 28) * f);
+        g.strokeStyle = C.ink;
+        g.lineWidth = 10;
+        g.stroke();
+        g.strokeStyle = i % 3 ? YEL : '#fff';
+        g.lineWidth = 4.6;
+        g.stroke();
+      }
       for (let i = 0; i < 4; i++) {
         const q = (t * 3.4 + i / 4) % 1;
         ring(g, 0, h.y + 62 + q * 56, 30 - q * 15, 9 - q * 4, 0.2 + q * 4, 3.4 + q * 4, 7 * (1 - q * 0.6), STRIPES[i % 3]!);

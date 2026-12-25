@@ -770,7 +770,7 @@ function ghost(p: Pen, r: Rig): void {
       p.detail((g) => {
         for (let i = 0; i < 3; i++) {
           const a = t * 3.4 + (i / 3) * TAU;
-          flame(g, Math.cos(a) * 62, -78 + Math.sin(a) * 15 - i * 5, 9, t + i);
+          flame(g, Math.cos(a) * 60, -108 + Math.sin(a) * 11 - i * 4, 9, t + i);
         }
       });
     }

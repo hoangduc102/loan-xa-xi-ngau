@@ -876,7 +876,7 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       for (let i = 0; i < 3; i++) {
         const b = a + (i / 3) * TAU;
         g.beginPath();
-        g.ellipse(h.x, h.y + 10, h.r * (1 + 0.12 * e), 23, 0.06, b, b + 1.55);
+        g.ellipse(h.x, h.y + 19, h.r * (1 + 0.12 * e), 21, 0.06, b, b + 1.55);
         ribbon(g, i === 1 ? MILK : i ? DARK : COFFEE, 11 * f + 1);
       }
       for (let i = 0; i < 6; i++) {
@@ -910,9 +910,12 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     }
     default: { // Muỗng khuấy: a big stir with the long spoon
       const a = -2.2 + e * 2.6;
-      swoosh(g, h.x, h.y, h.r * 1.02, a - 1.5, a + 0.7, 15 * f, COFFEE);
-      swoosh(g, h.x, h.y, h.r * 0.78, a - 1.2, a + 0.8, 11 * f, MILK);
-      swoosh(g, h.x, h.y, h.r * 0.5, a + 1.7, a + 3.5, 9 * f, MINT);
+      for (let i = 0; i < 3; i++) {
+        // Three streaks of the drink chasing each other round
+        g.beginPath();
+        g.arc(h.x + 6, h.y, h.r * (1.02 - i * 0.25), a - 1.9 + i * 0.5, a + 0.6 + i * 0.35);
+        ribbon(g, i === 1 ? MILK : i ? MINT : COFFEE, (10 - i * 1.5) * f + 1);
+      }
       for (let i = 0; i < 4; i++) {
         const b = a + 0.9 + i * 0.35;
         const d = h.r * (0.95 + 0.24 * e) + (i % 2) * 7;
