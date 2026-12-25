@@ -672,78 +672,92 @@ kbd {
 }
 .pads[hidden] { display: none; }
 .stick {
-  position: fixed; width: 116px; height: 116px; margin: -58px 0 0 -58px;
-  left: calc(92px + env(safe-area-inset-left)); top: calc(100% - 92px - env(safe-area-inset-bottom));
-  border: var(--w) solid rgb(74 42 87 / .55); border-radius: 50%; background: rgb(255 249 239 / .38);
-  box-shadow: 0 0 0 4px rgb(255 255 255 / .55);
+  position: fixed; width: calc(82px * var(--k)); aspect-ratio: 1; translate: -50% -50%;
+  left: calc(68px * var(--k) + env(safe-area-inset-left)); top: calc(100% - 64px * var(--k) - env(safe-area-inset-bottom));
+  border: 2px solid rgb(74 42 87 / .45); border-radius: 50%; background: rgb(255 249 239 / .28);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / .4);
 }
-.stick.on { background: rgb(255 249 239 / .6); }
+.stick.on { background: rgb(255 249 239 / .5); }
 .knob {
-  position: absolute; inset: 27px; border: var(--w) solid var(--ink); border-radius: 50%; background: var(--sky);
-  box-shadow: 0 0 0 4px #fff;
+  position: absolute; inset: 24%; border: 2px solid var(--ink); border-radius: 50%; background: var(--sky);
+  box-shadow: 0 0 0 2px #fff; opacity: .7;
 }
+.stick.on .knob { opacity: 1; }
 .pad {
   position: absolute; display: grid; place-items: center; overflow: hidden;
-  border: var(--w) solid var(--ink); border-radius: 50%; background: var(--cream);
-  outline: 4px solid #fff; opacity: .84;
-  font: 400 15px/1.05 var(--display); text-align: center;
+  border: 2px solid var(--ink); border-radius: 50%; background: var(--cream);
+  outline: 2px solid #fff; opacity: .66;
+  font: 400 calc(11px * var(--k))/1 var(--display); text-align: center; white-space: nowrap;
 }
 .pad span { position: relative; padding-top: 2px; }
 .pad i { position: absolute; inset: 0; transform: scaleY(0); transform-origin: 50% 100%; }
-.pad.atk { background: var(--pink); font-size: 20px; }
-.pad.jump { background: var(--sky); font-size: 17px; }
-.pad.spc { background: var(--mung); font-size: 16px; }
+.pad.atk { background: var(--pink); font-size: calc(14.5px * var(--k)); }
+.pad.jump { background: var(--sky); font-size: calc(12.5px * var(--k)); }
+.pad.spc { background: var(--mung); font-size: calc(11.5px * var(--k)); }
 .pad.skill i { background: #c9a6f0; }
-.pad.ult { font-size: 14px; }
 .pad.ult i { background: #ff9a4d; }
 .pad.ult.ready { opacity: 1; animation: ready .6s ease-in-out infinite alternate; }
 .pad.on { opacity: 1; transform: scale(.92); filter: brightness(.93); }
 .pause-pad {
-  position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; width: 46px; height: 42px; margin-left: -23px; padding: 0;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  border: var(--w) solid var(--ink); border-radius: 15px; background: var(--cream); box-shadow: 0 0 0 4px #fff;
+  position: fixed; top: max(5px, env(safe-area-inset-top)); left: 50%; width: 36px; height: 30px; margin-left: -18px; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  border: 2px solid var(--ink); border-radius: 11px; background: var(--cream); box-shadow: 0 0 0 2px #fff;
 }
-.pause-pad i { width: 6px; height: 17px; border-radius: 3px; background: var(--ink); }
+.pause-pad::after { content: ''; position: absolute; inset: -9px -8px -12px; } /* easier to hit than it looks */
+.pause-pad i { width: 4px; height: 12px; border-radius: 2px; background: var(--ink); }
 
 /* The thumbs need the bottom, so the cards move up; energy and cooldown live on the buttons. */
 .thumbs .hud {
-  display: flex; align-items: flex-start; gap: 72px;
-  inset: max(8px, env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) auto calc(10px + env(safe-area-inset-left));
+  display: flex; align-items: flex-start; gap: 54px;
+  inset: max(5px, env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) auto calc(8px + env(safe-area-inset-left));
 }
-.thumbs .hud .wing { display: flex; flex: 1; gap: 14px; min-width: 0; align-items: flex-start; }
+.thumbs .hud .wing { display: flex; flex: 1; gap: 9px; min-width: 0; align-items: flex-start; }
 .thumbs .hud .wing:last-child { justify-content: flex-end; }
-.thumbs .hud .card, .thumbs .hud .card.mine { flex: 0 1 212px; min-width: 0; height: 43px; gap: 6px; padding: 0 10px; border-radius: 16px; justify-content: space-between; }
-.thumbs .teams .card { box-shadow: 0 0 0 4px var(--side), 0 0 0 7px #fff; }
-.thumbs .hud .face-tile, .thumbs .hud .power { display: none; }
+.thumbs .hud .card, .thumbs .hud .card.mine {
+  flex: 0 1 150px; min-width: 0; height: 32px; gap: 4px; padding: 0 8px; border-width: 2px; border-radius: 12px; justify-content: space-between;
+  box-shadow: 0 0 0 2px #fff; opacity: .92;
+}
+.thumbs .hud .card.mine { background: #ffe9ef; }
+.thumbs .teams .card, .thumbs .teams .card.mine { box-shadow: 0 0 0 2.5px var(--side), 0 0 0 4px #fff; }
+.thumbs .hud .face-tile, .thumbs .hud .power, .thumbs .hud .tag { display: none; }
 .thumbs .hud .card .mid { flex: 1; min-width: 0; padding: 0; }
-.thumbs .hud .card .hname { font-size: 14px; line-height: 1.3; max-width: none; }
-.thumbs .hud .card .heart { width: 14px; height: 14px; }
-.thumbs .hud .card .hearts { margin: 0; }
-.thumbs .hud .card .pct { min-width: 0; font-size: 26px; padding-top: 3px; }
-.thumbs .hud .card .pct small { font-size: 14px; }
-.thumbs .hud .tag { position: absolute; top: auto; bottom: -12px; left: 8px; font-size: 11px; line-height: 1.4; box-shadow: 0 0 0 2px #fff; }
-.thumbs .hud .right .tag { left: auto; right: 8px; }
-.thumbs .hud .chips, .thumbs .hud .right .chips, .thumbs .hud .mine .chips { inset: calc(100% + 8px) 4px auto auto !important; gap: 8px; }
-.thumbs .hud .right .chips { inset: calc(100% + 8px) auto auto 4px !important; }
-.thumbs .hud .chip { width: 28px; height: 28px; border-radius: 10px; }
-.thumbs .hud .chip .icon { width: 20px; height: 20px; }
+.thumbs .hud .card .hname { font-size: 11.5px; line-height: 1.2; max-width: none; }
+.thumbs .hud .card .heart { width: 10px; height: 10px; }
+.thumbs .hud .card .hearts { margin: 0; gap: 2px; }
+.thumbs .hud .card .pct { min-width: 0; font-size: 19px; padding-top: 2px; }
+.thumbs .hud .card .pct small { font-size: 10px; }
+.thumbs .hud .chips, .thumbs .hud .right .chips, .thumbs .hud .mine .chips { inset: calc(100% + 6px) 4px auto auto !important; gap: 6px; }
+.thumbs .hud .right .chips { inset: calc(100% + 6px) auto auto 4px !important; }
+.thumbs .hud .chip { width: 22px; height: 22px; border-width: 2px; border-radius: 8px; box-shadow: 0 0 0 2px #fff; }
+.thumbs .hud .chip .icon { width: 15px; height: 15px; }
 .thumbs .hud .chip > span { display: none; }
-.thumbs .ping { top: calc(62px + env(safe-area-inset-top)); right: auto; left: 50%; transform: translateX(-50%); font-size: 12px; }
-.thumbs .notes { top: 62px; }
+.thumbs .ping { top: calc(44px + env(safe-area-inset-top)); right: auto; left: 50%; transform: translateX(-50%); font-size: 11px; }
+.thumbs .notes { top: 44px; }
 .thumbs .big { padding-bottom: 6vh; }
+.thumbs .big .letters { height: min(20vh, 17vw); }
+.thumbs .big.shout .letters { height: min(28vh, 24vw); }
 
 /* Upright: picture on top, thumbs below it. */
 @media (orientation: portrait) {
   .thumbs .turn { display: block; }
-  .thumbs .pads { bottom: max(44px, env(safe-area-inset-bottom)); }
-  .thumbs .stick { top: calc(100% - 136px); }
-  .thumbs .pause-pad { top: auto; bottom: 214px; }
-  .thumbs .hud { gap: 14px; }
-  .thumbs .hud.crowd { display: grid; grid-template: auto auto / 1fr 1fr; grid-auto-flow: column; gap: 22px 16px; }
-  .thumbs .hud.crowd .wing { display: contents; }
-  .thumbs .hud.crowd .chips, .thumbs .hud.crowd .right .chips { top: calc(100% - 9px) !important; z-index: 2; }
+  .thumbs .pads { bottom: max(22px, env(safe-area-inset-bottom)); }
+  .thumbs .stick { top: calc(100% - 104px); }
+  .thumbs .pad { opacity: .92; }
+  .thumbs .hud.crowd .wing { flex-direction: column; }
+  .thumbs .hud .card, .thumbs .hud .card.mine { flex: none; width: 100%; }
   .thumbs .hud.duel .card { flex: 1; }
-  .thumbs .ping { top: auto; bottom: calc(312px + env(safe-area-inset-bottom)); }
+  .thumbs .hud.crowd .chips { top: 3px !important; right: 54px !important; }
+  .thumbs .hud.crowd .right .chips { right: auto !important; left: 54px !important; }
+
+  /* Menus: smaller, and the way into the fight is always in reach. */
+  .panel, .result, .result.many { font-size: clamp(12px, 3.35vw, 15px); }
+  .scroll, .result .scroll { padding: .9em 1em 1.4em; gap: .7em; }
+  .title .letters { max-height: 12vh; }
+  .menu .tile { height: 5em; }
+  .menu .sheet { padding: .65em; }
+  .menu .about { grid-template-columns: 1fr auto; gap: .2em .8em; }
+  .menu .choices { grid-template-columns: 1fr; gap: .45em; }
+  .menu .go, .lobby .go { order: 1; position: sticky; bottom: -1.4em; z-index: 2; margin: auto -1em -1.4em; padding: .7em 1.3em 1em; background: linear-gradient(transparent, var(--wrap) 22%); }
 }
 
 /* On its side: short and wide. Two columns, so the way into a fight never needs scrolling. */

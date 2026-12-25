@@ -19,6 +19,8 @@ import { createWorld } from './render/three/world.ts';
 import { usingTouch } from './touch.ts';
 
 const VIEW_H = 720; // world units visible vertically at zoom 1
+const HAND_W = 1900; // on a phone the picture never shows less of the arena than this many units across
+const HAND_W_TALL = 1240; // the same for a phone held upright
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const g = canvas.getContext('2d')!;
@@ -89,9 +91,14 @@ function updateCamera(dt: number, cover: number, foot: number): void {
   // Step back for an ultimate, so all of it fits.
   const grand = state.ultT > 0 || state.shots.some((o) => SHOTS[o.kind].ult);
   const viewW = canvas.width / scale;
-  const zoom = clamp(Math.min((viewW * (1 - cover)) / (x1 - x0), (VIEW_H * (1 - foot)) / (y1 - y0 + 40)), 0.56, grand ? 0.92 : 1.3);
+  // Small screens frame the whole arena instead of the two faces: overview beats detail there.
+  const near = usingTouch() ? viewW / (viewW > VIEW_H * 1.3 ? HAND_W : HAND_W_TALL) : grand ? 0.92 : 1.3;
+  const fit = Math.min((viewW * (1 - cover)) / (x1 - x0), (VIEW_H * (1 - foot)) / (y1 - y0 + 40));
+  const zoom = clamp(fit, Math.min(0.56, near), Math.min(near, grand ? 0.92 : 1.3));
   const tx = clamp((x0 + x1) / 2, -620, 620) - (viewW * cover) / 2 / zoom;
-  const ty = clamp((y0 + y1) / 2 - 20 + (VIEW_H * foot) / 2 / zoom, -430, 110);
+  // A tall picture would fill up with water: keep the floor low in it.
+  const lift = viewW < VIEW_H ? (VIEW_H * 0.17) / zoom : 0;
+  const ty = clamp((y0 + y1) / 2 - 20 + (VIEW_H * foot) / 2 / zoom, -430, 110) - lift;
   const k = 1 - Math.pow(0.93, dt);
   cam.zoom += (zoom - cam.zoom) * (zoom < cam.zoom ? k * 1.5 : k * 0.6);
   cam.x += (tx - cam.x) * k;
@@ -236,10 +243,11 @@ function drawTag(i: number, x: number, y: number): void {
 export function resize(): void {
   const ratio = Math.min(devicePixelRatio || 1, 2);
   // A tall window would show a thin slice of a wide arena: keep the picture landscape.
-  const tall = Math.min(innerHeight, Math.round(innerWidth / 1.3));
+  // An upright phone gets a taller one, with the thumbs below it.
+  const hand = usingTouch() && innerHeight > innerWidth;
+  const tall = Math.min(innerHeight, Math.round(hand ? Math.min(innerWidth * 1.25, innerHeight - 196) : innerWidth / 1.3));
   const spare = innerHeight - tall;
-  // On an upright phone the cards sit above the picture and the thumbs below it.
-  const top = Math.round(usingTouch() ? Math.min(spare * 0.26, 128) : spare * 0.4);
+  const top = Math.round(hand ? Math.max(0, spare - 230) * 0.4 : spare * 0.4);
   for (const c of [worldCanvas, canvas]) {
     c.style.height = `${tall}px`;
     c.style.top = `${top}px`;

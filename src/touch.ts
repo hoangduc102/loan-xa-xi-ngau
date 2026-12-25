@@ -18,19 +18,22 @@ interface Pad {
 }
 
 const PADS: readonly Pad[] = [
-  { bit: ATK, label: 'Đánh', cls: 'atk', x: 50, y: 50, r: 41 },
-  { bit: JUMP, label: 'Nhảy', cls: 'jump', x: 135, y: 40, r: 34 },
-  { bit: SPC, label: 'Chiêu', cls: 'spc', x: 121, y: 114, r: 32 },
-  { bit: SKILL, label: 'Kỹ năng', cls: 'skill', x: 43, y: 130, r: 30 },
-  { bit: DODGE, label: 'Né', cls: 'dodge', x: 204, y: 42, r: 27 },
-  { bit: ULT, label: 'Tuyệt chiêu', cls: 'ult', x: 193, y: 113, r: 32 },
+  { bit: ATK, label: 'Đánh', cls: 'atk', x: 36, y: 35, r: 28 },
+  { bit: JUMP, label: 'Nhảy', cls: 'jump', x: 99, y: 28, r: 24 },
+  { bit: SPC, label: 'Chiêu', cls: 'spc', x: 86, y: 81, r: 23 },
+  { bit: SKILL, label: 'Skill', cls: 'skill', x: 30, y: 93, r: 21 },
+  { bit: DODGE, label: 'Né', cls: 'dodge', x: 150, y: 27, r: 20 },
+  { bit: ULT, label: 'Ulti', cls: 'ult', x: 139, y: 78, r: 22 },
 ];
 
 const SKILL_PAD = PADS.findIndex((p) => p.bit === SKILL);
 const ULT_PAD = PADS.findIndex((p) => p.bit === ULT);
 
-const REACH = 54; // how far the knob travels
-const DEAD = 12; // px the thumb may wobble without moving the fighter
+/** Everything grows a little where there is room: below an upright picture, on a tablet. */
+const sizeOf = (): number => (innerHeight > innerWidth ? 1.18 : Math.max(0.92, Math.min(1.25, innerHeight / 370)));
+
+const REACH = 38; // how far the knob travels
+const DEAD = 9; // px the thumb may wobble without moving the fighter
 const SLACK = 26; // px a touch may miss a button by
 
 export interface Touch {
@@ -64,7 +67,6 @@ export function createTouch(input: Input, pause: () => void): Touch {
     const b = el('div', `pad ${p.cls}`);
     const fill = el('i', '');
     b.append(fill, el('span', '', p.label));
-    b.style.cssText = `right:${p.x - p.r}px;bottom:${p.y - p.r}px;width:${p.r * 2}px;height:${p.r * 2}px`;
     return { b, fill, shown: -1 };
   });
   const stop = el('button', 'pause-pad') as HTMLButtonElement;
@@ -74,6 +76,24 @@ export function createTouch(input: Input, pause: () => void): Touch {
   root.append(base, ...buttons.map((x) => x.b), stop);
   root.hidden = true;
   document.querySelector('#ui')!.before(root);
+  let size = 1;
+  const arrange = () => {
+    size = sizeOf();
+    root.style.setProperty('--k', String(size));
+    PADS.forEach((p, i) => {
+      const s = buttons[i]!.b.style;
+      s.right = `${(p.x - p.r) * size}px`;
+      s.bottom = `${(p.y - p.r) * size}px`;
+      s.width = s.height = `${p.r * 2 * size}px`;
+    });
+  };
+  arrange();
+  addEventListener('resize', () => {
+    letGo(); // turning the phone ends whatever the thumbs were doing
+    for (const id of [...held.keys()]) release(id);
+    send();
+    arrange();
+  });
 
   // ---- state of the thumbs
 
@@ -112,7 +132,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
     if (ax > DEAD && ax > ay * 0.42) bits |= dx > 0 ? RIGHT : LEFT;
     // Up only aims: jumping has its own button. Down needs a clear push, it drops through floors.
     if (dy < -DEAD - 4 && ay > ax * 0.42) bits |= UP;
-    if (dy > DEAD + 10 && ay > ax * 0.7) bits |= DOWN;
+    if (dy > DEAD + 8 && ay > ax * 0.7) bits |= DOWN;
     stickBits = bits;
   }
 
@@ -130,7 +150,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
     let best = -1;
     let near = SLACK;
     PADS.forEach((p, i) => {
-      const gap = Math.hypot(box.right - p.x - x, box.bottom - p.y - y) - p.r;
+      const gap = Math.hypot(box.right - p.x * size - x, box.bottom - p.y * size - y) - p.r * size;
       if (gap < near) {
         near = gap;
         best = i;
