@@ -40,11 +40,11 @@ test('replay: the last seconds before the final knock-out, played slowly to the 
     tape.note(s, ev);
   };
   for (let t = 0; t < 200; t++) tick();
-  assert.equal(tape.play([], 0), null, 'nothing to show while the match is on');
+  assert.equal(tape.play([], 0, -1), null, 'nothing to show while the match is on');
   Object.assign(s.fighters[1]!, { x: BLAST.x + 5, on: -1 });
   for (let t = 0; t < 100; t++) tick();
   assert.equal(s.phase, OVER);
-  const film = tape.play([], 0)!;
+  const film = tape.play([], 0, -1)!;
   const start = film.state.tick;
   const ev: Ev[] = [];
   let frames = 0;

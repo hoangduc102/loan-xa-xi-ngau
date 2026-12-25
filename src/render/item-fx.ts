@@ -1739,7 +1739,7 @@ class ItemFx implements FxLayer {
     const cw = c.width * k;
     const ch = c.height * k;
     // On a phone held sideways the cards already sit up there.
-    const y = usingTouch() && innerWidth > innerHeight ? 0.27 : 0.125;
+    const y = usingTouch() && innerWidth > innerHeight ? 0.27 : 0.22;
     g.drawImage(c, (w - cw) / 2, h * y - ch / 2, cw, ch);
   }
 

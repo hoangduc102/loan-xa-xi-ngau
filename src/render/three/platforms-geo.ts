@@ -446,6 +446,17 @@ export class Clay {
     return root;
   }
 
+  /** One model on its own that is moved as a whole: for ground that comes and goes. */
+  one(): THREE.Group {
+    const root = new THREE.Group();
+    for (const hull of [false, true]) {
+      const geo = join(this.parts, hull, true);
+      geo.deleteAttribute('slot');
+      root.add(new THREE.Mesh(geo, hull ? clayInk : clay));
+    }
+    return root;
+  }
+
   pool(n: number): Pool {
     const root = new THREE.Group();
     const mats = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16);

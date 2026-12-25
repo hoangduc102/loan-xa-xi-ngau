@@ -214,7 +214,7 @@ const print = bit(28, (p) => {
   p.shape('#7CBF4A', oval(0, 7, 8.5, 7.5), 3);
 });
 
-interface Theme {
+export interface Theme {
   bits: readonly Art[];
   band: string;
   lite: string;
@@ -226,7 +226,7 @@ const theme = (char: CharId, edge: number, bits: readonly Art[], accent = ART[ch
   const band = ART[char].main;
   return { bits, band, accent, edge, lite: mix(band, '#FFFFFF', 0.36), deep: mix(band, C.ink, 0.24) };
 };
-const THEMES: Record<CharId, Theme> = {
+export const THEMES: Record<CharId, Theme> = {
   li: theme('li', 0, [slipper, plaster]),
   na: theme('na', 1, [stars[1]!, ribbon[1]!, stars[0]!]),
   meo: theme('meo', 2, [paw, flower]),
@@ -290,7 +290,7 @@ function glyph(g: G, l: Letter, dy: number, edge: number): void {
   g.restore();
 }
 
-function lettering(lines: readonly string[], colors: readonly string[], width: number, max: number, res: number, deep: number): Sprite {
+export function lettering(lines: readonly string[], colors: readonly string[], width: number, max: number, res: number, deep: number): Sprite {
   const probe = document.createElement('canvas').getContext('2d')!;
   const letters: (Letter & { row: number })[] = [];
   let y = 0;
@@ -596,7 +596,7 @@ function points(g: G, x: number, y: number, n: number, r: number, inner: number,
 }
 
 /** Flat spears of light around a point, long and short in turn. `down` = how far they may point below it. */
-function rays(g: G, x: number, y: number, n: number, r0: number, r1: number, half: number, turn: number, down = 1): void {
+export function rays(g: G, x: number, y: number, n: number, r0: number, r1: number, half: number, turn: number, down = 1): void {
   g.beginPath();
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + turn;
@@ -686,7 +686,7 @@ function edge(g: G, kind: number, x: number, y: number, p: number, o: number): v
   g.lineTo(x + p, y);
 }
 
-function strip(g: G, kind: number, half: number, y: number, thick: number, out: number, shift: number): void {
+export function strip(g: G, kind: number, half: number, y: number, thick: number, out: number, shift: number): void {
   const p = thick * (kind === 6 || kind === 7 ? 3.4 : kind === 4 ? 1.5 : 2.3);
   const from = -half - p + (((shift % p) + p) % p);
   g.beginPath();
@@ -1080,8 +1080,9 @@ export function createSkillFx(): FxLayer {
         if (k > 0.02) put(g, skillArt(c.char), c.x, c.y - 150 - 34 * outCubic(clamp01(c.age / 40)), -0.045, k);
       }
     },
-    screen(g, w, h) {
-      if (ult.age <= ULT_FREEZE) banner(g, w, h, ult.char, ult.side, ult.age);
+    screen(g, w, h, s) {
+      // Two at once get a banner of their own, see duo-fx.ts.
+      if (ult.age <= ULT_FREEZE && s.duo < 0) banner(g, w, h, ult.char, ult.side, ult.age);
     },
     clear() {
       for (const b of bits) b.age = b.life = 0;

@@ -704,6 +704,21 @@ test('double ultimate: asking first, pressing together, and when it does not wor
   assert.equal(s.duo, -1);
 });
 
+test('double ultimate: a computer teammate answers and joins', () => {
+  let joined = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    // We ask with half the energy, the computer next to us has all of it; and the other way round.
+    for (const energy of [[60, 100], [100, 60]] as [number, number][]) {
+      const s = pairs(energy);
+      const mind = newMind();
+      const rnd = seeded(seed);
+      for (let t = 0; t < 90 && s.duo < 0; t++) step(s, [t === 0 ? ULT : 0, think(s, 1, 2, mind, rnd), 0, 0], []);
+      if (s.duo >= 0) joined++;
+    }
+  }
+  assert.ok(joined >= 14, `only ${joined} of 24`);
+});
+
 // ---------------------------------------------------------------- home-made arenas
 
 const HOME: Yard = tidy({
@@ -736,7 +751,7 @@ test('arena codes: there and back, and nothing broken gets in', () => {
   assert.equal(tidy({ ...HOME, traps: [{ kind: 9, on: 0, x: 0, dir: 1 }] }), null);
   const wild = tidy({ ...HOME, name: 'a\u0000b\n'.repeat(30), plats: [{ x0: -5000, x1: 5000, y: 4000, h: 9 }, { x0: 900, x1: 901, y: 0, h: 60, move: { dx: 5000, dy: 0 } }], traps: [] })!;
   assert.ok(wild.plats.every((p) => p.x0 >= -960 && p.x1 <= 960 && p.y <= 200 && p.x1 + (p.move?.dx ?? 0) <= 960));
-  assert.ok([...wild.name].length <= 18);
+  assert.ok([...wild.name].length <= 20);
 });
 
 test('gadgets: spring, spikes, stove, fan, sling and jars', () => {

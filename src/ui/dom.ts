@@ -72,6 +72,13 @@ export const ICONS = {
   [BUN]: `<path d="M4.500 32C4.500 18 13 9.500 24 9.500S43.500 18 43.500 32c0 5.500-6 8-19.500 8S4.500 37.500 4.500 32Z" fill="#fff" ${INK}/>
     <path d="M24 10c-1 5-4 8-8.500 9.500M24 10c1 5 4 8 8.500 9.500M24 11v9" fill="none" ${INK}/>
     <path d="M11 31h4M33 31h4" stroke="${C.pink}" stroke-width="5" stroke-linecap="round"/>`,
+  back: `<path d="M29 8L13 24l16 16" fill="none" stroke="${C.ink}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>`,
+  undo: `<path d="M17 8L7 18l10 10M8 18h20a11 11 0 0 1 0 22H16" fill="none" stroke="${C.ink}" stroke-width="6.500" stroke-linejoin="round" stroke-linecap="round"/>`,
+  lens: `<path d="M30 30L42 42" stroke="${C.ink}" stroke-width="9" stroke-linecap="round"/><circle cx="20" cy="20" r="14" fill="${C.sky}" ${INK}/>
+    <path d="M20 14v12M14 20h12" stroke="${C.ink}" stroke-width="4.500" stroke-linecap="round"/>`,
+  full: `<path d="M6 18V6h12M30 6h12v12M42 30v12H30M18 42H6V30" fill="none" stroke="${C.ink}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="16" y="16" width="16" height="16" rx="4" fill="${C.red}" ${INK}/>`,
+  share: `<path d="M16 20h-6v22h28V20h-6" fill="none" ${INK}/><path d="M24 30V6M15 14l9-8 9 8" fill="none" ${INK}/>`,
   sound: `<path d="M6 18.500h8.500L25 9v30L14.500 29.500H6Z" fill="${C.mung}" ${INK}/>
     <path class="on" d="M32 17.500c3.500 4 3.500 9 0 13M37.500 11.500c7 7 7 18 0 25" fill="none" ${INK}/>
     <path class="off" d="M32.500 18.500l11 11M43.500 18.500l-11 11" fill="none" ${INK}/>`,

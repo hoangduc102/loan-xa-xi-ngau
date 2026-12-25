@@ -4,7 +4,30 @@ import * as THREE from 'three';
 import { freeze, type Piece } from '../kit.ts';
 import { createBoats } from './market-boats.ts';
 import { Signs, lamps, wind } from './market-kit.ts';
-import { createRiver } from './market-river.ts';
+import { WATER, createRiver } from './market-river.ts';
+
+/** How far a deck sticks out of the water: thin rafts float flat, boats lie deeper. */
+const sinks = (h: number): number => (h > 300 ? 54 : h > 100 ? 84 : 44);
+
+/** The river alone, for home-made ground. It stands as high as the lowest raft wants to float. */
+export function createBack(): Piece {
+  const signs = new Signs(256, 128);
+  const river = createRiver(signs);
+  signs.paint();
+  let level = NaN;
+  return {
+    root: river.root,
+    update(t, s) {
+      wind.value = t;
+      lamps.value = 0.5;
+      river.update(t);
+      let want = 0;
+      for (const p of s.yard?.plats ?? []) want = Math.min(want, -p.y - Math.max(0, p.move?.dy ?? 0) - sinks(p.h) - WATER);
+      level = Number.isNaN(level) ? want : level + (want - level) * 0.12;
+      river.root.position.y = level;
+    },
+  };
+}
 
 export function create(): Piece {
   const root = new THREE.Group();

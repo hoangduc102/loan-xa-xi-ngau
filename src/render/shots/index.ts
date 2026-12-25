@@ -5,12 +5,13 @@ import type { Shot, ShotKind, State } from '../../game/types.ts';
 import { C } from '../contracts.ts';
 import { SHOTS_A } from './a.ts';
 import { SHOTS_B } from './b.ts';
+import { SHOTS_DICE } from './dice.ts';
 
 type G = CanvasRenderingContext2D;
 /** `t` is the animation clock in seconds; `o.age` counts ticks since the shot appeared (0 or more here). */
 export type ShotArt = Partial<Record<ShotKind, (g: G, o: Shot, t: number, s: State) => void>>;
 
-const ART: ShotArt = { ...SHOTS_A, ...SHOTS_B };
+const ART: ShotArt = { ...SHOTS_A, ...SHOTS_B, ...SHOTS_DICE };
 
 /** Kinds that are drawn behind the fighters, because they would hide them. */
 export const BEHIND: ReadonlySet<ShotKind> = new Set<ShotKind>([

@@ -59,7 +59,7 @@ export function createTraining(kit: Kit, a: { dummy(b: Brain): void; prop(p: Pro
   const sheet = h('div', 'ticket training-sheet', [
     h('div', 'line', [name, close]), table, brain.el,
     h('div', 'props', [
-      kit.button('small', 'Thả hòm', () => a.prop('crate')), kit.button('small', 'Đổi sân', () => a.prop('map')), kit.button('small', 'Xóa %', () => a.prop('clean')),
+      kit.button('small', 'Thả hòm', () => a.prop('crate')), kit.button('small', 'Đổi sân', () => a.prop('map')), kit.button('small', 'Về số 0', () => a.prop('clean')),
     ]),
   ]);
   const el = h('aside', 'training', [open, sheet], { 'aria-label': 'Tập luyện' });

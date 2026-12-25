@@ -4,7 +4,8 @@
 // the next without lifting. Everything ends up as the same button bits the keyboard gives.
 
 import { ATK, DODGE, DOWN, JUMP, LEFT, RIGHT, SKILL, SPC, ULT, UP, type State } from './game/types.ts';
-import { ENERGY_FULL, SKILL_COOLDOWN } from './game/data.ts';
+import { DUO_COST, ENERGY_FULL, SKILL_COOLDOWN } from './game/data.ts';
+import { canJoin, mateNear } from './game/sim.ts';
 import type { Input } from './input.ts';
 
 interface Pad {
@@ -17,21 +18,21 @@ interface Pad {
 }
 
 const PADS: readonly Pad[] = [
-  { bit: ATK, label: 'Đánh', cls: 'atk', x: 36, y: 35, r: 28 },
-  { bit: JUMP, label: 'Nhảy', cls: 'jump', x: 99, y: 28, r: 24 },
-  { bit: SPC, label: 'Chiêu', cls: 'spc', x: 86, y: 81, r: 23 },
-  { bit: SKILL, label: 'Skill', cls: 'skill', x: 30, y: 93, r: 21 },
-  { bit: DODGE, label: 'Né', cls: 'dodge', x: 150, y: 27, r: 20 },
-  { bit: ULT, label: 'Ulti', cls: 'ult', x: 139, y: 78, r: 22 },
+  { bit: ATK, label: 'Đánh', cls: 'atk', x: 41, y: 40, r: 33 },
+  { bit: JUMP, label: 'Nhảy', cls: 'jump', x: 114, y: 32, r: 28 },
+  { bit: SPC, label: 'Chiêu', cls: 'spc', x: 99, y: 95, r: 27 },
+  { bit: SKILL, label: 'Skill', cls: 'skill', x: 35, y: 109, r: 25 },
+  { bit: DODGE, label: 'Né', cls: 'dodge', x: 173, y: 31, r: 24 },
+  { bit: ULT, label: 'Ulti', cls: 'ult', x: 161, y: 90, r: 26 },
 ];
 
 const SKILL_PAD = PADS.findIndex((p) => p.bit === SKILL);
 const ULT_PAD = PADS.findIndex((p) => p.bit === ULT);
 
 /** Everything grows a little where there is room: below an upright picture, on a tablet. */
-const sizeOf = (): number => (innerHeight > innerWidth ? 1.18 : Math.max(0.92, Math.min(1.25, innerHeight / 370)));
+const sizeOf = (): number => (innerHeight > innerWidth ? Math.min(1.18, innerWidth / 352) : Math.max(0.94, Math.min(1.25, innerHeight / 365)));
 
-const REACH = 38; // how far the knob travels
+const REACH = 42; // how far the knob travels
 const DEAD = 9; // px the thumb may wobble without moving the fighter
 const SLACK = 26; // px a touch may miss a button by
 
@@ -97,6 +98,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
   // ---- state of the thumbs
 
   let visible = false;
+  let both = false; // the ultimate button offers a double one
   let stick: { id: number; x: number; y: number } | null = null;
   let stickBits = 0;
   const held = new Map<number, number>(); // finger → index in PADS
@@ -273,15 +275,13 @@ export function createTouch(input: Input, pause: () => void): Touch {
       const f = s.fighters[me]!;
       fill(SKILL_PAD, 1 - f.skillCd / SKILL_COOLDOWN);
       fill(ULT_PAD, f.energy / ENERGY_FULL);
+      // Together with the teammate next to us: now, or as soon as one of us starts.
+      const mate = f.energy >= DUO_COST ? s.fighters[mateNear(s, me)] : undefined;
+      const pair = canJoin(s, me) || (!!mate && mate.energy >= DUO_COST && (mate.energy >= ENERGY_FULL || f.energy >= ENERGY_FULL));
+      if (pair === both) return;
+      both = pair;
+      buttons[ULT_PAD]!.b.classList.toggle('duo', pair);
+      buttons[ULT_PAD]!.b.lastElementChild!.textContent = pair ? 'Đôi!' : PADS[ULT_PAD]!.label;
     },
   };
-}
-
-/** Phones: use the whole screen, on its side. Must be called from a tap; fine if refused. */
-export async function goFullscreen(): Promise<void> {
-  if (!usingTouch() || document.fullscreenElement) return;
-  try {
-    await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
-    await (screen.orientation as ScreenOrientation & { lock?(o: string): Promise<void> }).lock?.('landscape');
-  } catch { /* iPhones and some browsers do not allow it */ }
 }

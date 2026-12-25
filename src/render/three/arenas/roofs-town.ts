@@ -203,29 +203,28 @@ function lanterns(p: Pile): void {
 }
 
 /** Wires from pole to pole; nobody knows any more which of them still works. */
-function wires(p: Pile): void {
-  p.pale = 0;
-  const NEAR = -124;
-  const z = NEAR;
+function wires(p: Pile, z: number): void {
+  p.pale = z > -200 ? 0 : 0.14;
+  const SIDE = -844; // where the wires run off to
   const dark = '#7A6296';
-  const pole = (x: number, top: number, z = NEAR) => {
-    p.rod([x, STREET, z], [x, top, z], 11, 7.5, '#D3C4DE', 8);
-    for (const dy of [14, 38]) p.box([x, top - dy, z], [92, 7, 8], '#B79FCB', THIN);
-    for (const d of [-1, 1]) for (const dy of [14, 38]) p.ball([x + d * 36, top - dy + 8, z], [5, 6, 5], '#FFF6E4', 0, THIN);
-    p.box([x + 5, top - 92, z + 13], [38, 50, 24], '#A9B4DC', THIN);
+  const pole = (x: number, top: number, at = z) => {
+    p.rod([x, STREET, at], [x, top, at], 11, 7.5, '#D3C4DE', 8);
+    for (const dy of [14, 38]) p.box([x, top - dy, at], [92, 7, 8], '#B79FCB', THIN);
+    for (const d of [-1, 1]) for (const dy of [14, 38]) p.ball([x + d * 36, top - dy + 8, at], [5, 6, 5], '#FFF6E4', 0, THIN);
+    p.box([x + 5, top - 92, at + 13], [38, 50, 24], '#A9B4DC', THIN);
     // The famous knot.
     const rnd = rng(x);
-    for (let i = 0; i < 5; i++) p.at([x + rnd(-6, 6), top - 52 - i * 3, z + 12], [rnd(-0.5, 0.5), rnd(-0.6, 0.6), rnd(-0.6, 0.6)], [1, 0.62, 1], () => p.add(new THREE.TorusGeometry(rnd(17, 31), 1.7, 4, 14), dark, FLAT));
+    for (let i = 0; i < 5; i++) p.at([x + rnd(-6, 6), top - 52 - i * 3, at + 12], [rnd(-0.5, 0.5), rnd(-0.6, 0.6), rnd(-0.6, 0.6)], [1, 0.62, 1], () => p.add(new THREE.TorusGeometry(rnd(17, 31), 1.7, 4, 14), dark, FLAT));
   };
   pole(-470, 108);
   pole(350, 86);
-  pole(-1900, 150, NEAR - 720);
-  pole(1900, 130, NEAR - 720);
+  pole(-1900, 150, SIDE);
+  pole(1900, 130, SIDE);
   const hang = (a: V3, b: V3, sag: number, r = 1.5) => p.tube([0, 0.25, 0.5, 0.75, 1].map((t): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]), r, dark, 12, 3, FLAT);
   for (const [d, dy, sag] of [[-36, 6, 26], [36, 6, 38], [-36, 30, 34], [36, 30, 20]] as const) {
     hang([-470 + d, 108 - dy, z], [350 + d, 86 - dy, z], sag);
-    hang([-470 + d, 108 - dy, z], [-1900 + d, 150 - dy, z - 720], sag * 2);
-    hang([350 + d, 86 - dy, z], [1900 + d, 130 - dy, z - 720], sag * 2);
+    hang([-470 + d, 108 - dy, z], [-1900 + d, 150 - dy, SIDE], sag * 2);
+    hang([350 + d, 86 - dy, z], [1900 + d, 130 - dy, SIDE], sag * 2);
   }
   // Sparrows, fat as dumplings.
   for (const [x, y, c] of [[-60, 72, '#C98F72'], [-34, 71, '#B87F6A'], [268, 80, '#C98F72']] as const) {
@@ -236,7 +235,8 @@ function wires(p: Pile): void {
   }
 }
 
-function crane(p: Pile): void {
+/** Its hook hangs from `tip`. */
+function crane(p: Pile, tip: { x: number; y: number; z: number }): void {
   p.pale = 0.2;
   const [x, z, top] = [760, -640, 760];
   const c = '#FFC85E';
@@ -246,7 +246,7 @@ function crane(p: Pile): void {
     for (let i = 0; i < n; i++) p.rod(at(i / n, i % 2 ? -wide : wide), at((i + 1) / n, i % 2 ? wide : -wide), 3, 3, '#F0AE48', 4, THIN);
   };
   lattice([x, STREET, z], [x, top, z], 24, 26, [1, 0, 0]);
-  const end: V3 = [CRANE.x, CRANE.y + 60, CRANE.z];
+  const end: V3 = [tip.x, tip.y + 60, tip.z];
   const back: V3 = [x + (x - end[0]) * 0.36, top, z + (z - end[2]) * 0.36];
   lattice(back, end, 13, 18, [0, 1, 0]);
   p.rod([x, top + 110, z], end, 1.8, 1.8, '#B79FCB', 4, FLAT);
@@ -255,7 +255,10 @@ function crane(p: Pile): void {
   p.box([x - 40, top - 30, z + 20], [58, 54, 48], '#FFF3DC');
   p.box([x - 44, top - 24, z + 45], [40, 30, 3], '#A9D3F0', THIN);
   p.box([back[0], top - 34, back[2]], [70, 58, 40], '#B79FCB');
-  p.box([CRANE.x, CRANE.y + 30, CRANE.z], [30, 84, 26], '#FFB84D');
+  p.box([tip.x, tip.y + 30, tip.z], [30, 84, 26], '#FFB84D');
+  if (tip === CRANE) return; // the pallet of the arena hangs there
+  p.rod([tip.x, tip.y - 90, tip.z], [tip.x, tip.y, tip.z], 2.4, 2.4, '#8A7BA6', 5, THIN);
+  p.tube([[tip.x, tip.y - 90, tip.z], [tip.x + 13, tip.y - 106, tip.z], [tip.x, tip.y - 122, tip.z], [tip.x - 13, tip.y - 112, tip.z]], 4.6, '#B79FCB', 8, 6);
 }
 
 function kites(p: Pile): void {
@@ -290,7 +293,8 @@ function scooter(): THREE.Mesh {
   return p.build(0);
 }
 
-export function createTown(signs: Signs, b: Boards): { root: THREE.Group; still: THREE.Object3D[]; update(t: number): void } {
+/** `manned`: the houses of the arena stand in front, so wires and crane may come close to them. */
+export function createTown(signs: Signs, b: Boards, manned: boolean): { root: THREE.Group; still: THREE.Object3D[]; update(t: number): void } {
   const root = new THREE.Group();
   const far = new Pile();
   far.haze = HAZE;
@@ -303,8 +307,8 @@ export function createTown(signs: Signs, b: Boards): { root: THREE.Group; still:
   street(near, signs, b);
   near.wash = null;
   lanterns(near);
-  crane(near);
-  wires(near);
+  crane(near, manned ? CRANE : { x: 330, y: 560, z: -520 });
+  wires(near, manned ? -124 : -470);
   const haze = mist();
   const still = [backdrop(), far.build(1.5, '#9F7DB4'), near.build(1.9, '#7F5F9C'), signs.build()];
   root.add(...still, haze);

@@ -10,12 +10,16 @@ import type { MatchSetup, Who } from './net/types.ts';
 
 export const TICK = 1000 / 60;
 
+/** The buttons of the first (0) or second (1) player at this machine. */
+export type Read = (player?: number) => number;
+
 export interface Play {
   /** What to draw. For a guest this is a guess of the present. */
   readonly state: State;
   /** What has certainly happened: decides about countdown, end and result. */
   readonly sure: State;
   readonly me: number; // -1: nobody here plays, both are computers
+  readonly pal: number; // the second player on this machine, -1 for nobody
   readonly who: readonly Who[];
   /** Positions one tick ago, and how far between the two ticks we are now. */
   readonly beforeX: readonly number[];
@@ -25,7 +29,7 @@ export interface Play {
   readonly slipX: readonly number[] | null;
   readonly slipY: readonly number[] | null;
   /** Moves the match on by `dt` ms and collects what happened. */
-  frame(dt: number, read: () => number, ev: Ev[]): void;
+  frame(dt: number, read: Read, ev: Ev[]): void;
 }
 
 /** Remembers positions before each tick, for drawing in between. */
@@ -55,6 +59,7 @@ class Trail {
 export class LocalPlay implements Play {
   readonly state: State;
   readonly me: number;
+  readonly pal: number;
   readonly who: readonly Who[];
   readonly slipX = null;
   readonly slipY = null;
@@ -72,6 +77,7 @@ export class LocalPlay implements Play {
   constructor(setup: MatchSetup, brains: Brain[]) {
     this.state = createState(setup.slots, setup.seed, setup.map, setup.rules, setup.yard);
     this.me = setup.me;
+    this.pal = setup.pal ?? -1;
     this.who = setup.who;
     this.brains = brains;
     this.minds = setup.slots.map(() => newMind());
@@ -82,17 +88,17 @@ export class LocalPlay implements Play {
   get beforeX(): readonly number[] { return this.trail.x; }
   get beforeY(): readonly number[] { return this.trail.y; }
 
-  tick(read: () => number, ev: Ev[]): void {
+  tick(read: Read, ev: Ev[]): void {
     const s = this.state;
     this.trail.note(s);
-    const inputs = s.fighters.map((_, i) => (i === this.me ? read() : think(s, i, this.brains[i]!, this.minds[i]!, Math.random)));
+    const inputs = s.fighters.map((_, i) => (i === this.me ? read(0) : i === this.pal ? read(1) : think(s, i, this.brains[i]!, this.minds[i]!, Math.random)));
     const from = ev.length;
     step(s, inputs, ev);
     this.trail.settle(s, ev, from);
     this.after?.(s);
   }
 
-  frame(dt: number, read: () => number, ev: Ev[]): void {
+  frame(dt: number, read: Read, ev: Ev[]): void {
     this.pace += (Math.min(dt, 50) - this.pace) * 0.05;
     if (this.speed === 1 && Math.abs(this.pace - TICK) < 0.7) {
       // 60 Hz screen: one tick per frame, shown the moment it is simulated.
@@ -114,6 +120,7 @@ export class LocalPlay implements Play {
 /** The host's match runs on the clock, never on the screen: others depend on it. */
 export class HostPlay implements Play {
   readonly me: number;
+  readonly pal = -1;
   readonly who: readonly Who[];
   readonly slipX = null;
   readonly slipY = null;
@@ -137,7 +144,7 @@ export class HostPlay implements Play {
   get beforeX(): readonly number[] { return this.trail.x; }
   get beforeY(): readonly number[] { return this.trail.y; }
 
-  frame(dt: number, read: () => number, ev: Ev[]): void {
+  frame(dt: number, read: Read, ev: Ev[]): void {
     if (!this.room.state) return;
     this.last = this.room.state;
     this.acc = Math.min(this.acc + dt, TICK * 30);
@@ -154,6 +161,7 @@ export class HostPlay implements Play {
 
 export class GuestPlay implements Play {
   readonly me: number;
+  readonly pal = -1;
   readonly who: readonly Who[];
   private readonly room: GuestRoom;
   private readonly match: NonNullable<GuestRoom['match']>;
@@ -173,7 +181,7 @@ export class GuestPlay implements Play {
   get slipY(): readonly number[] { return this.match.slipY; }
   get alpha(): number { return this.room.alpha; }
 
-  frame(dt: number, read: () => number, ev: Ev[]): void {
+  frame(dt: number, read: Read, ev: Ev[]): void {
     this.room.frame(dt, read, ev);
   }
 }

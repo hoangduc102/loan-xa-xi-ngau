@@ -4,7 +4,7 @@
 import { cloneState } from './game/sim.ts';
 import type { Ev, State } from './game/types.ts';
 import type { Who } from './net/types.ts';
-import { TICK, type Play } from './play.ts';
+import { TICK, type Play, type Read } from './play.ts';
 
 const BEFORE = 75; // ticks shown before the knock-out
 const AFTER = 26;
@@ -31,14 +31,15 @@ export class Recorder {
   }
 
   /** The film, if there is anything worth showing. */
-  play(who: readonly Who[], me: number): Replay | null {
+  play(who: readonly Who[], me: number, pal: number): Replay | null {
     const reel = this.reel.filter((r) => r.s.tick >= this.end - BEFORE && r.s.tick <= this.end + AFTER);
-    return this.end < 0 || reel.length < 40 ? null : new Replay(reel, this.end, who, me);
+    return this.end < 0 || reel.length < 40 ? null : new Replay(reel, this.end, who, me, pal);
   }
 }
 
 export class Replay implements Play {
   readonly me: number;
+  readonly pal: number;
   readonly who: readonly Who[];
   readonly slipX = null;
   readonly slipY = null;
@@ -50,11 +51,12 @@ export class Replay implements Play {
   private readonly end: number;
   private at = 0; // place in the film, in frames
 
-  constructor(reel: readonly Shot[], end: number, who: readonly Who[], me: number) {
+  constructor(reel: readonly Shot[], end: number, who: readonly Who[], me: number, pal: number) {
     this.reel = reel;
     this.end = end;
     this.who = who;
     this.me = me;
+    this.pal = pal;
     this.before(0);
   }
 
@@ -69,7 +71,7 @@ export class Replay implements Play {
     });
   }
 
-  frame(dt: number, _read: () => number, ev: Ev[]): void {
+  frame(dt: number, _read: Read, ev: Ev[]): void {
     const left = this.end - this.state.tick;
     this.speed = left > 45 ? 0.75 : left > -6 ? 0.3 : 0.6; // slowest around the blow itself
     const from = Math.ceil(this.at);

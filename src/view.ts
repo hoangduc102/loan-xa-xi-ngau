@@ -95,11 +95,36 @@ export function animate(ev: readonly Ev[], ticks: number, dt: number, cover: num
 
 // ---------------------------------------------------------------- camera
 
+/** Somebody else directs the camera and draws on top: the workshop. Sizes in CSS pixels. */
+export interface Guide {
+  camera(w: number, h: number): Camera;
+  overlay(g: CanvasRenderingContext2D, px: number): void;
+}
+let guide: Guide | null = null;
+let last: Guide | null = null;
+let tallness = 1; // height of the picture in CSS pixels, and where it starts
+let ceiling = 0;
+export const direct = (by: Guide | null): void => { guide = by; };
+const pixel = (): number => VIEW_H / tallness / cam.zoom;
+/** The spot of the arena under a point of the page, and how many units a CSS pixel is there. */
+export const toWorld = (x: number, y: number): { x: number; y: number; px: number } =>
+  ({ x: cam.x + (x - innerWidth / 2) * pixel(), y: cam.y + (y - ceiling - tallness / 2) * pixel(), px: pixel() });
+
 /**
- * Shares of the screen that are taken: `cover` by a panel on the left, `foot` by the cards at
- * the bottom. The fight is framed in the rest.
+ * Shares of the screen that are taken: `cover` by a panel on the left, `foot` by thumbs at the
+ * bottom, or by the cards at the top when it is negative. The fight is framed in the rest.
  */
 function updateCamera(dt: number, cover: number, foot: number): void {
+  if (guide) {
+    const to = guide.camera(innerWidth, tallness);
+    const k = guide === last ? 1 - Math.pow(0.8, dt) : 1;
+    last = guide;
+    cam.x += (to.x - cam.x) * k;
+    cam.y += (to.y - cam.y) * k;
+    cam.zoom += (to.zoom - cam.zoom) * k;
+    return;
+  }
+  last = null;
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
@@ -121,7 +146,7 @@ function updateCamera(dt: number, cover: number, foot: number): void {
   const viewW = canvas.width / scale;
   // Small screens frame the whole arena instead of the two faces: overview beats detail there.
   const near = usingTouch() ? viewW / (viewW > VIEW_H * 1.3 ? HAND_W : HAND_W_TALL) : grand ? 0.92 : 1.3;
-  const fit = Math.min((viewW * (1 - cover)) / (x1 - x0), (VIEW_H * (1 - foot)) / (y1 - y0 + 40));
+  const fit = Math.min((viewW * (1 - cover)) / (x1 - x0), (VIEW_H * (1 - Math.abs(foot))) / (y1 - y0 + 40));
   const zoom = clamp(fit, Math.min(0.56, near), Math.min(near, grand ? 0.92 : 1.3));
   const tx = clamp((x0 + x1) / 2, -620, 620) - (viewW * cover) / 2 / zoom;
   // A tall picture would fill up with water: keep the floor low in it.
@@ -176,6 +201,7 @@ export function draw(t: number): void {
   drawShots(false, t);
   for (const l of layers) l.over(g, state, t);
   effects.over(g);
+  guide?.overlay(g, pixel());
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   stage?.front(g, view, t);
@@ -265,7 +291,7 @@ function drawOne(f: Fighter, i: number, t: number): void {
   else dress(g, f, x, y, t);
   if (play.me < 0) return;
   const top = y - 40 - 88 * scaleOf(f);
-  if (i === play.me) drawMarker(x, top, t, cast.tints[i]!);
+  if (i === play.me && play.pal < 0) drawMarker(x, top, t, cast.tints[i]!);
   else if (cast.tags) drawTag(i, x, top - 6);
 }
 
@@ -319,6 +345,8 @@ export function resize(): void {
   const tall = Math.min(innerHeight, Math.round(hand ? Math.min(innerWidth * 1.25, innerHeight - 196) : innerWidth / 1.3));
   const spare = innerHeight - tall;
   const top = Math.round(hand ? Math.max(0, spare - 230) * 0.4 : spare * 0.4);
+  tallness = tall;
+  ceiling = top;
   for (const c of [worldCanvas, canvas]) {
     c.style.height = `${tall}px`;
     c.style.top = `${top}px`;

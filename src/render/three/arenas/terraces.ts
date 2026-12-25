@@ -12,14 +12,30 @@ import { BOY, createLife } from './terraces-props.ts';
 const RAY = 8;
 const STRING = 14; // pieces of kite string
 
-export function create(): Piece {
+/** The valley alone, for home-made ground. */
+export const createBack = (): Piece => createValley([]);
+
+function createValley(ground: THREE.Object3D[]): { root: THREE.Group; update(t: number): void } {
   const root = new THREE.Group();
   const far = createFar();
   const life = createLife();
   const still = new THREE.Group();
-  still.add(createLand(), ...far.still, ...life.still, buildPlats());
+  still.add(createLand(), ...far.still, ...life.still, ...ground);
   freeze(still);
   root.add(still, ...far.clouds, far.sun, ...life.moving);
+  return {
+    root,
+    update(t) {
+      wind.value = t;
+      lamps.value = 0;
+      far.clouds.forEach((c, i) => c.position.setX(Math.sin(t * (i ? 0.03 : 0.021) + i * 2) * 380));
+      life.update(t);
+    },
+  };
+}
+
+export function create(): Piece {
+  const { root, update } = createValley([buildPlats()]);
 
   const tailClay = new Clay();
   rayTail(tailClay);
@@ -41,8 +57,7 @@ export function create(): Piece {
   return {
     root,
     update(t, s) {
-      wind.value = t;
-      lamps.value = 0;
+      update(t);
       for (let i = 0; i < PLATS.length; i++) {
         const p = s.plats[i]!;
         moves[i]!.set(p.x0 - PLATS[i]!.x0, PLATS[i]!.y - p.y, 0);
@@ -63,9 +78,6 @@ export function create(): Piece {
         line.setXYZ(i, x + (BOY[0] - x) * k, -ray.y - 32 + (BOY[1] + ray.y + 32) * k - sag, BOY[2] * k);
       }
       line.needsUpdate = true;
-
-      far.clouds.forEach((c, i) => c.position.setX(Math.sin(t * (i ? 0.03 : 0.021) + i * 2) * 380));
-      life.update(t);
     },
   };
 }

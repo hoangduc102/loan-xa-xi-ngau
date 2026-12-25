@@ -43,7 +43,7 @@ export function createHud(kit: Kit) {
     const name = h('span', 'hname');
     const tag = h('span', 'tag');
     const num = h('b');
-    const token = h('div', 'token', [num, h('small', '', '%')]);
+    const token = h('div', 'token', [num], { title: 'Số càng to càng dễ văng' });
     const lives = h('div', 'dots lives', [], { role: 'img' });
     const chip = (picture: string, label: string, timed: boolean) => {
       const value = timed ? h('span', 'time', [h('i')]) : h('span', 'count');
@@ -62,7 +62,8 @@ export function createHud(kit: Kit) {
     const call = h('span');
     const energy = h('div', 'energy', [juice, call]);
     const cool = h('i');
-    const skill = h('div', 'cool', [cool, h('span', '', 'U')], { 'aria-hidden': 'true' });
+    const key = h('span', '', 'U');
+    const skill = h('div', 'cool', [cool, key], { 'aria-hidden': 'true' });
     const el = h('div', 'card', [
       h('div', 'face-tile', [p.el]),
       token,
@@ -70,7 +71,7 @@ export function createHud(kit: Kit) {
       h('div', 'chips', [weapon.el, chili.el, bun.el, guard.el, charm.el]),
     ], { role: 'group' });
     return {
-      el, p, name, tag, num, token, lives, weapon, chili, bun, guard, charm, juice, call, energy, cool, skill,
+      el, p, name, tag, num, token, lives, weapon, chili, bun, guard, charm, juice, call, energy, cool, skill, key,
       dmg: -1, left: -1, power: -1, ready: -1, kind: -1, char: '' as CharId | '', hat: 0,
     };
   });
@@ -80,6 +81,7 @@ export function createHud(kit: Kit) {
 
   let people: readonly Who[] = [];
   let mineIs = -1;
+  let palIs = -1;
   let count = 0;
 
   const timer = (c: Card['chili'], ticks: number, full: number) => {
@@ -96,7 +98,7 @@ export function createHud(kit: Kit) {
       const name = nameOf(st, people, i);
       say(c.name, name);
       c.el.style.setProperty('--tint', TINT[f.char]);
-      c.el.setAttribute('aria-label', i === mineIs ? `Bạn: ${name}` : name);
+      c.el.setAttribute('aria-label', i === mineIs && palIs < 0 ? `Bạn: ${name}` : name);
     }
     const dmg = Math.round(f.dmg);
     if (dmg !== c.dmg) {
@@ -155,9 +157,11 @@ export function createHud(kit: Kit) {
 
   return {
     el,
-    match(st: State, who: readonly Who[], me: number) {
+    /** `pal`: the second player at this keyboard, or -1. */
+    match(st: State, who: readonly Who[], me: number, pal: number) {
       people = who;
       mineIs = me;
+      palIs = pal;
       count = Math.min(st.fighters.length, cards.length);
       const teams = inTeams(st);
       el.className = `hud ${count > 2 ? 'crowd' : 'duel'}${teams ? ' teams' : ''}`;
@@ -165,16 +169,17 @@ export function createHud(kit: Kit) {
       for (let i = 0; i < count; i++) {
         const c = cards[i]!;
         const f = st.fighters[i]!;
-        const mine = i === me;
+        const mine = i === me || i === pal;
         const right = teams ? f.team !== 0 : i >= Math.ceil(count / 2);
-        const role = mine ? 'Bạn' : who[i]?.human ? '' : f.boss ? 'Trùm' : 'Máy';
+        const role = pal >= 0 && mine ? '' : mine ? 'Bạn' : who[i]?.human ? '' : f.boss ? 'Trùm' : 'Máy';
         sides[right ? 1 : 0].push(c.el);
         c.el.className = `card${right ? ' right' : ''}${mine ? ' mine' : ''}${f.boss ? ' boss' : ''} team-${f.team}`;
         c.tag.textContent = role;
         c.tag.className = `tag ${mine ? 'you' : 'bot'}`;
         c.tag.hidden = !role;
         c.skill.hidden = !mine; // the others' cooldown is their own business
-        c.call.textContent = mine ? 'Bấm I: tuyệt chiêu' : 'Coi chừng!';
+        c.call.textContent = !mine ? 'Coi chừng!' : i === me && pal >= 0 ? 'Bấm T: tuyệt chiêu' : 'Bấm I: tuyệt chiêu';
+        c.key.textContent = i === me && pal >= 0 ? 'R' : 'U';
         c.dmg = c.left = -1;
         c.char = '';
         c.hat = who[i]?.hat ?? 0;

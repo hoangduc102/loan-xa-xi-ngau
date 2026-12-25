@@ -21,8 +21,9 @@ const ROWS: readonly (readonly [string, (f: Fighter) => number])[] = [
 ];
 
 /** One friendly sentence from the player's own point of view. */
-function comment(st: State, who: readonly Who[], me: number): string {
+function comment(st: State, who: readonly Who[], me: number, pal: number): string {
   const my = st.fighters[me]!;
+  if (pal >= 0) return together(st, who, me, pal);
   const won = st.winner === my.team;
   const mate = st.fighters.findIndex((f, i) => i !== me && f.team === my.team);
   const giant = st.fighters.find((f) => f.boss);
@@ -44,6 +45,20 @@ function comment(st: State, who: readonly Who[], me: number): string {
     return top ? 'Bạn hạ gục nhiều nhất trận, chỉ thiếu chút may mắn.' : 'Không sao, ván sau mình gỡ lại.';
   }
   return st.fighters[1 - me]!.lives === 1 ? 'Tiếc quá, bạn chỉ còn kém một mạng thôi.' : 'Không sao, ván sau mình gỡ lại.';
+}
+
+/** The same for two people looking at one screen: never "you", both of them are. */
+function together(st: State, who: readonly Who[], me: number, pal: number): string {
+  const [a, b] = [st.fighters[me]!, st.fighters[pal]!];
+  if (a.team === b.team) {
+    const giant = st.fighters.find((f) => f.boss);
+    if (st.winner !== a.team) return giant ? `Trùm còn ${giant.lives} mạng. Hai người nhào vô lần nữa đi!` : 'Hụt mất rồi. Hai người đứng gần nhau hơn mà ra đòn đôi!';
+    return a.kos === b.kos ? 'Hai người chia đều công trạng, khỏi cãi nhau.' : `Công đầu thuộc về ${nameOf(st, who, a.kos > b.kos ? me : pal)}.`;
+  }
+  if (st.winner < 0) return 'Ngang tài ngang sức. Thêm ván nữa cho ra lẽ!';
+  if (st.winner !== a.team && st.winner !== b.team) return 'Hai người mải đánh nhau, để máy hốt trọn.';
+  const loser = st.winner === a.team ? pal : me;
+  return `${nameOf(st, who, loser)} đi rót nước mời người thắng nhé.`;
 }
 
 export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => void) {
@@ -95,20 +110,21 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
   return {
     el,
     buttons: () => all.filter((b) => !b.hidden),
-    show(st: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[]) {
+    show(st: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number, trial: boolean) {
       shown = { st, who, me, online, tower };
       const n = Math.min(st.fighters.length, sides.length);
       const teams = inTeams(st);
       const many = n > 2;
       const draw = st.winner < 0;
-      const won = st.winner === st.fighters[me]!.team;
+      // Two opponents at one screen: whoever won, somebody here did.
+      const won = !draw && (st.winner === st.fighters[me]!.team || (pal >= 0 && st.winner === st.fighters[pal]!.team));
       const winner = draw ? '' : sideOf(st, who, st.winner);
       title.textContent = draw ? 'Hòa nhau!' : `${winner} thắng!`;
       const words = draw ? ['Hòa nhau!'] : tower && won ? (tower.floor < tower.top ? [`Qua tầng ${tower.floor}!`] : ['Lên tới đỉnh!']) : [winner, 'thắng!'];
       headline.replaceChildren(sign(words, won ? 'won' : ''));
       line.textContent = tower && won
         ? (tower.floor < tower.top ? `Còn ${tower.top - tower.floor} tầng nữa là tới đỉnh tháp.` : `Hạ cả trùm trên đỉnh. Cả thảy ${tower.tries} lượt đánh.`)
-        : tower ? `Kẹt ở tầng ${tower.floor}. Đánh lại tầng này, không phải leo từ đầu.` : comment(st, who, me);
+        : tower ? `Kẹt ở tầng ${tower.floor}. Đánh lại tầng này, không phải leo từ đầu.` : comment(st, who, me, pal);
       stamp.hidden = !won;
       slips.replaceChildren(...earned.map((q) => h('p', 'slip-new', [h('b', '', 'Phiếu bé ngoan'), document.createTextNode(` ${q.text}. Được tặng: `), h('b', '', HATS[q.hat]?.name ?? 'một món đồ')])));
       slips.hidden = !earned.length;
@@ -121,9 +137,9 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
         const name = nameOf(st, who, i);
         say(side.name, name);
         side.name.title = name;
-        side.tag.textContent = i === me ? 'Bạn' : f.boss ? 'Trùm' : 'Máy';
+        side.tag.textContent = i === me && pal < 0 ? 'Bạn' : f.boss ? 'Trùm' : 'Máy';
         side.tag.className = `tag ${i === me ? 'you' : 'bot'}`;
-        side.tag.classList.toggle('none', i !== me && !!who[i]?.human);
+        side.tag.classList.toggle('none', (i !== me || pal >= 0) && !!who[i]?.human);
         side.el.className = `${i >= n / 2 ? 'right ' : ''}team-${f.team}`;
         side.tile.classList.toggle('top', top);
         side.tile.style.setProperty('--tint', TINT[f.char]);
@@ -152,6 +168,7 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
       again.hidden = online !== null && !online.host;
       wait.hidden = !again.hidden;
       change.hidden = online !== null;
+      say(change, trial ? 'Về xưởng' : 'Đổi nhân vật');
       room.hidden = online === null;
     },
     frame() {

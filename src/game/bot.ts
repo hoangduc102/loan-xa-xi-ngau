@@ -1,13 +1,15 @@
 // The computer player. It sees the same state a human sees and answers with the same
 // buttons, so it can never do anything a player cannot.
 
-import { CHARS, ENERGY_FULL, HEIGHT, SHOTS, WEAPONS } from './data.ts';
+import { CHARS, DUO_COST, ENERGY_FULL, HEIGHT, SHOTS, WEAPONS } from './data.ts';
+import { YARD } from './maps.ts';
 import type { Move } from './moves.ts';
-import { AIR_INDEX, moveOf, nearestFoe, scaleOf } from './sim.ts';
+import { AIR_INDEX, arena, canJoin, mateNear, moveOf, nearestFoe, scaleOf, trapAt } from './sim.ts';
 import {
   ATK, ATTACK, DEAD, DODGE, DOWN, DURIAN, EMOTE_SHIFT, FIGHT, FREE, JUMP, LEFT, MIX, OUT, RIGHT, SKILL, SPC, STUN, TEA, ULT, UP,
   type CharId, type Fighter, type Plat, type ShotKind, type State,
 } from './types.ts';
+import { beat, SPIKES, STOVE } from './yard.ts';
 
 export type Level = 0 | 1 | 2;
 /** Easy, normal, hard; 3 to 5 the same for giants. -1 is the training dummy, which only stands there. */
@@ -121,6 +123,9 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
   // A button only counts when it goes down, so let go for a tick between presses.
   const tap = (b: number) => (me.prev & b & (ATK | SPC | DODGE | JUMP) ? 0 : b);
 
+  // The world stands still for a teammate's ultimate: time to jump in.
+  if (s.ultT > 0) return canJoin(s, i) && rnd() < skill.ult * 0.8 ? ULT : 0;
+
   if (me.act === ATTACK) {
     const m = moveOf(me);
     const button = m.heavy ? SPC : ATK;
@@ -143,6 +148,16 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
 
   const foe = s.fighters[nearestFoe(s, i)];
   if (!foe) return 0;
+
+  if (level > 0) {
+    const flee = hot(s, me);
+    if (flee) return flee > 0 ? RIGHT : LEFT;
+  }
+  const mate = me.act === FREE && !(me.prev & ULT) && me.energy >= DUO_COST ? s.fighters[mateNear(s, i)] : undefined;
+  if (mate) {
+    // Answers a teammate who asks for a double ultimate, and asks for one now and then.
+    if (me.energy >= ENERGY_FULL ? mate.callT > 0 && rnd() < 0.05 + skill.ult : mate.energy >= ENERGY_FULL && rnd() < 0.012) return ULT;
+  }
 
   // Keep away from a ticking cake that is about to go off, unless it is ours to pass on.
   if (level > 0 && foe.bombT > 0 && foe.bombT < 100 && me.bombT === 0 && Math.abs(foe.x - me.x) < 330) {
@@ -179,6 +194,20 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
     }
   }
   return travel(s, me, mind, rnd, tap);
+}
+
+/** Standing where spikes or flames are about to come up: which way is out, or 0. */
+function hot(s: State, me: Fighter): number {
+  if (!s.yard || me.on < 0 || arena(s) !== YARD) return 0;
+  for (let n = 0; n < s.yard.traps.length; n++) {
+    const t = s.yard.traps[n]!;
+    if ((t.kind !== SPIKES && t.kind !== STOVE) || t.on !== me.on) continue;
+    const x = trapAt(s, n).x;
+    if (Math.abs(me.x - x) > 78 || beat(t, n, s.tick).phase === 'rest') continue;
+    const p = s.plats[me.on]!;
+    return me.x >= x ? (p.x1 - x > 90 ? 1 : -1) : x - p.x0 > 90 ? -1 : 1;
+  }
+  return 0;
 }
 
 /** Run from x, but not over the edge. */

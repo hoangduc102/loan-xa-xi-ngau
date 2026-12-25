@@ -62,7 +62,7 @@ for (const id of ids) {
     g.lineTo(x + 60, y);
     g.stroke();
     const f: Fighter = { ...createState([{ char: id, team: 0 }], 1).fighters[0]!, x: 0, ...over };
-    drawFighter(g, f, x, y, { t, sub: 0, won, hat: Number(q.get('hat') ?? 0), weapon: drawWeapon });
+    drawFighter(g, f, x, y, { t, sub: 0, won, hat: Number(q.get('hat') ?? 0), rim: '#FFF9EF', weapon: drawWeapon });
     g.fillStyle = '#4A2A57';
     g.font = '11px sans-serif';
     g.textAlign = 'center';

@@ -11,6 +11,7 @@
 // ?holes paints whatever the scenery does not cover in magenta.
 import { createWorld } from '../src/render/three/world.ts';
 import { createState, step } from '../src/game/sim.ts';
+import { tidy } from '/src/game/yard.ts';
 import { PLATS } from '../src/game/data.ts';
 
 import * as THREE from 'three';
@@ -46,7 +47,11 @@ const FRAMES = [
   ['trái thấp 21:9', 21 / 9, -900, 60, 0.56], ['phải cao 4:3', 4 / 3, 700, -430, 0.56], ['phải cao 21:9', 21 / 9, 700, -430, 0.56], ['trái', 16 / 9, -620, -60, 1], ['phải', 16 / 9, 620, -60, 1],
 ];
 const map = Number(q.get('map') ?? 0);
-const state = createState([{ char: 'meo', team: 0 }, { char: 'vit', team: 1 }], 1, map);
+const yard = q.has('yard') ? tidy({ name: 'Sân thử', scene: Number(q.get('scene') ?? 0), float: false, ice: false, // ?map=7&yard&scene=0..6
+  plats: [{ x0: -400, x1: 400, y: 0, h: 140 }, { x0: -900, x1: -560, y: 60, h: 700 }, { x0: 560, x1: 860, y: 40, h: 60 }, { x0: -340, x1: -140, y: -160, h: 0 },
+    { x0: 120, x1: 420, y: -200, h: 0, move: { dx: 0, dy: -100 } }, { x0: -80, x1: 40, y: -300, h: 0 }, { x0: 560, x1: 760, y: -140, h: 0, move: { dx: 160, dy: 0 } }],
+  traps: [0, 1, 2, 3, 4, 5].map((kind, i) => ({ kind, on: 0, x: 80 + i * 128, dir: i % 2 ? 1 : -1 })) }) : null;
+const state = createState([{ char: 'meo', team: 0 }, { char: 'vit', team: 1 }], 1, map, undefined, yard);
 for (let k = Number(q.get('tick') ?? 0); k > 0; k--) step(state, [], []);
 Object.assign(state, { map, mapFrom: Number(q.get('from') ?? map), mapK: Number(q.get('k') ?? 1) });
 for (const i of q.get('f')?.split(',').map(Number) ?? [0]) {

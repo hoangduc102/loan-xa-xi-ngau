@@ -3,7 +3,7 @@
 import type { Level } from '../game/bot.ts';
 import { CHAR_IDS, CHARS, SHOTS } from '../game/data.ts';
 import type { CharId } from '../game/types.ts';
-import { isMode, KINDS, saveChoice, type Choice } from './choice.ts';
+import { isMode, KINDS, LINES_2, saveChoice, type Choice } from './choice.ts';
 import { h, LEVELS, logo, say, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
 import { rulesInWords } from './rules.ts';
@@ -70,20 +70,52 @@ export function stub() {
 }
 const text = (x: string | Node): Node => (typeof x === 'string' ? document.createTextNode(x) : x);
 
-export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(): void; rules(): void; closet(): void }) {
+export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(): void; rules(): void; closet(): void; yards(): void }) {
   const about = stub();
-  const grid = kit.chars('grid', 6, (id) => {
-    pick.char = id;
+  const grid = kit.chars('grid', 6, (id, player) => {
+    if (player) pick.char2 = id;
+    else pick.char = id;
     about.tell(id);
+    turn.set(player);
+    grid.turn(player);
     saveChoice(pick);
   });
-  const caption = h('p', 'caption', [h('b'), h('span')], { 'aria-live': 'polite' });
+  // Two people at one keyboard: the second one gets a blue bottle cap. Not on phones (style.css).
+  const crowd = kit.radios('crowd-label', 'Mấy người chơi máy này', ['Một', 'Hai'], (i) => {
+    pick.players = i ? 2 : 1;
+    whose(i);
+    describe();
+    saveChoice(pick);
+  });
+  crowd.el.classList.add('crowd-pick');
+  const turn = kit.radios('turn-label', 'Đang chọn cho', ['Người 1', 'Người 2'], (i) => whose(i));
+  turn.el.classList.add('turn-pick');
+  const whose = (i: number) => {
+    turn.set(i);
+    grid.turn(i);
+    about.tell(i ? pick.char2 : pick.char);
+  };
+  const sides = h('button', 'swap', '', { type: 'button' });
+  sides.addEventListener('click', () => {
+    sides.blur();
+    kit.click();
+    pick.apart = !pick.apart;
+    describe();
+    saveChoice(pick);
+  });
+  const caption = h('p', 'caption', [h('b'), h('span'), sides], { 'aria-live': 'polite' });
   const describe = () => {
     const k = KINDS.find((x) => x.kind === pick.kind)!;
     say(caption.children[0] as HTMLElement, k.name);
-    caption.children[1]!.textContent = k.line;
+    const two = pick.players === 2;
+    caption.children[1]!.textContent = !two ? k.line : k.kind === '2v2' && pick.apart ? 'Hai người khác đội, mỗi người một máy theo phe' : LINES_2[k.kind];
+    sides.hidden = !two || k.kind !== '2v2';
+    sides.textContent = pick.apart ? 'Cho về chung đội' : 'Cho khác đội';
+    turn.el.hidden = !two;
+    grid.pal(two ? pick.char2 : null);
+    el.classList.toggle('two', two);
     // The tower gets harder by itself, and the dummy in training does as it is told.
-    level.el.classList.toggle('off', !isMode(pick.kind));
+    level.el.classList.toggle('off', !isMode(pick.kind) || (two && pick.kind === '1v1'));
     rules.classList.toggle('off', !isMode(pick.kind));
   };
   const mode = kit.radios('mode-label', 'Đổ mặt nào, chơi kiểu đó', KINDS.map((k) => k.name), (i) => {
@@ -109,6 +141,7 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
   const rules = tag('Luật chơi', rulesText, go.rules);
   const closetFace = kit.pic();
   const closet = tag('Tủ đồ', h('span', 'closet-face', [closetFace.el]), go.closet);
+  const yards = tag('Xây sân', h('span', '', 'Kéo bục, đặt bẫy'), go.yards);
   const news = h('i', 'news');
   news.hidden = true;
   closet.append(news);
@@ -116,11 +149,11 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
   const el = h('main', 'panel menu', [h('div', 'scroll', [
     h('h1', 'sr', 'Loạn Xạ Xí Ngầu'),
     h('header', 'title', [logo()]),
-    kit.soundButton('square'),
-    h('section', 'ticket', [grid.el, about.el]),
+    kit.fullButton('square'), kit.soundButton('square'), crowd.el,
+    h('section', 'ticket', [grid.el, turn.el, about.el]),
     h('section', 'setup', [
       mode.el, caption,
-      h('div', 'extras', [level.el, rules, closet]),
+      h('div', 'extras', [level.el, rules, yards, closet]),
     ]),
     h('div', 'go', [kit.button('', 'Rủ bạn', go.friends), kit.button('primary', 'Vào đánh', go.start)]),
     turnTip(),
@@ -135,7 +168,8 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
     news(on: boolean) { news.hidden = !on; },
     refresh() {
       grid.set(pick.char);
-      about.tell(pick.char);
+      crowd.set(pick.players - 1);
+      whose(0);
       mode.set(KINDS.findIndex((k) => k.kind === pick.kind));
       level.set(pick.level);
       rulesText.textContent = rulesInWords(pick.options);

@@ -75,7 +75,7 @@ function dropIn(s: State, i: number, inv: number): void {
 }
 
 export function createState(slots: Slot[], seed: number, map = 0, rules: Rules = DEFAULT_RULES, yard: Yard | null = null): State {
-  const plats = startPlats(map, yard);
+  const plats = layGround(map, yard);
   return {
     tick: 0,
     rng: seed >>> 0,
@@ -258,7 +258,8 @@ function scramble(inp: number, k: number): number {
 
 const ease = (k: number) => k * k * (3 - 2 * k);
 
-function startPlats(map: number, yard: Yard | null): Plat[] {
+/** The ground of an arena before anything has moved. */
+export function layGround(map: number, yard: Yard | null): Plat[] {
   const ground = mapDef(map, yard).ground;
   if (ground) {
     return ground.map((p) => {
@@ -286,7 +287,7 @@ function place(p: PlatDef, tick: number): [x: number, y: number] {
 
 /** Everybody lands on another arena: new ground, and a drop in from above for all. */
 function travel(s: State): void {
-  s.plats = startPlats(s.map, s.yard);
+  s.plats = layGround(s.map, s.yard);
   s.splitT = s.split = 0;
   s.crates = [];
   s.items = [];

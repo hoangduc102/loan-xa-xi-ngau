@@ -8,15 +8,22 @@
 // and trouble.ts are the screens, kit.ts the controls they share, dom.ts signs, dice and icons.
 
 import type { Brain, Level } from '../game/bot.ts';
+import type { Bench } from '../bench.ts';
+import { YARD } from '../game/maps.ts';
 import type { CharId, State } from '../game/types.ts';
+import { pack, type Yard } from '../game/yard.ts';
 import type { Mode, Options, RoomTrouble, RoomView, Who } from '../net/types.ts';
 import type { Quest } from '../progress.ts';
 import type { Mood } from '../render/contracts.ts';
-import { loadChoice, saveChoice, type Choice } from './choice.ts';
+import { canFill, shouldExplain, toggleFull } from '../fullscreen.ts';
+import { usingTouch } from '../touch.ts';
+import { keep } from '../yards.ts';
+import { isMode, loadChoice, saveChoice, type Choice } from './choice.ts';
 import { createCloset } from './closet.ts';
-import { DIRS, h, say, sign, still } from './dom.ts';
+import { DIRS, h, say as say2, sign, still } from './dom.ts';
 import { createEmotes } from './emotes.ts';
 import { createFriends } from './friends.ts';
+import { createFullHelp } from './full.ts';
 import { createHud } from './hud.ts';
 import { createKit } from './kit.ts';
 import { createLobby } from './lobby.ts';
@@ -25,8 +32,13 @@ import { createResult, type Tower } from './result.ts';
 import { createRules } from './rules.ts';
 import { createTraining, type Prop } from './training.ts';
 import { createTrouble } from './trouble.ts';
+import { createWorkshop } from './workshop.ts';
+import { createGift, createYards } from './yards.ts';
 
 export interface UiActions {
+  build(y: Yard | null, id: number | null): void; // open the workshop: an arena from the shed, or an empty lot
+  test(y: Yard, pick: Readonly<Choice>): void; // a quick match on what is being built
+  leaveBench(): void;
   start(pick: Readonly<Choice>): void; // offline: a match, the tower from the bottom, or training; also a rematch
   climb(): void; // next floor of the tower, or the same one again
   dummy(brain: Brain): void; // training: what the other one does
@@ -48,16 +60,20 @@ export interface UiActions {
 }
 
 export interface Ui {
+  /** The workshop. `id`: the arena's place in the shed, null for a new one. */
+  bench(b: Bench, id: number | null): void;
+  /** The page was opened with somebody's arena in its link. */
+  gift(y: Yard): void;
   menu(): void; // show the start screen
   /** Hides the screens and builds the HUD for 2 to 4 fighters; `me` is the player's index. */
-  match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean }): void;
+  match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean; pal: number; trial: Yard | null }): void;
   hud(s: State): void; // called every frame; touches the DOM only when a value changed
   ping(ms: number | null): void; // round trip time of an online match, null hides it
   countdown(text: string): void; // big word over the stage; '' hides it
   pause(on: boolean): void; // online the match goes on behind it
   /** Black bars and a way to skip while the last blow is shown again. */
   replay(on: boolean): void;
-  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[]): void;
+  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number): void;
   frame(t: number): void; // called every frame while a screen other than the match is visible
   invited(code: string): void; // opened through an invite link
   lobby(room: RoomView, link: string): void; // shows the lobby, or updates it in place
@@ -66,11 +82,15 @@ export interface Ui {
   toast(text: string): void; // short message, on any screen
 }
 
-type Screen = 'menu' | 'friends' | 'invited' | 'lobby' | 'match' | 'pause' | 'result';
+type Screen = 'bench' | 'menu' | 'friends' | 'invited' | 'lobby' | 'match' | 'pause' | 'result';
 
 export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boolean }): Ui {
   const pick = loadChoice();
-  const kit = createKit(a, opts.soundOn);
+  const kit = createKit(a, opts.soundOn, () => {
+    if (canFill()) void toggleFull(usingTouch());
+    else help.open();
+  });
+  const help = createFullHelp(kit);
   let screen: Screen = 'match';
   let online = false;
   let focusTimer = 0;
@@ -80,7 +100,9 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const start = () => {
     saveChoice(pick);
     drop();
-    a.start(pick);
+    // Phones that cannot do it by themselves: say once how the bars go away.
+    if (usingTouch() && shouldExplain()) help.open(() => a.start(pick));
+    else a.start(pick);
   };
   const host = () => {
     joining = null;
@@ -93,8 +115,23 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     a.join(code, pick);
   };
 
+  /** Fights in an arena of our own, in whatever kind of match was last chosen. */
+  const playYard = (code: string) => {
+    pick.options = { ...pick.options, map: YARD, yard: code };
+    if (!isMode(pick.kind)) pick.kind = pick.mode;
+    over();
+    start();
+  };
+  let trial: Yard | null = null; // the match on screen tries out what is on the workbench
+  const again = () => {
+    drop();
+    if (trial) a.test(trial, pick);
+    else start();
+  };
+
   const menu = createMenu(kit, pick, {
     start,
+    yards: () => dialog(yards),
     friends() {
       go('friends');
       friends.open();
@@ -107,7 +144,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   });
   /** Things opened on top of the menu. */
   const over = (): void => {
-    for (const d of [rules, closet]) d.el.hidden = true;
+    for (const d of [rules, closet, yards]) d.el.hidden = true;
     menu.el.inert = false;
     menu.refresh();
   };
@@ -122,7 +159,38 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     saveChoice(pick);
   }, over);
   const closet = createCloset(kit, pick, over);
-  for (const d of [rules, closet]) {
+  const say = (text: string) => trouble.toast(text);
+  const yards = createYards(kit, {
+    play: playYard,
+    edit(y, id) {
+      over();
+      a.build(y, id);
+    },
+    toast: say,
+  }, over);
+  const workshop = createWorkshop(kit, {
+    test(y) {
+      drop();
+      a.test(y, pick);
+    },
+    back() {
+      workshop.close();
+      a.leaveBench();
+    },
+    toast: say,
+  });
+  const gift = createGift(kit, {
+    play(y) {
+      keep(pack(y));
+      playYard(pack(y));
+    },
+    keep(y) {
+      say(keep(pack(y)) ? `Đã cất "${y.name}" vào kho` : 'Kho đầy rồi, xóa bớt sân cũ đã');
+      menu.refresh();
+    },
+  });
+  addEventListener('resize', () => { if (screen === 'bench') requestAnimationFrame(workshop.measure); });
+  for (const d of [rules, closet, yards]) {
     d.el.hidden = true;
     d.el.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') over();
@@ -141,7 +209,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   });
   const lobby = createLobby(kit, a, pick);
   const hud = createHud(kit);
-  const result = createResult(kit, a, pick, start);
+  const result = createResult(kit, a, pick, again);
   const trouble = createTrouble(kit, pick, (way) => {
     if (way === 'reload') return location.reload();
     setTrouble(null);
@@ -170,18 +238,18 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const leave = kit.button('', LEAVE, () => {
     if (sure) return a.quit();
     sure = true;
-    say(leave, 'Rời thật?');
+    say2(leave, 'Rời thật?');
     leave.classList.add('sure');
     leave.focus();
   });
   const unsure = () => {
     sure = false;
-    say(leave, LEAVE);
+    say2(leave, LEAVE);
     leave.classList.remove('sure');
   };
   const resume = kit.button('primary', 'Chơi tiếp', () => a.resume());
-  const offlineOnly = [kit.button('', 'Đánh lại từ đầu', start), kit.button('', 'Về màn hình chính', () => a.quit())];
-  const pauseButtons = [resume, ...offlineOnly, kit.soundButton(''), leave];
+  const offlineOnly = [kit.button('', 'Đánh lại từ đầu', again), kit.button('', 'Về màn hình chính', () => a.quit())];
+  const pauseButtons = [resume, ...offlineOnly, kit.soundButton(''), kit.fullButton(''), leave];
   const pauseName = h('h2', 'sr', '', { id: 'pause-title' });
   const pauseTitle = h('div', 'headline');
   const film = h('div', 'film', [h('b', '', 'Chiếu lại'), h('span', '', 'bấm nút nào cũng bỏ qua được')]);
@@ -192,12 +260,12 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     kit.guide(true),
   ], { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pause-title' })]);
 
-  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, training.el, emotes.el, bigEl, bigText, film, pauseEl, result.el, rules.el, closet.el, trouble.veil, trouble.pingEl, trouble.notes);
+  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, training.el, emotes.el, bigEl, bigText, film, pauseEl, result.el, rules.el, closet.el, yards.el, workshop.el, gift.el, help.el, trouble.veil, trouble.pingEl, trouble.notes);
 
   // ---- which screen
 
   const PANELS: readonly (readonly [Screen, HTMLElement])[] = [
-    ['menu', menu.el], ['friends', friends.el], ['invited', friends.invited], ['lobby', lobby.el], ['result', result.el],
+    ['menu', menu.el], ['friends', friends.el], ['invited', friends.invited], ['lobby', lobby.el], ['result', result.el], ['bench', workshop.el],
   ];
   function go(next: Screen): void {
     screen = next;
@@ -207,7 +275,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     film.hidden = true;
     if (hud.el.hidden) training.close();
     pauseEl.hidden = next !== 'pause';
-    root.classList.toggle('side', hud.el.hidden); // a panel covers the left part
+    root.classList.toggle('side', hud.el.hidden && next !== 'bench'); // a panel covers the left part
     clearTimeout(focusTimer);
   }
   function setTrouble(what: RoomTrouble | null): void {
@@ -222,14 +290,18 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   };
 
   window.addEventListener('keydown', (e) => {
+    if (screen === 'bench') {
+      if (workshop.key(e)) e.preventDefault();
+      return;
+    }
     if (screen === 'match' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) return e.preventDefault();
     if (e.defaultPrevented) return; // a choice group or a dialog took it
     const on = e.target instanceof HTMLElement ? e.target : document.body;
     const dir = DIRS[e.code];
     if (screen === 'menu') {
-      if (!rules.el.hidden || !closet.el.hidden) return;
-      if (dir) menu.move(dir[0], dir[1]);
+      if (!rules.el.hidden || !closet.el.hidden || !yards.el.hidden || !gift.el.hidden || !help.el.hidden) return;
+      if (dir) menu.move(dir[0], dir[1], pick.players === 2 && e.code.startsWith('Arrow') ? 1 : 0);
       else if (e.code === 'Enter' && !on.classList.contains('btn')) {
         a.click();
         start();
@@ -268,7 +340,10 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       if (!net) trouble.ping(null);
       go('match');
       drop();
-      hud.match(st, who, me);
+      trial = how.trial;
+      say2(offlineOnly[1]!, trial ? 'Về xưởng' : 'Về màn hình chính');
+      hud.match(st, who, me, how.pal);
+      root.classList.toggle('two', how.pal >= 0);
       if (how.training) training.open();
       else training.close();
     },
@@ -302,14 +377,23 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       else drop();
     },
 
-    result(st, who, me, net, tower, earned) {
+    result(st, who, me, net, tower, earned, pal) {
       countdown('');
       trouble.ping(null);
       if (earned.length) menu.news(true);
-      result.show(st, who, me, net, tower, earned);
+      result.show(st, who, me, net, tower, earned, pal, trial !== null);
       go('result');
       focusSoon(result.buttons()[0], 700);
     },
+
+    bench(b, id) {
+      countdown('');
+      setTrouble(null);
+      trial = null;
+      go('bench');
+      workshop.open(b, id ?? workshop.id);
+    },
+    gift: (y) => gift.open(y),
 
     invited(code) {
       countdown('');
@@ -337,9 +421,10 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     frame(t) {
       kit.now = t;
       if (trouble.stops) trouble.frame();
+      if (screen === 'bench') workshop.frame(t);
       if (screen === 'menu') {
         if (!closet.el.hidden) closet.frame();
-        else if (rules.el.hidden) menu.frame();
+        else if (rules.el.hidden && yards.el.hidden) menu.frame();
       }
       else if (screen === 'friends' || screen === 'invited') friends.frame(screen);
       else if (screen === 'lobby') lobby.frame();

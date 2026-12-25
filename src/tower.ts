@@ -17,21 +17,22 @@ export const FLOORS: readonly Floor[] = [
 
 export interface Climb { floor: number; tries: number }
 
-/** The match on a floor (1-5), and who thinks for whom. */
-export function towerMatch(char: CharId, hat: number, floor: number): { setup: MatchSetup; brains: Brain[] } {
+/** The match on a floor (1-5), and who thinks for whom. A friend at the same keyboard brings one more opponent along. */
+export function towerMatch(char: CharId, hat: number, floor: number, pal: CharId | null = null): { setup: MatchSetup; brains: Brain[] } {
   const f = FLOORS[floor - 1]!;
-  const pool = (f.boss ? BOSSES : CHAR_IDS).filter((c) => c !== char);
-  const foes: Slot[] = Array.from({ length: f.foes }, () => {
+  const pool = (f.boss ? BOSSES : CHAR_IDS).filter((c) => c !== char && c !== pal);
+  const foes: Slot[] = Array.from({ length: pal && !f.boss ? 2 : f.foes }, () => {
     const pick = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!;
-    return f.boss ? { char: pick, team: 1, boss: true, lives: 2 } : { char: pick, team: 1, lives: f.foes > 1 ? 2 : 3 };
+    return f.boss ? { char: pick, team: 1, boss: true, lives: pal ? 3 : 2 } : { char: pick, team: 1, lives: f.foes > 1 && !pal ? 2 : 3 };
   });
-  const slots = [{ char, team: 0 }, ...foes];
+  const people = pal ? 2 : 1;
+  const slots = [{ char, team: 0 }, ...(pal ? [{ char: pal, team: 0 }] : []), ...foes];
   return {
     setup: {
-      slots, me: 0, seed: Math.floor(Math.random() * 2 ** 32), map: f.map, yard: null,
-      who: slots.map((_, i) => ({ name: '', human: i === 0, you: i === 0, hat: i ? 0 : hat })),
+      slots, me: 0, pal: pal ? 1 : -1, seed: Math.floor(Math.random() * 2 ** 32), map: f.map, yard: null,
+      who: slots.map((_, i) => ({ name: pal && i < people ? `Người ${i + 1}` : '', human: i < people, you: i === 0, hat: i ? 0 : hat })),
       rules: { lives: 3, crates: 1, events: true, endless: false },
     },
-    brains: slots.map((_, i) => (i ? f.brain : 0)),
+    brains: slots.map((_, i) => (i < people ? 0 : f.brain)),
   };
 }

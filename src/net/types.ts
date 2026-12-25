@@ -100,6 +100,7 @@ export interface MatchSetup {
   slots: Slot[];
   who: Who[];
   me: number; // index of your fighter
+  pal?: number; // the second player at the same machine
   seed: number;
   map: number;
   yard: Yard | null;

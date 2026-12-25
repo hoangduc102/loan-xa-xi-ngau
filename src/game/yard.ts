@@ -30,7 +30,7 @@ export interface Yard {
 
 export const MAX_PLATS = 12;
 export const MAX_TRAPS = 10;
-export const NAME_LENGTH = 18;
+export const NAME_LENGTH = 20;
 /** Everything sits on this grid. */
 export const GRID = 20;
 /** Where things may stand, and how big they may be. */

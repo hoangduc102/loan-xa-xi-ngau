@@ -24,7 +24,16 @@ export interface Choice {
   options: Options;
   hat: number;
   name: string;
+  players: 1 | 2; // people at this keyboard
+  char2: CharId; // who the second one plays
+  apart: boolean; // in 2v2 the two are opponents instead of one team
 }
+
+/** What a kind of match means with two people at one keyboard. */
+export const LINES_2: Record<Kind, string> = {
+  train: 'Người 1 tập chiêu, Người 2 làm bù nhìn', '1v1': 'Hai người đấu tay đôi', boss: 'Hai người với một máy, đập con khổng lồ',
+  '2v2': 'Hai người một đội, đứng cạnh nhau ra đòn đôi', tower: 'Hai người cùng leo, mỗi tầng hai đối thủ', ffa: 'Hai người, hai máy, mạnh ai nấy đánh',
+};
 
 export const MAX_NAME = 14;
 const STORE = 'loan-xa-xi-ngau';
@@ -51,6 +60,9 @@ export function loadChoice(): Choice {
     mode: mode ?? '1v1',
     options: v.options ? readOptions(v.options) : DEFAULT_OPTIONS,
     hat: Number.isInteger(v.hat) && (v.hat as number) >= 0 ? (v.hat as number) : 0,
+    players: v.players === 2 ? 2 : 1,
+    char2: CHAR_IDS.find((id) => id === v.char2) ?? 'meo',
+    apart: v.apart === true,
     name: (typeof v.name === 'string' && cleanName(v.name)) || guest(),
   };
 }

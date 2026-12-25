@@ -25,12 +25,14 @@ const FAR = 9000;
 export const SKY = '#CDEBF6';
 
 /** The arenas after the cakes, by map number. Loaded one by one once the menu is up. */
-const ARENAS: Record<number, () => Promise<{ create(): Piece }>> = {
+const ARENAS: Record<number, () => Promise<{ create(): Piece; createBack(): Piece }>> = {
   3: () => import('./arenas/market.ts'),
   4: () => import('./arenas/roofs.ts'),
   5: () => import('./arenas/terraces.ts'),
   6: () => import('./arenas/cave.ts'),
 };
+/** Added to the number of a map: only its landscape, for home-made ground. */
+const BACK = 100;
 
 /** Light per map, same order as MAPS. The scenery tints its unlit parts to match. */
 const MOODS = [
@@ -105,6 +107,7 @@ function discard(root: THREE.Object3D): void {
 /**
  * Returns null when WebGL is not available; the caller then uses the flat 2D stage. A `frugal`
  * world, for phones, builds an arena when a match goes there and keeps no more than two.
+ * Landscapes for home-made ground are always built on demand, and never more than two are kept.
  */
 export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World | null {
   let renderer: THREE.WebGLRenderer;
@@ -138,62 +141,79 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
   let scenery: Piece | null = null;
   let cake: Piece | null = null;
   let crates: Piece | null = null;
-  const nextPart = (cakes: boolean): boolean => {
+  const nextPart = (land: boolean, cakes = land): boolean => {
     if (!crates) crates = settle(createCrates());
-    else if (cakes && !scenery) scenery = settle(createScenery());
+    else if (land && !scenery) scenery = settle(createScenery());
     else if (cakes && !cake) cake = settle(createPlatforms());
     else return false;
     return true;
   };
-  const makers = new Map<number, () => Piece>();
+  const makers = new Map<number, () => Piece>(); // by map number, landscapes from BACK on
   const arenas = new Map<number, Piece>(); // in the order they were last used
   const blocks = new Map<number, Piece>();
-  const arenaOf = (map: number): Piece => {
-    const make = makers.get(map);
-    let piece = arenas.get(map);
+  const drop = (piece: Piece) => {
+    scene.remove(piece.root);
+    discard(piece.root);
+  };
+  /** Null while its file is still on the way. */
+  const arenaOf = (key: number): Piece | null => {
+    const make = makers.get(key);
+    let piece = arenas.get(key);
     if (!piece && make) {
       try {
         piece = settle(make());
       } catch (e) {
-        console.warn('arena', map, e); // the blocks will do
-        makers.delete(map);
+        console.warn('arena', key, e); // the blocks will do
+        makers.delete(key);
       }
     }
-    if (!piece) {
-      piece = blocks.get(map) ?? settle(createBlocks(MAPS[map]!.ground ?? []));
-      blocks.set(map, piece);
-      return piece;
-    }
-    arenas.delete(map);
-    arenas.set(map, piece);
-    for (const [old, p] of arenas) {
-      if (!frugal || arenas.size <= 2) break;
+    if (!piece) return null;
+    arenas.delete(key);
+    arenas.set(key, piece);
+    const spare = [...arenas.keys()].filter((k) => frugal || k >= BACK);
+    for (const old of spare.slice(0, -2)) {
+      drop(arenas.get(old)!);
       arenas.delete(old);
-      scene.remove(p.root);
-      discard(p.root);
     }
     return piece;
   };
-  let yard: Yard | null = null;
-  let yardPiece: Piece | null = null;
-  const yardOf = (s: State): Piece => {
-    if (yardPiece && s.yard === yard) return yardPiece;
-    yard = s.yard;
-    return (yardPiece = settle(createBlocks(yard!.plats)));
+  const blocksOf = (map: number): Piece => {
+    const piece = blocks.get(map) ?? settle(createBlocks(MAPS[map]!.ground ?? []));
+    blocks.set(map, piece);
+    return piece;
   };
+  let makeYard: (() => Piece) | null = null;
+  let yard: Piece | null = null; // home-made ground; it follows the state by itself
+  let stand: { piece: Piece; of: Yard; size: string } | null = null; // plain blocks until its file has arrived
+  const yardOf = (s: State): Piece => {
+    if (!yard && makeYard) yard = settle(makeYard());
+    const size = yard ? '' : s.plats.map((p) => p.x1 - p.x0).join();
+    if (stand && (yard || stand.of !== s.yard || stand.size !== size)) {
+      drop(stand.piece);
+      stand = null;
+    }
+    if (yard) return yard;
+    stand ??= { piece: settle(createBlocks(s.plats)), of: s.yard!, size };
+    return stand.piece;
+  };
+  const landOf = (map: number, s: State): number => (map === YARD ? BACK + sceneOf(map, s.yard) : map);
   let shown: (Piece | null)[] = [];
   let at = -1;
   let own: Piece | null = null;
   /** Shows what belongs to this map and moves it. */
   const show = (map: number, t: number, s: State) => {
-    if (map === YARD) {
-      at = map;
-      own = yardOf(s);
-    } else if (map !== at || (map >= CAKE_MAPS && !arenas.has(map))) {
-      at = map;
-      own = map < CAKE_MAPS ? null : arenaOf(map);
+    const land = landOf(map, s);
+    const theirs = land % BACK >= CAKE_MAPS;
+    if (land !== at || (theirs && !own)) {
+      at = land;
+      own = theirs ? arenaOf(land) : null;
     }
-    const next = [arenas.has(map) ? null : scenery, own ?? cake, crates];
+    const ground = map === YARD ? yardOf(s) : theirs ? (own ? null : blocksOf(map)) : cake;
+    if (yard && !s.yard) { // that match is over
+      drop(yard);
+      yard = null;
+    }
+    const next = [own ?? scenery, ground, crates];
     if (next.some((p, i) => p !== shown[i])) {
       for (const p of shown) if (p) scene.remove(p.root);
       for (const p of next) if (p) scene.add(p.root);
@@ -210,7 +230,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
 
   let lit = '';
   const light = (s: State) => {
-    const key = `${s.mapFrom} ${s.map} ${s.mapK}`;
+    const key = `${s.mapFrom} ${s.map} ${s.mapK} ${s.yard?.scene}`;
     if (key === lit) return;
     lit = key;
     const [a, b] = [MOODS[sceneOf(s.mapFrom, s.yard)]!, MOODS[sceneOf(s.map, s.yard)]!];
@@ -246,7 +266,8 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       light(s);
       const map = arena(s);
-      nextPart(map < CAKE_MAPS || map === YARD || !makers.has(map));
+      const land = landOf(map, s);
+      nextPart(land % BACK < CAKE_MAPS || !makers.has(land), map < CAKE_MAPS);
       show(map, t, s);
       renderer.render(scene, camera);
     },
@@ -295,8 +316,12 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       };
       // The files first: they are small, and a ticket may ask for any arena soon.
       for (const [map, load] of Object.entries(ARENAS)) {
-        load().then(({ create }) => makers.set(Number(map), create), (e: unknown) => console.warn('arena', map, e));
+        load().then(({ create, createBack }) => {
+          makers.set(Number(map), create);
+          makers.set(BACK + Number(map), createBack);
+        }, (e: unknown) => console.warn('arena', map, e));
       }
+      import('./arenas/yard.ts').then((m) => { makeYard = m.createYard; }, (e: unknown) => console.warn('yard', e));
       if (frugal) return; // the ready-steady of a match is long enough to build one arena
       do await pause(60); while (nextPart(true));
       await warm(scenery!.root);
@@ -307,7 +332,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
         if (!makers.has(map)) continue;
         const known = arenas.has(map);
         const piece = arenaOf(map);
-        if (known) continue; // a match has already been there
+        if (known || !piece) continue; // a match has already been there
         await warm(piece.root);
       }
     },
