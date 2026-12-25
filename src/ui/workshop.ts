@@ -61,10 +61,10 @@ export function createWorkshop(kit: Kit, a: WorkshopActions) {
   const store = (): boolean => {
     if (!bench) return true;
     const code = pack(tidy(bench.yard)!);
-    if (code === saved) return true;
+    if (code === saved || (id === null && !bench.canUndo)) return true; // nothing was done to it yet
     const k = keep(code, id);
     if (!k) {
-      a.toast('Kho đầy rồi, xóa bớt sân cũ mới cất thêm được');
+      a.toast('Kho đầy rồi nên chưa cất được sân này. Gửi link cho mình để giữ lại, hoặc xóa bớt sân cũ');
       return false;
     }
     id = k.id;
@@ -88,8 +88,12 @@ export function createWorkshop(kit: Kit, a: WorkshopActions) {
     });
     return b;
   };
+  let warned = false; // the shed is full: leaving now would lose the arena, so that takes a second press
   const back = small('Về màn hình chính, sân được cất vào kho', ICONS.back, () => {
-    store();
+    if (!store() && !warned) {
+      warned = true;
+      return;
+    }
     a.back();
   });
   const undo = small('Lùi một bước', ICONS.undo, () => bench?.undo());
@@ -273,6 +277,7 @@ export function createWorkshop(kit: Kit, a: WorkshopActions) {
     open(b: Bench, at: number | null) {
       bench = b;
       id = at;
+      warned = false;
       saved = at === null ? '' : pack(tidy(b.yard)!);
       b.changed = refresh;
       refresh();

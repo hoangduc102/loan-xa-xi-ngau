@@ -725,7 +725,7 @@ function team(s: State, i: number, ev: Ev[]): void {
     }
     g.inv = Math.max(g.inv, 30);
     s.shots.push({
-      id: s.nextId++, kind: 'bigdice', owner: who, x: g.x, y: g.y - 150 * scaleOf(g), vx: (gap >= 0 ? 1 : -1) * clamp(Math.abs(gap) / 40, 4.5, 15), vy: -6,
+      id: s.nextId++, kind: 'bigdice', owner: who, x: g.x, y: g.y - 150 * scaleOf(g), vx: (gap >= 0 ? 1 : -1) * clamp(Math.abs(gap) / 40, 4.5, 15), vy: -6 - k * 2,
       dir: gap >= 0 ? 1 : -1, pw: (0.8 + throws[k]! * 0.1) * (twins ? 1.25 : 1), age: 0, n: throws[k]!, next: [],
     });
   });

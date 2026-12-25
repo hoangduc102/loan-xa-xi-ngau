@@ -181,7 +181,8 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   const fade = still ? Math.min(1, (age + 1) / 6, (1 - leave) * 1.5) : 1;
   g.globalAlpha = fade;
   g.save();
-  g.translate(w / 2, h * (wide ? 0.475 : 0.49));
+  const hand = usingTouch(); // the cards and the pause button are bigger there, compared to the picture
+  g.translate(w / 2, h * (wide ? (hand ? 0.51 : 0.485) : 0.54));
   g.lineJoin = g.lineCap = 'round';
 
   g.save();
@@ -211,7 +212,7 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   }
 
   const size = band * (wide ? 0.245 : 0.225);
-  const floor = wide ? band * 0.45 : band * 0.6;
+  const floor = band * (wide ? 0.45 : 0.55);
   const twins = Math.floor(s.pips / 6) === s.pips % 6 && age >= TWIN_AT;
   if (twins) {
     const open = outBack(clamp01((age - TWIN_AT + 1) / 9)) * (1 - clamp01(leave * 2.5));
@@ -224,8 +225,8 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   const name = (wide ? TITLE : TITLE_LOW)();
   const slam = still ? 1 : 1 + 0.9 * (1 - clamp01((age - 4) / 7)) ** 2;
   if (age >= 4 && leave < 0.9) {
-    const fit = wide ? Math.min((w * 0.37) / name.w, (band * 1.1) / name.h) : (w * 0.94) / name.w;
-    put(g, name, 0, (wide ? -band * 0.34 : -band * 0.68) - gone * h * 0.75, 0, fit * slam);
+    const fit = wide ? Math.min((w * 0.37) / name.w, (band * (hand ? 0.94 : 1.1)) / name.h) : (w * 0.88) / name.w;
+    put(g, name, 0, (wide ? -band * 0.34 : -band * 0.6) - gone * h * 0.75, 0, fit * slam);
   }
 
   // The dice come rolling in, each from its owner's side, and lie still with what the rules have thrown.
@@ -251,7 +252,7 @@ function banner(g: G, w: number, h: number, s: State, age: number, lead: number)
   if (twins && leave < 0.8) {
     const cry = TWINS();
     const fit = Math.min((w * 0.7) / cry.w, (band * 0.3) / cry.h);
-    put(g, cry, 0, floor + size * 1.68, still ? 0 : Math.sin(age * 0.35) * 0.03, fit * (still ? 1 : popIn(age - TWIN_AT)) * (1 - leave));
+    put(g, cry, 0, floor + size * (wide ? 1.68 : 1.58), still ? 0 : Math.sin(age * 0.35) * 0.03, fit * (still ? 1 : popIn(age - TWIN_AT)) * (1 - leave));
   }
   g.restore();
   g.globalAlpha = 1;

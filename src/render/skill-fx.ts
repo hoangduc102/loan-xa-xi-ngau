@@ -803,7 +803,7 @@ export function createSkillFx(): FxLayer {
   const bits: Bit[] = Array.from({ length: BITS }, () => ({ art: twinkles[0]!, x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 1, rot: 0, vr: 0, k: 1, age: 0, life: 0 }));
   const blasts: Blast[] = Array.from({ length: BLASTS }, () => ({ kind: 'mine' as ShotKind, x: 0, y: 0, r: 0, age: DONE, life: 0, n: 0 }));
   const cheers: Cheer[] = Array.from({ length: CHEERS }, () => ({ char: 'li' as CharId, who: 0, x: 0, y: 0, age: DONE }));
-  const ult = { char: 'li' as CharId, x: 0, y: 0, side: 1, age: DONE, thrown: false };
+  const ult = { char: 'li' as CharId, x: 0, y: 0, side: 1, age: DONE, thrown: false, ours: false };
   let nextBit = 0;
   let nextBlast = 0;
   let nextCheer = 0;
@@ -978,6 +978,7 @@ export function createSkillFx(): FxLayer {
           ult.side = s.fighters[e.who]?.face === -1 ? -1 : 1;
           ult.age = 0;
           ult.thrown = false;
+          ult.ours = isOurs(e.who);
           portrait.width = PORTRAIT_W;
           portrait.height = PORTRAIT_H;
           drawPortrait(portrait, e.char, 'atk', 0.5);
@@ -1054,8 +1055,9 @@ export function createSkillFx(): FxLayer {
         const t = THEMES[ult.char];
         const y = ult.y - 46;
         const turn = calm.matches ? 0 : a * 0.022;
-        const out = 150 + 290 * outCubic(clamp01((a + 1) / 16));
-        const hole = 440 * clamp01((a - 12) / (RAYS_LIFE - 12)) ** 1.4;
+        // Everybody else has to be seen through it: half as wide as it could be, and less for others.
+        const out = 120 + (ult.ours ? 170 : 110) * outCubic(clamp01((a + 1) / 16));
+        const hole = 290 * clamp01((a - 12) / (RAYS_LIFE - 12)) ** 1.4;
         const wide = 0.15 * (1 - v ** 3);
         rays(g, ult.x, y, 16, 20 + hole, out + hole * 0.35, wide, turn);
         stamp(g, t.accent, 4 * (1 - v) + 0.8, 6 * (1 - v) + 1);
