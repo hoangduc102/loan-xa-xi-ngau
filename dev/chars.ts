@@ -1,7 +1,10 @@
 // Contact sheet: /dev/chars.html?c=meo,vit&k=2 draws every pose of the given characters.
+// &only=basic|moves, &hat=3 puts an accessory on.
 import { CHARS as DATA, CHAR_IDS } from '../src/game/data.ts';
 import { ATTACK, STUN, type CharId, type Fighter } from '../src/game/types.ts';
-import { createState } from '../src/game/sim.ts';
+import { AIR_INDEX, createState, EXTRA_INDEX, SKILL_INDEX, ULT_INDEX } from '../src/game/sim.ts';
+import type { Move } from '../src/game/moves.ts';
+import { drawWeapon } from '../src/render/weapons.ts';
 import { drawFighter } from '../src/render/fighter.ts';
 
 const q = new URLSearchParams(location.search);
@@ -22,12 +25,19 @@ const basic: Shot[] = [
 ];
 
 for (const id of ids) {
-  const moves: Shot[] = DATA[id].moves.flatMap((m, i): Shot[] => {
-    const a = m.hits[0]?.a ?? m.shot!.f;
+  const c = DATA[id];
+  const all: [string, Move, number][] = [
+    ...c.moves.map((m, i): [string, Move, number] => [`${i}`, m, i]),
+    ...Object.entries(c.air ?? {}).map(([i, m]): [string, Move, number] => [`không trung ${i}`, m!, AIR_INDEX + Number(i)]),
+    ...(c.extra ?? []).map((m, i): [string, Move, number] => [`nối ${i}`, m, EXTRA_INDEX + i]),
+    ['kỹ năng', c.skill, SKILL_INDEX], ['tuyệt chiêu', c.ult, ULT_INDEX],
+  ];
+  const moves: Shot[] = all.flatMap(([slot, m, i]): Shot[] => {
+    const a = m.hits[0]?.a ?? m.shot?.f ?? m.cast?.f ?? m.gain?.f ?? 8;
     const last = m.hits.at(-1);
     return [
-      [`${m.name}: lấy đà`, { act: ATTACK, move: i, af: Math.round(a * 0.62) }],
-      [`${m.name}: ra đòn`, { act: ATTACK, move: i, af: last ? Math.round((last.a + last.b) / 2) : a + 1 }],
+      [`${slot} ${m.name}: đà`, { act: ATTACK, move: i, af: Math.round(a * 0.62), on: i >= AIR_INDEX && i < EXTRA_INDEX ? -1 : 0 }],
+      [`${slot} ${m.name}`, { act: ATTACK, move: i, af: last ? Math.round((last.a + last.b) / 2) : a + 1, on: i >= AIR_INDEX && i < EXTRA_INDEX ? -1 : 0 }],
     ];
   });
   const shots = only === 'basic' ? basic : only === 'moves' ? moves : [...basic, ...moves];
@@ -52,7 +62,7 @@ for (const id of ids) {
     g.lineTo(x + 60, y);
     g.stroke();
     const f: Fighter = { ...createState([{ char: id, team: 0 }], 1).fighters[0]!, x: 0, ...over };
-    drawFighter(g, f, x, y, { t, sub: 0, won, hammer: () => {} });
+    drawFighter(g, f, x, y, { t, sub: 0, won, hat: Number(q.get('hat') ?? 0), weapon: drawWeapon });
     g.fillStyle = '#4A2A57';
     g.font = '11px sans-serif';
     g.textAlign = 'center';

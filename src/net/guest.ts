@@ -28,6 +28,7 @@ export class GuestRoom {
   private readonly id: string;
   private name: string;
   private char: CharId;
+  private hat: number;
   private host: string | null = null;
   private lastHost: string | null = null;
   private over = false; // refused, kicked or left: nothing more to say
@@ -46,12 +47,13 @@ export class GuestRoom {
   private hash = 0;
   private askedAt = -1e9;
 
-  constructor(link: Link, code: string, id: string, name: string, char: CharId, on: GuestEvents, now: () => number = () => performance.now()) {
+  constructor(link: Link, code: string, id: string, name: string, char: CharId, hat: number, on: GuestEvents, now: () => number = () => performance.now()) {
     this.link = link;
     this.code = code;
     this.id = id;
     this.name = cleanName(name);
     this.char = char;
+    this.hat = hat;
     this.on = on;
     this.now = now;
     this.since = now();
@@ -61,17 +63,18 @@ export class GuestRoom {
   // ---- lobby
 
   onJoin(peer: string): void {
-    if (!this.over) this.say(peer, { t: 'hi', v: BUILD, id: this.id, name: this.name, char: this.char });
+    if (!this.over) this.say(peer, { t: 'hi', v: BUILD, id: this.id, name: this.name, char: this.char, hat: this.hat });
   }
 
   private say(peer: string | null, msg: ToHost): void {
     if (peer) this.link.send(peer, msg);
   }
 
-  setMe(name: string, char: CharId): void {
+  setMe(name: string, char: CharId, hat: number): void {
     this.name = cleanName(name);
     this.char = char;
-    this.say(this.host, { t: 'me', name: this.name, char });
+    this.hat = hat;
+    this.say(this.host, { t: 'me', name: this.name, char, hat });
   }
 
   sit(seat: number): void {
@@ -117,7 +120,7 @@ export class GuestRoom {
         this.on.trouble(null);
       }
       this.on.room({
-        code: this.code, host: false, mode: m.mode, level: m.level, playing: m.playing,
+        code: this.code, host: false, mode: m.mode, level: m.level, options: m.options, playing: m.playing,
         seats: m.seats.map((s, i) => ({ ...s, you: i === m.you })),
       });
     } else if (m.t === 'no') this.finish(m.why);
@@ -130,11 +133,11 @@ export class GuestRoom {
 
   private begin(id: number, setup: WireSetup, you: number): void {
     this.matchId = id;
-    this.match = new Prediction(createState(setup.slots, setup.seed, setup.map), you);
+    this.match = new Prediction(createState(setup.slots, setup.seed, setup.map, setup.rules), you);
     this.synced = false;
     this.cushion = 2;
     this.acc = this.got = this.hashAt = 0;
-    this.on.start({ ...setup, me: you, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === you })) });
+    this.on.start({ ...setup, me: you, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === you, hat: setup.hats[i]! })) });
   }
 
   // ---- match

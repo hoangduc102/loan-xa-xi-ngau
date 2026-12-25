@@ -1,7 +1,7 @@
 // Mì Giòn: a tiny walking bánh mì. One upright crusty roll is both head and body,
 // pickles and coriander sprout from the top as hair, the lower half is still in its paper.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;

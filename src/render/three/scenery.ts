@@ -408,8 +408,10 @@ export function createScenery(): Piece {
       const k = s.mapK * s.mapK * (3 - 2 * s.mapK);
       const m = mood.value;
       m.set(0, 0, 0);
-      m.setComponent(s.mapFrom, 1 - k);
-      m.setComponent(s.map, m.getComponent(s.map) + k);
+      // Only the three cakes have this landscape; for anything else it stands in by day.
+      const [from, to] = [s.mapFrom < 3 ? s.mapFrom : 0, s.map < 3 ? s.map : 0];
+      m.setComponent(from, 1 - k);
+      m.setComponent(to, m.getComponent(to) + k);
       applyTints();
       lamps.value = m.z + m.y * 0.4;
       stars.fade.value = m.z;

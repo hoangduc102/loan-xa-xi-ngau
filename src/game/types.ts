@@ -31,7 +31,7 @@ export const CHILI = 2;
 export const BUN = 3;
 export const DURIAN = 4;
 export const MIX = 5; // the picker's buttons are scrambled
-export const MASK = 6; // both players swap bodies
+export const MASK = 6; // trade characters with an opponent for the rest of the match
 export const BOMB = 7; // sticks to the picker, jumps to whoever they hit, then explodes
 export const KNIFE = 8; // cuts the main slab in two
 export const TICKET = 9; // rearranges the map
@@ -46,15 +46,32 @@ export const VINYL = 17; // the song drags, the opponents slow down
 export const ROOSTER = 18; // crows: the opponents jump out of their skin
 export const MIRROR = 19; // sends projectiles back
 export const MARBLES = 20; // a hail of glass marbles
+export const PAN = 21; // weapon: quick, clangs projectiles away
+export const ROD = 22; // weapon: fishing rod, hooks from afar
+export const GUN = 23; // weapon: water pistol
+export const BALLOON = 24; // floats
+export const ICECREAM = 25; // freezes the nearest opponent
+export const CHARM = 26; // the next fall costs no life
+export const CRACKER = 27; // a string of firecrackers trails behind
+export const ENERGY = 28; // ultimate ready at once
+export const SWITCH = 29; // trade places with the nearest opponent
+export const MORPH = 30; // turn into another character
 
-export type CharId = 'li' | 'na' | 'meo' | 'vit' | 'mon' | 'bot' | 'ma' | 'mi';
+export type CharId = 'li' | 'na' | 'meo' | 'vit' | 'mon' | 'bot' | 'ma' | 'mi'
+  | 'ngo' | 'coc' | 'rong' | 'cua' | 'roi' | 'ship' | 'phin' | 'chuon' | 'hoang';
 export type ShotKind = 'luffa' | 'egg' | 'slipper' | 'star' | 'paddle' | 'wisp' | 'chili'
   // skills
   | 'orbit' | 'mine' | 'duckling' | 'hair' | 'geyser' | 'goo' | 'leaf'
   // ultimates
   | 'bigslip' | 'firework' | 'bigluffa' | 'duck' | 'meteor' | 'beam' | 'spirit' | 'bigbread'
   // items and events
-  | 'marble' | 'buffalo';
+  | 'marble' | 'buffalo' | 'water' | 'cracker'
+  // more specials, skills and ultimates (see chars/*.ts)
+  | 'lantern' | 'hat' | 'dropegg' | 'quake' | 'crust' | 'tear' | 'butter'
+  | 'gust' | 'shout' | 'mud' | 'raincloud' | 'thunder' | 'fireball' | 'smoke' | 'pearl' | 'dragon'
+  | 'bubble' | 'megaclaw' | 'puppethead' | 'dummy' | 'string' | 'carp' | 'parcel' | 'scooter'
+  | 'puddle' | 'icecube' | 'flood' | 'dart' | 'twister' | 'minifly' | 'storm'
+  | 'spit' | 'stink' | 'tail' | 'booger' | 'stinkbomb';
 
 export interface Fighter {
   char: CharId;
@@ -87,7 +104,19 @@ export interface Fighter {
   bufT: number;
   dmg: number;
   lives: number;
-  hammer: number; // swings left
+  weapon: number; // 0 lollipop hammer, 1 frying pan, 2 fishing rod, 3 water pistol
+  hammer: number; // uses of the weapon left
+  charge: number; // ticks the current move has been held back
+  burnT: number;
+  rootT: number; // feet stuck
+  iceT: number; // frozen solid
+  guardT: number; // half damage, hard to move
+  balloonT: number;
+  crackT: number;
+  charm: number; // 1 = saved from the next fall
+  boss: number; // 1 = giant
+  emote: number; // 1..6 while emoteT runs
+  emoteT: number;
   chiliT: number;
   bunT: number;
   energy: number; // 0..100, full = ultimate ready
@@ -116,6 +145,7 @@ export interface Shot {
   vx: number;
   vy: number;
   dir: number;
+  pw: number; // strength of a charged shot, 1 = normal
   age: number; // negative while waiting for its turn in a volley
   n: number; // place in the volley
   next: number[]; // per fighter: age at which this shot may hit them again
@@ -132,6 +162,7 @@ export interface Plat {
 
 export interface Crate {
   id: number;
+  kind: number; // 0 ordinary, 1 golden (three items), 2 runs away on its own legs (two items)
   x: number;
   y: number;
   vy: number;
@@ -163,8 +194,8 @@ export interface State {
   mapK: number; // 0..1 on the way from mapFrom to map
   split: number; // 0..1 how far the slab halves are apart
   splitT: number;
-  swapT: number;
-  swapA: number; // the two fighters whose players have traded bodies
+  swapT: number; // only for show: souls are flying between these two
+  swapA: number;
   swapB: number;
   bandT: number;
   bandA: number;
@@ -177,6 +208,8 @@ export interface State {
   eventT: number; // ticks until the next surprise
   windT: number;
   windX: number; // 1 blows to the right, -1 to the left
+  darkT: number; // power cut
+  rules: Rules;
   crateT: number;
   fighters: Fighter[];
   shots: Shot[];
@@ -198,11 +231,23 @@ export type Ev =
   | { t: 'burst'; x: number; y: number; r: number; kind: ShotKind }
   | { t: 'tick' | 'pass'; x: number; y: number; who: number } // the bomb counts, the bomb changes owner
   | { t: 'map'; to: number }
-  | { t: 'warn'; what: 'buffalo' | 'wind'; dir: number } // a surprise is coming, moving towards dir
-  | { t: 'crow' | 'reflect'; x: number; y: number; who: number }
-  | { t: 'cut' | 'join' | 'swap' | 'unswap' | 'go' | 'over' };
+  | { t: 'warn'; what: 'buffalo' | 'wind' | 'gifts' | 'dark'; dir: number } // a surprise is coming, moving towards dir
+  | { t: 'crow' | 'reflect' | 'counter' | 'morph' | 'charm' | 'freeze' | 'thaw' | 'emote' | 'switch' | 'heal'; x: number; y: number; who: number }
+  | { t: 'cut' | 'join' | 'swap' | 'go' | 'over' | 'arrive' }; // arrive: everybody was just put down in another arena
 
 export interface Slot {
   char: CharId;
   team: number;
+  boss?: boolean; // giant, for the boss fight and the top of the tower
 }
+
+export interface Rules {
+  lives: number;
+  crates: number; // 0 none, 1 normal, 2 a lot
+  events: boolean; // buffalo, wind, power cut ...
+  endless: boolean; // training: nobody loses lives
+}
+
+/** Emotes travel with the buttons: a number 1..6 above the ten button bits. */
+export const EMOTE_SHIFT = 10;
+export const INPUT_MASK = (1 << 13) - 1;

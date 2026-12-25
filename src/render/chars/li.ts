@@ -1,7 +1,7 @@
 // Nhóc Lì: just out of bed, plaster on the nose, a honeycomb slipper on each hand.
 // The small drawing helpers exported here are shared with na.ts.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;

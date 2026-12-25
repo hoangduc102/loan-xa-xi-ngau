@@ -1,27 +1,68 @@
 // What the online room looks like to the rest of the game. No networking in here.
 
-import type { Level } from '../game/bot.ts';
-import type { CharId, Slot } from '../game/types.ts';
+import type { Brain, Level } from '../game/bot.ts';
+import { MAPS } from '../game/maps.ts';
+import type { CharId, Rules, Slot } from '../game/types.ts';
 
-export type Mode = '1v1' | '2v2' | 'ffa';
-export const MODES: readonly Mode[] = ['1v1', '2v2', 'ffa'];
-export const MODE_NAMES: Record<Mode, string> = { '1v1': '1 đấu 1', '2v2': '2 đấu 2', ffa: 'Loạn đả' };
-export const SEATS: Record<Mode, number> = { '1v1': 2, '2v2': 4, ffa: 4 };
+export type Mode = '1v1' | '2v2' | 'ffa' | 'boss';
+export const MODES: readonly Mode[] = ['1v1', '2v2', 'ffa', 'boss'];
+export const MODE_NAMES: Record<Mode, string> = { '1v1': '1 đấu 1', '2v2': '2 đấu 2', ffa: 'Loạn đả', boss: 'Đánh trùm' };
+/** Seats people can take. In a boss fight the giant comes on top of these. */
+export const SEATS: Record<Mode, number> = { '1v1': 2, '2v2': 4, ffa: 4, boss: 3 };
 
-/** Seats 0 and 1 against 2 and 3 in 2v2; otherwise everyone for themselves. */
-export const teamOf = (mode: Mode, seat: number): number => (mode === '2v2' ? (seat < 2 ? 0 : 1) : seat);
+/** Seats 0 and 1 against 2 and 3 in 2v2, all together against the giant, otherwise everyone for themselves. */
+export const teamOf = (mode: Mode, seat: number): number => (mode === '2v2' ? (seat < 2 ? 0 : 1) : mode === 'boss' ? 0 : seat);
+
+/** Who can come along as the giant. */
+export const BOSSES: readonly CharId[] = ['cua', 'mon', 'coc', 'rong', 'bot', 'ngo'];
+
+/** The fighters of a match: one per seat, and the giant if there is one. */
+export function lineup(mode: Mode, chars: readonly CharId[]): Slot[] {
+  const slots: Slot[] = chars.map((char, i) => ({ char, team: teamOf(mode, i) }));
+  if (mode !== 'boss') return slots;
+  const free = BOSSES.filter((c) => !chars.includes(c));
+  return [...slots, { char: free[Math.floor(Math.random() * free.length)]!, team: 1, boss: true }];
+}
+
+/** The computer behind a fighter: giants have a mind of their own. */
+export const brainOf = (slot: Slot, level: Level): Brain => (slot.boss ? 3 : level);
+
+/** What the host, or a player alone, can set up before a match. */
+export interface Options {
+  lives: 1 | 3 | 5;
+  crates: 0 | 1 | 2; // none, normal, a lot
+  events: boolean;
+  map: number; // -1: a random one
+}
+export const DEFAULT_OPTIONS: Options = { lives: 3, crates: 1, events: true, map: -1 };
+export const rulesOf = (o: Options): Rules => ({ lives: o.lives, crates: o.crates, events: o.events, endless: false });
+export const mapOf = (o: Options): number => (o.map >= 0 && o.map < MAPS.length ? o.map : Math.floor(Math.random() * MAPS.length));
+
+/** Shape check for options that were stored or sent. */
+export function readOptions(v: unknown): Options {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  const d = DEFAULT_OPTIONS;
+  return {
+    lives: o['lives'] === 1 || o['lives'] === 5 ? o['lives'] : d.lives,
+    crates: o['crates'] === 0 || o['crates'] === 2 ? o['crates'] : d.crates,
+    events: typeof o['events'] === 'boolean' ? o['events'] : d.events,
+    map: Number.isInteger(o['map']) && (o['map'] as number) >= -1 && (o['map'] as number) < MAPS.length ? (o['map'] as number) : d.map,
+  };
+}
 
 /** Who is behind each fighter of a match, same order as State.fighters. */
 export interface Who {
   name: string;
   human: boolean;
   you: boolean;
+  hat: number; // accessory they wear, 0 for none
 }
 
 export interface Seat {
   human: boolean; // false: the computer fills this seat
   name: string;
   char: CharId;
+  hat: number;
   you: boolean;
   host: boolean;
   online: boolean; // false: lost the connection, the computer plays on for them
@@ -32,6 +73,7 @@ export interface RoomView {
   host: boolean; // you are the host
   mode: Mode;
   level: Level; // of the computers filling empty seats
+  options: Options;
   seats: Seat[];
   playing: boolean; // a match is running and you are not in it (you joined late)
 }
@@ -52,4 +94,5 @@ export interface MatchSetup {
   me: number; // index of your fighter
   seed: number;
   map: number;
+  rules: Rules;
 }

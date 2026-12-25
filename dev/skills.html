@@ -129,7 +129,7 @@ const at = (fx, ev, age, z, oy, char = 'li') => (g, cw, ch) => {
   g.translate(cw / z / 2, (ch / z) * oy);
   if (ev.kind !== 'firework') floorAt(g, ev.t === 'burst' ? 30 : 0, -2000, 2000);
   fx.under(g, s, age / 60);
-  if (ev.t !== 'burst') drawFighter(g, s.fighters[0], 0, 0, { t: 0.4, sub: 0, won: false, hammer: drawHammer });
+  if (ev.t !== 'burst') drawFighter(g, s.fighters[0], 0, 0, { t: 0.4, sub: 0, won: false, hat: 0, weapon: (g, k, t) => drawHammer(g, t) });
   fx.over(g, s, age / 60);
   return s;
 };
@@ -192,7 +192,7 @@ function scenes(fx) {
     for (const p of s.plats) floorAt(g, p.y, p.x0, p.x1);
     const t = s.tick / 60;
     fx.under(g, s, t);
-    for (const f of s.fighters) drawFighter(g, f, f.x, f.y, { t, sub: 0, won: false, hammer: drawHammer });
+    for (const f of s.fighters) drawFighter(g, f, f.x, f.y, { t, sub: 0, won: false, hat: 0, weapon: (g, k, t) => drawHammer(g, t) });
     for (const o of s.shots) drawSkillShot(g, o, t, s);
     fx.over(g, s, t);
   };

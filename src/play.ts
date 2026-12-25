@@ -1,7 +1,7 @@
 // The three ways a match can run: here against the computer, here as the host of a room, or
 // on a friend's machine with us as a guest. The rest of the game only sees `Play`.
 
-import { newMind, think, type BotMind, type Level } from './game/bot.ts';
+import { newMind, think, type BotMind, type Brain } from './game/bot.ts';
 import { createState, step } from './game/sim.ts';
 import type { Ev, State } from './game/types.ts';
 import type { GuestRoom } from './net/guest.ts';
@@ -44,7 +44,8 @@ class Trail {
   settle(s: State, ev: readonly Ev[], from: number): void {
     for (let i = from; i < ev.length; i++) {
       const e = ev[i]!;
-      if (e.t !== 'respawn') continue;
+      if (e.t === 'arrive' || e.t === 'swap' || e.t === 'switch') this.note(s);
+      if (e.t !== 'respawn' && e.t !== 'charm') continue;
       this.x[e.who] = s.fighters[e.who]!.x;
       this.y[e.who] = s.fighters[e.who]!.y;
     }
@@ -59,17 +60,18 @@ export class LocalPlay implements Play {
   readonly slipY = null;
   speed = 1; // below 1: slow motion
   alpha = 1;
-  private readonly level: Level;
+  /** One computer mind per fighter; the training room changes them on the fly. */
+  brains: Brain[];
   private readonly minds: BotMind[];
   private readonly trail = new Trail();
   private acc = 0;
   private pace = TICK;
 
-  constructor(setup: MatchSetup, level: Level) {
-    this.state = createState(setup.slots, setup.seed, setup.map);
+  constructor(setup: MatchSetup, brains: Brain[]) {
+    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules);
     this.me = setup.me;
     this.who = setup.who;
-    this.level = level;
+    this.brains = brains;
     this.minds = setup.slots.map(() => newMind());
     this.trail.note(this.state);
   }
@@ -81,7 +83,7 @@ export class LocalPlay implements Play {
   tick(read: () => number, ev: Ev[]): void {
     const s = this.state;
     this.trail.note(s);
-    const inputs = s.fighters.map((_, i) => (i === this.me ? read() : think(s, i, this.level, this.minds[i]!, Math.random)));
+    const inputs = s.fighters.map((_, i) => (i === this.me ? read() : think(s, i, this.brains[i]!, this.minds[i]!, Math.random)));
     const from = ev.length;
     step(s, inputs, ev);
     this.trail.settle(s, ev, from);

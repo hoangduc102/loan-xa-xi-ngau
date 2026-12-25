@@ -131,6 +131,15 @@ const THEMES: Record<CharId, Theme> = {
   bot: theme('bot', 5, [rice, steamPuff[0]!, twinkles[3]!]),
   ma: theme('ma', 6, [puffs[0]!, puffs[1]!, ghosts[2]!]),
   mi: theme('mi', 7, [coriander, carrot, cucumber]),
+  ngo: theme('ngo', 0, [feather, flower]),
+  coc: theme('coc', 1, [stars[0]!, puffs[0]!]),
+  rong: theme('rong', 2, [twinkles[3]!, stars[1]!]),
+  cua: theme('cua', 3, [puffs[0]!, stars[0]!]),
+  roi: theme('roi', 4, [ribbon[1]!, stars[1]!]),
+  ship: theme('ship', 5, [twinkles[3]!, stars[0]!]),
+  phin: theme('phin', 6, [steamPuff[0]!, twinkles[3]!]),
+  chuon: theme('chuon', 7, [feather, puffs[1]!]),
+  hoang: theme('hoang', 0, [puffs[0]!, flower]),
 };
 
 // ---------------------------------------------------------------- lettering

@@ -1,6 +1,6 @@
 // Mãng Cầu: custard-apple hair buns, pink áo bà ba, wooden clogs and a star lantern.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
 import { aim, clamp, curve, dot, elbow, inked, mix, shinyEye, starPath, swirlEye, swoosh } from './li.ts';
 

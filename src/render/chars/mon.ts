@@ -1,6 +1,6 @@
 // Ú Chôm: a big soft monster made of a rambutan. Head and body are one hairy ball.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, INK_W, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;

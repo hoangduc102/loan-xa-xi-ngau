@@ -5,15 +5,18 @@
 // replay or roll back ticks later without touching these rules.
 
 import {
-  BAND_LENGTH, BAND_TICKS, EVENT_WARNING, MIRROR_TICKS, WIND_TICKS, BLAST, BOMB_RADIUS, BOMB_TICKS, BUFF_TICKS, BUN_SCALE, CHARS, DANCE_TICKS, DRAG_TICKS,
-  DURIAN_FUSE, DURIAN_RADIUS, ENERGY_FULL, HALF_W, HAMMER_MOVE, HAMMER_USES, HEIGHT, ITEM_WEIGHTS, LAYOUTS, LIVES,
-  MAGNET_TICKS, MAP_TICKS, MIX_TICKS, MOON_GRAVITY, OIL_TICKS, PARTY_TICKS, PLATS, SHOTS, SKILL_COOLDOWN, SPLIT_GAP,
-  SPLIT_TICKS, SWAP_TICKS, TINY_SCALE, TINY_TICKS, ULT_FREEZE, type Hit, type Move, type ShotSpec,
+  BALLOON_TICKS, BAND_LENGTH, BAND_TICKS, BLAST, BOMB_RADIUS, BOMB_TICKS, BUFF_TICKS, BUN_SCALE, BURN_EVERY, CHARS, CRACK_TICKS,
+  DANCE_TICKS, DARK_TICKS, DEFAULT_RULES, DRAG_TICKS, DURIAN_FUSE, DURIAN_RADIUS, ENERGY_FULL, EVENT_WARNING, HALF_W, HEIGHT,
+  ICE_TICKS, ITEM_WEIGHTS, LAYOUTS, MAGNET_TICKS, MAP_TICKS, MIRROR_TICKS, MIX_TICKS, OIL_TICKS, PARTY_TICKS, PLATS, SHOTS, SKILL_COOLDOWN, SPLIT_GAP,
+  SPLIT_TICKS, SWAP_TICKS, TINY_SCALE, TINY_TICKS, ULT_FREEZE, WEAPONS, WEAPON_USES, WIND_TICKS, type ShotSpec,
 } from './data.ts';
+import { CAKE_MAPS, drift as drifted, MAPS, type PlatDef } from './maps.ts';
+import type { Hit, Move } from './moves.ts';
 import {
-  ATK, ATTACK, BAND, BOMB, BUN, CHILI, DEAD, DODGE, DODGING, DOWN, DURIAN, FIGHT, FREE, HAMMER, JUMP, KNIFE, LEFT, LEMON,
-  LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, OIL, ROOSTER, OUT, OVER, READY, RIGHT, SKILL, SPC, SPEAKER, STUN, TAPE, TEA, TICKET, ULT, UP, VINYL,
-  type Crate, type Ev, type Fighter, type Item, type Plat, type Shot, type ShotKind, type Slot, type State,
+  ATK, ATTACK, BALLOON, BAND, BOMB, BUN, CHARM, CHILI, CRACKER, DEAD, DODGE, DODGING, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE,
+  GUN, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE, LEFT, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, MORPH, OIL, OUT, OVER, PAN,
+  READY, RIGHT, ROD, ROOSTER, SKILL, SPC, SPEAKER, STUN, SWITCH, TAPE, TEA, TICKET, ULT, UP, VINYL,
+  type CharId, type Crate, type Ev, type Fighter, type Item, type Plat, type Rules, type Shot, type ShotKind, type Slot, type State,
 } from './types.ts';
 
 const GRAVITY = 0.6;
@@ -30,6 +33,10 @@ const CRATE_R = 32;
 const HAMMER_INDEX = 8;
 export const SKILL_INDEX = 9;
 export const ULT_INDEX = 10;
+/** 11-18: the air versions of moves 0-7. From 19 on: follow-ups and counters. */
+export const AIR_INDEX = 11;
+export const EXTRA_INDEX = 19;
+const BOSS_SCALE = 1.75;
 const MAX_CRATES = 6;
 const ACTIONS = ATK | SPC | DODGE | JUMP | SKILL | ULT;
 const MAIN = PLATS[0]!;
@@ -37,9 +44,37 @@ const MAIN = PLATS[0]!;
 const RING = [[1, 0], [0.7071, -0.7071], [0, -1], [-0.7071, -0.7071], [-1, 0], [-0.7071, 0.7071], [0, 1], [0.7071, 0.7071]] as const;
 /** Starting places from left to right; the first half of the fighters stands on the left. */
 const SPAWN_X: Record<number, readonly number[]> = { 2: [-300, 300], 3: [-380, 0, 380], 4: [-440, -230, 230, 440] };
-const spawnX = (i: number, count: number): number => SPAWN_X[count]?.[i] ?? 0;
 
-export function createState(slots: Slot[], seed: number, map = 0): State {
+/** Where fighter i of `count` starts: the solid ground closest to their usual place. */
+function spot(plats: readonly Plat[], i: number, count: number, squeeze = 1): { x: number; on: number } {
+  const want = (SPAWN_X[count]?.[i] ?? 0) * squeeze;
+  let best = { x: want, on: 0 };
+  let near = Infinity;
+  plats.forEach((p, on) => {
+    if (p.h === 0) return;
+    const x = clamp(want, p.x0 + 40, p.x1 - 40);
+    if (Math.abs(x - want) < near) {
+      near = Math.abs(x - want);
+      best = { x, on };
+    }
+  });
+  return best;
+}
+
+/** Drops somebody in from above, clear of whatever they were doing. */
+function dropIn(s: State, i: number, inv: number): void {
+  const f = s.fighters[i]!;
+  f.x = spot(s.plats, i, s.fighters.length, 0.6).x;
+  f.y = MAPS[s.map]!.spawnY;
+  f.vx = f.vy = f.stun = f.stop = f.rec = f.airDodge = f.fast = f.hop = f.drop = f.combo = 0;
+  f.act = FREE;
+  f.on = -1;
+  f.jumps = CHARS[f.char].airJumps;
+  f.inv = Math.max(f.inv, inv);
+}
+
+export function createState(slots: Slot[], seed: number, map = 0, rules: Rules = DEFAULT_RULES): State {
+  const plats = startPlats(map);
   return {
     tick: 0,
     rng: seed >>> 0,
@@ -48,7 +83,7 @@ export function createState(slots: Slot[], seed: number, map = 0): State {
     phaseT: 0,
     winner: -1,
     crateT: 200,
-    plats: startPlats(map),
+    plats,
     map,
     mapFrom: map,
     mapK: 1,
@@ -68,19 +103,22 @@ export function createState(slots: Slot[], seed: number, map = 0): State {
     eventT: 1300,
     windT: 0,
     windX: 1,
-    fighters: slots.map((s, i) => newFighter(s, spawnX(i, slots.length))),
+    darkT: 0,
+    rules: { ...rules },
+    fighters: slots.map((s, i) => newFighter(s, spot(plats, i, slots.length), plats, rules)),
     shots: [],
     crates: [],
     items: [],
   };
 }
 
-function newFighter(s: Slot, x: number): Fighter {
+function newFighter(s: Slot, at: { x: number; on: number }, plats: readonly Plat[], rules: Rules): Fighter {
   return {
-    char: s.char, team: s.team, x, y: 0, vx: 0, vy: 0, face: x < 0 ? 1 : -1, on: 0,
+    char: s.char, team: s.team, x: at.x, y: plats[at.on]!.y, vx: 0, vy: 0, face: at.x < 0 ? 1 : -1, on: at.on,
     jumps: CHARS[s.char].airJumps, coyote: 0, hop: 0, fast: 0, drop: 0, downT: 0, rec: 0, airDodge: 0,
     act: FREE, af: 0, move: 0, mask: 0, stun: 0, combo: 0, stop: 0, inv: 0, dodgeCd: 0,
-    prev: 0, buf: 0, bufT: 0, dmg: 0, lives: LIVES, hammer: 0, chiliT: 0, bunT: 0,
+    prev: 0, buf: 0, bufT: 0, dmg: 0, lives: rules.lives + (s.boss ? 1 : 0), weapon: 0, hammer: 0, chiliT: 0, bunT: 0,
+    charge: 0, burnT: 0, rootT: 0, iceT: 0, guardT: 0, balloonT: 0, crackT: 0, charm: 0, boss: s.boss ? 1 : 0, emote: 0, emoteT: 0,
     energy: 0, skillCd: 0, mixT: 0, mixK: 1, bombT: 0, danceT: 0, tinyT: 0, slowT: 0, magnetT: 0, mirrorT: 0, last: -1, lastT: 0,
     kos: 0, dealt: 0, opened: 0,
   };
@@ -99,14 +137,15 @@ export function cloneState(s: State): State {
 
 export function moveOf(f: Fighter): Move {
   const c = CHARS[f.char];
-  if (f.move === HAMMER_INDEX) return HAMMER_MOVE;
-  return f.move === SKILL_INDEX ? c.skill : f.move === ULT_INDEX ? c.ult : c.moves[f.move]!;
+  if (f.move < HAMMER_INDEX) return c.moves[f.move]!;
+  if (f.move === HAMMER_INDEX) return WEAPONS[f.weapon]!;
+  if (f.move === SKILL_INDEX) return c.skill;
+  if (f.move === ULT_INDEX) return c.ult;
+  return (f.move < EXTRA_INDEX ? c.air?.[f.move - AIR_INDEX] : c.extra?.[f.move - EXTRA_INDEX]) ?? c.moves[0]!;
 }
 export const scaleOf = (f: Fighter): number =>
-  CHARS[f.char].size * (f.bunT > 0 ? BUN_SCALE : 1) * (f.tinyT > 0 ? TINY_SCALE : 1);
-/** Whose body player `i` is steering: their own, unless the mask has swapped them. */
-export const bodyOf = (s: State, i: number): number =>
-  s.swapT <= 0 ? i : i === s.swapA ? s.swapB : i === s.swapB ? s.swapA : i;
+  CHARS[f.char].size * (f.bunT > 0 && !f.boss ? BUN_SCALE : 1) * (f.tinyT > 0 ? TINY_SCALE : 1) * (f.boss ? BOSS_SCALE : 1);
+const weightOf = (f: Fighter): number => CHARS[f.char].weight * (f.boss ? 1.75 : 1);
 
 /** Index of the closest living opponent, -1 if there is none. */
 export function nearestFoe(s: State, i: number): number {
@@ -154,16 +193,19 @@ export function step(s: State, inputs: readonly number[], ev: Ev[]): void {
   if (s.oilT > 0) s.oilT--;
   if (s.partyT > 0) s.partyT--;
   if (s.dragT > 0) s.dragT--;
-  if (s.swapT > 0 && --s.swapT === 0) ev.push({ t: 'unswap' });
+  if (s.swapT > 0) s.swapT--;
+  if (s.darkT > 0) s.darkT--;
   if (s.bandT > 0) s.bandT--;
   if (s.windT > 0) s.windT--;
-  if (s.phase === FIGHT && --s.eventT <= 0) surprise(s, ev);
+  if (s.phase === FIGHT && s.rules.events && --s.eventT <= 0) surprise(s, ev);
 
   for (let i = 0; i < s.fighters.length; i++) {
     const f = s.fighters[i]!;
-    let inp = s.phase === FIGHT ? (inputs[bodyOf(s, i)] ?? 0) : 0;
+    const raw = (inputs[i] ?? 0) & INPUT_MASK;
+    express(f, i, raw >> EMOTE_SHIFT, ev);
+    let inp = s.phase === FIGHT ? raw & ((1 << EMOTE_SHIFT) - 1) : 0;
     if (f.mixT > 0) inp = scramble(inp, f.mixK);
-    if (f.danceT > 0) inp = 0;
+    if (f.danceT > 0 || f.iceT > 0) inp = 0;
     stepFighter(s, i, inp, ev);
   }
   stepBombs(s, ev);
@@ -174,6 +216,15 @@ export function step(s: State, inputs: readonly number[], ev: Ev[]): void {
   resolveAttacks(s, ev);
   checkBlast(s, ev);
   if (s.phase === FIGHT) checkWinner(s, ev);
+}
+
+/** Speech bubbles. A new one has to wait until the last is nearly gone. */
+function express(f: Fighter, i: number, n: number, ev: Ev[]): void {
+  if (f.emoteT > 0) f.emoteT--;
+  if (n < 1 || n > 6 || f.emoteT > 40 || !isUp(f)) return;
+  f.emote = n;
+  f.emoteT = 110;
+  ev.push({ t: 'emote', x: f.x, y: f.y, who: i });
 }
 
 /** Left is right, and the attack, special and dodge buttons trade places. */
@@ -193,6 +244,13 @@ function scramble(inp: number, k: number): number {
 const ease = (k: number) => k * k * (3 - 2 * k);
 
 function startPlats(map: number): Plat[] {
+  const ground = MAPS[map]!.ground;
+  if (ground) {
+    return ground.map((p) => {
+      const [x, y] = place(p, 0);
+      return { x0: x, x1: x + p.x1 - p.x0, y, h: p.h, vx: 0, vy: 0 };
+    });
+  }
   const mid = (MAIN.x0 + MAIN.x1) / 2;
   const still = { vx: 0, vy: 0 };
   const list: Plat[] = PLATS.map((p, i) => {
@@ -205,6 +263,24 @@ function startPlats(map: number): Plat[] {
   return list;
 }
 
+/** Left edge and height of a platform at a tick. */
+function place(p: PlatDef, tick: number): [x: number, y: number] {
+  const k = drifted(p, tick);
+  return [p.x0 + (p.move?.dx ?? 0) * k, p.y + (p.move?.dy ?? 0) * k];
+}
+
+/** Everybody lands on another arena: new ground, and a drop in from above for all. */
+function travel(s: State): void {
+  s.plats = startPlats(s.map);
+  s.splitT = s.split = 0;
+  s.crates = [];
+  s.items = [];
+  s.shots = s.shots.filter((o) => o.age < 0 || SHOTS[o.kind].follow);
+  s.fighters.forEach((f, i) => {
+    if (isUp(f)) dropIn(s, i, 80);
+  });
+}
+
 function movePlat(p: Plat, x0: number, y: number): void {
   p.vx = x0 - p.x0;
   p.vy = y - p.y;
@@ -213,12 +289,37 @@ function movePlat(p: Plat, x0: number, y: number): void {
   p.y = y;
 }
 
+/** The three cakes slide into each other; every other change is a hard cut half way. */
+const sliding = (s: State): boolean => s.map < CAKE_MAPS && s.mapFrom < CAKE_MAPS;
+/** The arena whose ground is under our feet right now. */
+export const arena = (s: State): number => (sliding(s) || s.mapK >= 0.5 ? s.map : s.mapFrom);
+
 function stepPlats(s: State, ev: Ev[]): void {
-  if (s.mapK < 1) s.mapK = Math.min(1, s.mapK + 1 / MAP_TICKS);
-  const k = ease(s.mapK);
+  const cake = sliding(s);
+  if (s.mapK < 1) {
+    const was = s.mapK;
+    s.mapK = Math.min(1, s.mapK + 1 / MAP_TICKS);
+    // The new arena appears half way, behind the banner that wipes across the screen.
+    if (!cake && was < 0.5 && s.mapK >= 0.5) {
+      travel(s);
+      ev.push({ t: 'arrive' });
+    }
+  }
+  const here = arena(s);
+  const ground = MAPS[here]!.ground;
+  if (ground) {
+    ground.forEach((p, i) => {
+      if (!p.move) return;
+      const [x, y] = place(p, s.tick);
+      movePlat(s.plats[i]!, x, y);
+    });
+    return;
+  }
+  const k = cake ? ease(s.mapK) : 1;
+  const from = cake ? s.mapFrom : here;
   for (let i = 1; i < PLATS.length; i++) {
-    const [ax, ay] = LAYOUTS[s.mapFrom]![i - 1]!;
-    const [bx, by] = LAYOUTS[s.map]![i - 1]!;
+    const [ax, ay] = LAYOUTS[from]![i - 1]!;
+    const [bx, by] = LAYOUTS[here]![i - 1]!;
     const half = (PLATS[i]!.x1 - PLATS[i]!.x0) / 2;
     movePlat(s.plats[i]!, ax + (bx - ax) * k - half, ay + (by - ay) * k);
   }
@@ -243,17 +344,24 @@ function stepPlats(s: State, ev: Ev[]): void {
 
 /** Now and then the village itself joins the fight. */
 function surprise(s: State, ev: Ev[]): void {
-  s.eventT = 1500 + Math.floor(random(s) * 900);
+  s.eventT = 1300 + Math.floor(random(s) * 800);
   const dir = random(s) < 0.5 ? 1 : -1;
-  if (random(s) < 0.5) {
+  const roll = random(s);
+  if (roll < 0.3) {
     s.shots.push({
-      id: s.nextId++, kind: 'buffalo', owner: s.fighters.length, x: 0, y: 0, vx: 0, vy: 0, dir, age: -EVENT_WARNING, n: 0, next: [],
+      id: s.nextId++, kind: 'buffalo', owner: s.fighters.length, x: 0, y: 0, vx: 0, vy: 0, dir, pw: 1, age: -EVENT_WARNING, n: 0, next: [],
     });
     ev.push({ t: 'warn', what: 'buffalo', dir });
-  } else {
+  } else if (roll < 0.55) {
     s.windX = dir;
     s.windT = WIND_TICKS + EVENT_WARNING;
     ev.push({ t: 'warn', what: 'wind', dir });
+  } else if (roll < 0.8) {
+    s.darkT = DARK_TICKS;
+    ev.push({ t: 'warn', what: 'dark', dir });
+  } else {
+    for (let n = 0; n < 5; n++) dropCrate(s, -640 - n * 130);
+    ev.push({ t: 'warn', what: 'gifts', dir });
   }
 }
 
@@ -286,7 +394,7 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
   }
 
   if (f.skillCd > 0) f.skillCd--;
-  if (s.phase === FIGHT) f.energy = Math.min(ENERGY_FULL, f.energy + 0.025);
+  if (s.phase === FIGHT) f.energy = Math.min(ENERGY_FULL, f.energy + (f.boss ? 0.13 : 0.025));
 
   if (f.act === DEAD) {
     if (++f.af >= RESPAWN_TICKS) respawn(s, i, ev);
@@ -315,21 +423,26 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
   if (f.slowT > 0) f.slowT--;
   if (f.magnetT > 0) f.magnetT--;
   if (f.mirrorT > 0) f.mirrorT--;
+  if (f.rootT > 0) f.rootT--;
+  if (f.guardT > 0) f.guardT--;
+  if (f.balloonT > 0) f.balloonT--;
+  if (f.iceT > 0 && --f.iceT === 0) ev.push({ t: 'thaw', x: f.x, y: f.y, who: i });
+  if (f.burnT > 0 && --f.burnT % BURN_EVERY === 0) f.dmg = Math.min(999, f.dmg + 1);
+  if (f.crackT > 0 && --f.crackT % 15 === 0) drop(s, i, 'cracker');
   if (f.lastT > 0 && --f.lastT === 0) f.last = -1;
 
   const dir = (inp & RIGHT ? 1 : 0) - (inp & LEFT ? 1 : 0);
 
-  if (f.act === FREE) startAction(s, i, inp, dir, ev);
+  if (f.act === FREE && f.iceT === 0) startAction(s, i, inp, dir, ev);
 
-  const moon = (s.map === 2 ? s.mapK : s.mapFrom === 2 ? 1 - s.mapK : 0) * (1 - MOON_GRAVITY);
   let gravity = GRAVITY * c.gravity;
   switch (f.act) {
     case FREE: walk(s, f, inp, pressed, dir); break;
-    case ATTACK: gravity *= attack(s, i, dir, ev); break;
+    case ATTACK: gravity *= attack(s, i, inp, dir, ev); break;
     case DODGING: gravity = dodge(f); break;
     case STUN:
       gravity = STUN_GRAVITY;
-      f.vx = f.vx * (f.on >= 0 ? (s.oilT > 0 ? 0.985 : 0.9) : 0.982) + dir * 0.16;
+      f.vx = f.vx * (f.on >= 0 ? (slick(s) ? 0.985 : 0.9) : 0.982) + dir * 0.16;
       if (--f.stun <= 0) {
         f.act = FREE;
         f.combo = 0;
@@ -337,16 +450,19 @@ function stepFighter(s: State, i: number, inp: number, ev: Ev[]): void {
       break;
   }
 
-  gravity *= 1 - moon;
+  const [from, to] = [MAPS[s.mapFrom]!.gravity, MAPS[s.map]!.gravity];
+  gravity *= (from + (to - from) * s.mapK) * (f.balloonT > 0 && f.act !== STUN ? 0.42 : 1) * (f.iceT > 0 ? 0.3 : 1);
   const drift = pulls(s, i);
   if (f.on < 0) {
     // Letting go of jump early gives a short hop.
     if (f.hop && f.vy < -5 && !(inp & JUMP)) gravity += 0.9;
-    const top = f.fast ? FAST_FALL : f.act === STUN ? 22 : MAX_FALL;
+    const top = f.fast ? FAST_FALL : f.act === STUN ? 22 : f.balloonT > 0 ? 5 : MAX_FALL;
     if (f.vy < top) f.vy = Math.min(top, f.vy + gravity);
   }
   moveBody(s, f, i, drift, ev);
 }
+
+const slick = (s: State): boolean => s.oilT > 0 || !!MAPS[arena(s)]!.ice;
 
 /** Sideways drag from magnets and the rubber band. The band also lifts and drops. */
 function pulls(s: State, i: number): number {
@@ -359,6 +475,12 @@ function pulls(s: State, i: number): number {
       const gap = g.x - f.x;
       if (Math.abs(gap) > 66 && Math.abs(gap) < 1100) drift += gap > 0 ? 3.4 : -3.4;
     }
+  }
+  for (const o of s.shots) {
+    const suck = SHOTS[o.kind].suck;
+    if (!suck || o.age < 0 || s.fighters[o.owner]?.team === f.team) continue;
+    const gap = o.x - f.x;
+    if (Math.abs(gap) > 40 && Math.abs(gap) < 520) drift += gap > 0 ? suck : -suck;
   }
   if (s.bandT > 0 && (i === s.bandA || i === s.bandB)) {
     const g = s.fighters[i === s.bandA ? s.bandB : s.bandA]!;
@@ -385,6 +507,7 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
   const f = s.fighters[i]!;
   const c = CHARS[f.char];
   if (f.buf & DODGE && f.dodgeCd === 0 && (f.on >= 0 || !f.airDodge)) {
+    f.rootT = 0; // tearing loose
     f.act = DODGING;
     f.af = 0;
     f.buf = 0;
@@ -410,7 +533,7 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
     return;
   }
   if (f.buf & SKILL && f.skillCd === 0) {
-    f.skillCd = SKILL_COOLDOWN;
+    f.skillCd = f.boss ? SKILL_COOLDOWN * 0.5 : SKILL_COOLDOWN;
     beginMove(f, SKILL_INDEX, dir);
     ev.push({ t: 'skill', x: f.x, y: f.y, who: i, char: f.char });
     return;
@@ -419,8 +542,10 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
     const side = inp & UP ? 2 : inp & DOWN ? 3 : dir ? 1 : 0;
     const heavy = (f.buf & SPC) !== 0;
     const useHammer = !heavy && f.hammer > 0;
-    const index = useHammer ? HAMMER_INDEX : side + (heavy ? 4 : 0);
-    const m = useHammer ? HAMMER_MOVE : c.moves[index]!;
+    const base = side + (heavy ? 4 : 0);
+    const airborne = f.on < 0 && f.coyote === 0 && !!c.air?.[base];
+    const index = useHammer ? HAMMER_INDEX : airborne ? AIR_INDEX + base : base;
+    const m = useHammer ? WEAPONS[f.weapon]! : airborne ? c.air![base]! : c.moves[base]!;
     f.buf = 0;
     if (!(m.rise && f.rec)) {
       if (useHammer) f.hammer--;
@@ -429,7 +554,7 @@ function startAction(s: State, i: number, inp: number, dir: number, ev: Ev[]): v
       return;
     }
   }
-  if (f.buf & JUMP) {
+  if (f.buf & JUMP && f.rootT === 0) {
     const grounded = f.on >= 0 || f.coyote > 0;
     if (grounded || f.jumps > 0) {
       if (!grounded) f.jumps--;
@@ -453,14 +578,16 @@ function beginMove(f: Fighter, index: number, dir: number): void {
   f.move = index;
   f.buf = 0;
   f.mask = 0;
+  f.charge = 0;
   f.hop = 0;
   f.fast = 0;
 }
 
 function walk(s: State, f: Fighter, inp: number, pressed: number, dir: number): void {
   const c = CHARS[f.char];
-  const speed = c.run * (f.chiliT > 0 ? 1.4 : 1) * (f.bunT > 0 ? 0.9 : 1) * (f.slowT > 0 ? 0.5 : 1) * (s.partyT > 0 ? 1.3 : 1);
-  const oily = f.on >= 0 && s.oilT > 0;
+  const speed = c.run * (f.chiliT > 0 ? 1.4 : 1) * (f.bunT > 0 ? 0.9 : 1) * (f.slowT > 0 ? 0.5 : 1) * (s.partyT > 0 ? 1.3 : 1)
+    * (f.rootT > 0 ? 0 : 1) * (f.boss ? 0.85 : 1);
+  const oily = f.on >= 0 && slick(s);
   if (dir) {
     f.vx = toward(f.vx, dir * speed * (oily ? 1.25 : 1), oily ? 0.22 : f.on >= 0 ? 1.3 : 0.6);
     f.face = dir;
@@ -481,24 +608,51 @@ function walk(s: State, f: Fighter, inp: number, pressed: number, dir: number): 
 }
 
 /** Advances the current attack. Returns the gravity factor for this tick. */
-function attack(s: State, i: number, dir: number, ev: Ev[]): number {
+function attack(s: State, i: number, inp: number, dir: number, ev: Ev[]): number {
   const f = s.fighters[i]!;
   const m = moveOf(f);
+  const button = m.heavy ? SPC : ATK;
+  if (m.charge && f.af === m.charge.f && inp & button && f.charge < m.charge.max) {
+    f.charge++; // held back, getting stronger
+    f.vx *= 0.8;
+    return f.on < 0 ? 0.25 : 1;
+  }
   f.af++;
-  if (f.on >= 0) f.vx *= s.oilT > 0 ? 0.975 : 0.9;
+  if (f.on >= 0) f.vx *= slick(s) ? 0.975 : 0.9;
   else f.vx = clamp(f.vx + dir * 0.35, -16, 16) * 0.985;
 
   if (m.push) {
     for (const p of m.push) {
       if (p.f !== f.af) continue;
-      if (p.vx !== undefined) f.vx = p.vx * f.face;
+      const strong = m.charge ? 1 + (0.35 * f.charge) / m.charge.max : 1;
+      if (p.vx !== undefined) f.vx = p.vx * f.face * strong;
       if (p.vy !== undefined) {
-        f.vy = p.vy;
+        f.vy = p.vy * strong;
         if (p.vy < 0) f.on = -1;
       }
     }
   }
-  if (m.blink && f.af === m.blink.f) f.x += m.blink.dist * f.face;
+  if (m.blink && f.af === m.blink.f) {
+    const g = m.blink.behind ? s.fighters[nearestFoe(s, i)] : undefined;
+    if (g && Math.abs(g.x - f.x) < 520 && Math.abs(g.y - f.y) < 260) {
+      const side = g.x >= f.x ? 1 : -1;
+      f.x = g.x + side * 64;
+      f.y = g.y;
+      f.on = g.on;
+      f.vy = 0;
+      f.face = -side;
+    } else f.x += m.blink.dist * f.face;
+  }
+  if (m.gain && f.af === m.gain.f) {
+    const u = m.gain;
+    if (u.heal) f.dmg = Math.max(0, f.dmg - u.heal);
+    if (u.energy) f.energy = Math.min(ENERGY_FULL, f.energy + u.energy);
+    if (u.chili) f.chiliT = Math.max(f.chiliT, u.chili);
+    if (u.guard) f.guardT = Math.max(f.guardT, u.guard);
+    if (u.mirror) f.mirrorT = Math.max(f.mirrorT, u.mirror);
+    ev.push({ t: 'heal', x: f.x, y: f.y, who: i });
+  }
+  if (m.trail && f.af >= m.trail.from && f.af <= m.trail.to && (f.af - m.trail.from) % m.trail.every === 0) drop(s, i, m.trail.kind);
 
   if (m.dive && f.af >= m.dive.f && f.af <= m.dive.hold) {
     if (f.on >= 0) {
@@ -510,7 +664,7 @@ function attack(s: State, i: number, dir: number, ev: Ev[]): number {
       f.vy = FAST_FALL;
       f.fast = 1;
       if (f.af === m.dive.hold) f.af--; // keep falling until something stops us
-      if (f.y > 120) f.act = FREE; // missed the stage: give control back
+      if (f.y > 170) f.act = FREE; // missed the stage: give control back
     }
   }
 
@@ -519,9 +673,30 @@ function attack(s: State, i: number, dir: number, ev: Ev[]): number {
   if (f.af === Math.max(1, first - 2)) ev.push({ t: 'swing', x: f.x, y: f.y, who: i, heavy: !!m.heavy });
   if (m.shot && f.af === m.shot.f) shoot(s, i, m, ev);
   if (f.af >= m.total) f.act = FREE;
+  const ready = Math.max(m.hits[m.hits.length - 1]?.b ?? 0, 5);
+  if (m.next !== undefined && f.af > ready && f.buf & button) {
+    beginMove(f, EXTRA_INDEX + m.next, dir); // the combo goes on
+    return 1;
+  }
+  if (m.hits[0]?.hold && f.mask) return carry(s, i, m);
+  if (m.float !== undefined) return m.float;
 
   // Ground lunges keep their height; everything else falls normally.
   return m.push && !m.rise && !m.dive && f.af <= (m.hits[0]?.b ?? 0) ? 0.35 : 1;
+}
+
+/** Whoever we grabbed comes along until the throw. */
+function carry(s: State, i: number, m: Move): number {
+  const f = s.fighters[i]!;
+  if (f.af > m.hits[m.hits.length - 1]!.b) return 1;
+  s.fighters.forEach((v, to) => {
+    if (!(f.mask & (1 << to)) || v.act !== STUN || v.stop === 0 || v.last !== i) return;
+    v.x = f.x + f.face * 44 * scaleOf(f);
+    v.y = f.y;
+    v.on = f.on;
+  });
+  if (f.vy > 0) f.vy = 0;
+  return f.vy < 0 ? 1 : 0;
 }
 
 function dodge(f: Fighter): number {
@@ -542,21 +717,16 @@ const isSafe = (f: Fighter): boolean => {
 
 function respawn(s: State, i: number, ev: Ev[]): void {
   const f = s.fighters[i]!;
-  f.act = FREE;
-  f.x = spawnX(i, s.fighters.length) * 0.6;
-  f.y = -430;
-  f.vx = f.vy = f.dmg = f.stun = f.stop = f.combo = f.buf = f.bufT = f.af = 0;
-  f.rec = f.airDodge = f.fast = f.drop = f.hop = 0;
   clearBuffs(f);
-  f.on = -1;
-  f.jumps = CHARS[f.char].airJumps;
+  f.dmg = f.buf = f.bufT = f.af = f.inv = 0;
+  dropIn(s, i, 130);
   f.face = f.x < 0 ? 1 : -1;
-  f.inv = 130;
   ev.push({ t: 'respawn', x: f.x, y: f.y, who: i });
 }
 
 function clearBuffs(f: Fighter): void {
   f.hammer = f.chiliT = f.bunT = f.mixT = f.bombT = f.danceT = f.tinyT = f.slowT = f.magnetT = f.mirrorT = 0;
+  f.burnT = f.rootT = f.iceT = f.guardT = f.balloonT = f.crackT = f.charm = 0;
 }
 
 function land(s: State, f: Fighter, i: number, on: number, ev: Ev[]): void {
@@ -584,6 +754,16 @@ function moveBody(s: State, f: Fighter, i: number, drift: number, ev: Ev[]): voi
 
   if (f.on >= 0) {
     const p = s.plats[f.on]!;
+    // A higher terrace next to ours is a wall.
+    const wide = HALF_W * scaleOf(f);
+    for (let n = 0; n < s.plats.length; n++) {
+      const q = s.plats[n]!;
+      if (q.h === 0 || n === f.on || q.y >= p.y - 1 || q.y + q.h <= p.y - 4) continue;
+      if (f.x <= q.x0 - wide || f.x >= q.x1 + wide) continue;
+      const leftSide = px < (q.x0 + q.x1) / 2;
+      f.x = leftSide ? q.x0 - wide : q.x1 + wide;
+      f.vx = f.act === STUN ? -f.vx * 0.5 : 0;
+    }
     if (carries(p, f.x)) return;
     // Step over onto a floor at the same height: the other half of the slab.
     const next = s.plats.findIndex((q) => Math.abs(q.y - p.y) < 1 && carries(q, f.x));
@@ -614,7 +794,7 @@ function moveBody(s: State, f: Fighter, i: number, drift: number, ev: Ev[]): voi
       continue;
     }
     const left = px < (p.x0 + p.x1) / 2;
-    if (f.y - p.y < 36 && f.vy > -8 && f.act !== STUN) {
+    if (f.y - p.y < 36 && f.vy > -8 && f.act !== STUN && f.coyote === 0) {
       // Close enough to the edge: climb up instead of falling to a pixel miss.
       f.x = left ? Math.max(f.x, p.x0) : Math.min(f.x, p.x1);
       f.vy = 0;
@@ -668,7 +848,9 @@ function resolveAttacks(s: State, ev: Ev[]): void {
         const bit = 1 << (group + to);
         if (v.team === f.team || !isUp(v) || f.mask & bit || isSafe(v) || !inBody(v, x, y, r)) return;
         f.mask |= bit;
-        landed.push({ by, to, h, x, y, k: f.bunT > 0 ? 1.25 : 1 });
+        const m = moveOf(f);
+        const charged = m.charge ? 1 + (0.7 * f.charge) / m.charge.max : 1;
+        landed.push({ by, to, h, x, y, k: (f.bunT > 0 || f.boss ? 1.25 : 1) * charged });
       });
       for (const c of s.crates) {
         if (Math.abs(c.x - x) < r + CRATE_R && Math.abs(c.y - CRATE_R - y) < r + CRATE_R) openCrate(s, c, by, ev);
@@ -678,29 +860,58 @@ function resolveAttacks(s: State, ev: Ev[]): void {
   for (const l of landed) {
     const f = s.fighters[l.by]!;
     const v = s.fighters[l.to]!;
-    const side = l.h.out && v.x !== f.x ? (v.x > f.x ? 1 : -1) : f.face;
-    strike(s, l.by, l.to, l.h.dmg * l.k, l.h.kb * l.k, l.h.ks * l.k, l.h.dx * side, l.h.dy, ev);
+    const away = v.x === f.x ? f.face : v.x > f.x ? 1 : -1;
+    const side = l.h.pull ? -away : l.h.out ? away : f.face;
+    strike(s, l.by, l.to, l.h.dmg * l.k, l.h.kb * l.k, l.h.ks * l.k, l.h.dx * side, l.h.dy, ev, l.h);
+    const m = f.act === ATTACK ? moveOf(f) : null;
+    if (m?.pogo) {
+      f.vy = -m.pogo;
+      f.on = -1;
+      f.fast = 0;
+      f.jumps = Math.max(f.jumps, 1);
+      f.af = Math.max(f.af, m.total - 8);
+    }
   }
 }
 
+/** Side effects of a hit. */
+type Extra = Partial<Pick<Hit, 'slow' | 'burn' | 'root' | 'ice' | 'hold'>> & { noEnergy?: boolean };
+
 function strike(
   s: State, by: number, to: number, dmg: number, kb: number, ks: number, dx: number, dy: number, ev: Ev[],
-  noEnergy = false,
+  with_: Extra = {},
 ): void {
   const v = s.fighters[to]!;
   const a = s.fighters[by];
   const m = v.act === ATTACK ? moveOf(v) : null;
-  const armored = !!m?.armor && v.af >= m.armor[0] && v.af <= m.armor[1];
+  if (m?.counter && a && by !== to && v.af >= m.counter[0] && v.af <= m.counter[1]) {
+    beginMove(v, EXTRA_INDEX + m.counter[2], a.x >= v.x ? 1 : -1);
+    v.inv = Math.max(v.inv, 16);
+    a.stop = Math.max(a.stop, 14);
+    ev.push({ t: 'counter', x: v.x, y: v.y, who: to });
+    return;
+  }
+  if (v.iceT > 0) {
+    v.iceT = 0; // shattered
+    dmg *= 1.4;
+    ev.push({ t: 'thaw', x: v.x, y: v.y, who: to });
+  }
+  if (v.guardT > 0) dmg *= 0.5;
 
   v.dmg = Math.min(999, v.dmg + dmg);
-  const k = ((kb + (ks * 1.6 * v.dmg) / 100) / CHARS[v.char].weight) * (v.bunT > 0 ? 0.66 : 1) * (v.tinyT > 0 ? 1.3 : 1);
+  const k = ((kb + (ks * 1.6 * v.dmg) / 100) / weightOf(v)) * (v.bunT > 0 ? 0.66 : 1) * (v.tinyT > 0 ? 1.3 : 1)
+    * (v.guardT > 0 ? 0.5 : 1);
+  const armored = (!!m?.armor && v.af >= m.armor[0] && v.af <= m.armor[1]) || ((v.guardT > 0 || v.boss > 0) && k < 9);
+  if (with_.slow) v.slowT = Math.max(v.slowT, with_.slow);
+  if (with_.burn) v.burnT = Math.max(v.burnT, with_.burn);
+  if (with_.root) v.rootT = Math.max(v.rootT, with_.root);
   v.danceT = 0;
   v.energy = Math.min(ENERGY_FULL, v.energy + dmg * 0.7);
   const stop = Math.min(13, 3 + Math.round(dmg * 0.6));
   v.stop = stop;
   if (a && by !== to) {
     a.dealt += dmg;
-    if (!noEnergy) a.energy = Math.min(ENERGY_FULL, a.energy + dmg * 1.15);
+    if (!with_.noEnergy) a.energy = Math.min(ENERGY_FULL, a.energy + dmg * 1.15);
     if (a.bombT > 0 && v.bombT === 0) {
       v.bombT = Math.max(a.bombT, 55); // hot potato
       a.bombT = 0;
@@ -713,6 +924,26 @@ function strike(
   const midY = v.y - HEIGHT * 0.5 * scaleOf(v);
   ev.push({ t: 'hit', x: v.x, y: midY, k: armored ? 0 : k, dx, dy, by, to });
   if (armored) return;
+  if (with_.ice && !v.boss) {
+    v.iceT = with_.ice;
+    v.act = FREE;
+    v.vx = v.stun = 0;
+    ev.push({ t: 'freeze', x: v.x, y: v.y, who: to });
+    return;
+  }
+  if (with_.hold && a && !v.boss) {
+    // Held right in front of the attacker until the throw.
+    v.act = STUN;
+    v.af = 0;
+    v.stun = with_.hold + 6;
+    v.stop = with_.hold;
+    v.vx = v.vy = 0;
+    v.x = a.x + a.face * 44 * scaleOf(a);
+    v.y = a.y;
+    v.on = a.on;
+    a.stop = 0;
+    return;
+  }
 
   const n = Math.sqrt(dx * dx + dy * dy) || 1;
   v.combo = v.act === STUN ? v.combo + 1 : 0;
@@ -730,12 +961,12 @@ function strike(
 /** Explosion. `team` is spared; pass -1 to hurt everyone. */
 function blast(
   s: State, x: number, y: number, r: number, by: number, dmg: number, kb: number, ks: number, team: number, ev: Ev[],
-  noEnergy = false,
+  with_: Extra = {},
 ): void {
   if (team < 0) ev.push({ t: 'boom', x, y, cake: r === BOMB_RADIUS });
   s.fighters.forEach((v, to) => {
     if (v.team === team || !isUp(v) || isSafe(v) || !inBody(v, x, y, r)) return;
-    strike(s, by, to, dmg, kb, ks, v.x >= x ? 0.7 : -0.7, -0.8, ev, noEnergy);
+    strike(s, by, to, dmg, kb, ks, v.x >= x ? 0.7 : -0.7, -0.8, ev, with_);
   });
   for (const c of s.crates) {
     if (by < s.fighters.length && Math.abs(c.x - x) < r && Math.abs(c.y - CRATE_R - y) < r) openCrate(s, c, by, ev);
@@ -749,10 +980,11 @@ function shoot(s: State, i: number, m: Move, ev: Ev[]): void {
   const { kind, spread } = m.shot!;
   const spec = SHOTS[kind];
   const k = scaleOf(f);
+  const power = m.charge ? 1 + (0.9 * f.charge) / m.charge.max : 1;
   for (const vy of spread ?? [0]) {
     s.shots.push({
       id: s.nextId++, kind, owner: i, x: f.x + 34 * f.face * k, y: f.y - 46 * k,
-      vx: spec.vx * f.face, vy: spec.vy + vy, dir: f.face, age: 0, n: 0, next: [],
+      vx: spec.vx * f.face * (1 + (power - 1) * 0.5), vy: spec.vy + vy, dir: f.face, pw: power, age: 0, n: 0, next: [],
     });
   }
   ev.push({ t: 'shoot', x: f.x + 34 * f.face, y: f.y - 46, who: i });
@@ -763,11 +995,24 @@ function cast(s: State, i: number, c: { kind: ShotKind; n?: number; gap?: number
   const f = s.fighters[i]!;
   for (let n = 0; n < (c.n ?? 1); n++) {
     s.shots.push({
-      id: s.nextId++, kind: c.kind, owner: i, x: f.x, y: f.y - 46, vx: 0, vy: 0, dir: f.face,
+      id: s.nextId++, kind: c.kind, owner: i, x: f.x, y: f.y - 46, vx: 0, vy: 0, dir: f.face, pw: 1,
       age: -1 - n * (c.gap ?? 0), n, next: [],
     });
   }
   ev.push({ t: 'shoot', x: f.x + 30 * f.face, y: f.y - 46, who: i });
+}
+
+/** Leaves something at a fighter's feet. */
+function drop(s: State, i: number, kind: ShotKind): void {
+  const f = s.fighters[i]!;
+  s.shots.push({ id: s.nextId++, kind, owner: i, x: f.x, y: f.y, vx: 0, vy: 0, dir: f.face, pw: 1, age: -1, n: 0, next: [] });
+}
+
+/** Top of the ground at x, looking down from y. 0 where there is none: the old floor line. */
+function groundAt(s: State, x: number, y: number, solid = false): number {
+  let top = Infinity;
+  for (const p of s.plats) if ((!solid || p.h > 0) && x > p.x0 && x < p.x1 && p.y >= y - 4) top = Math.min(top, p.y);
+  return top === Infinity ? Math.max(0, solid ? 0 : y) : top;
 }
 
 /** Puts a cast shot into the world on its first live tick. */
@@ -778,54 +1023,67 @@ function appear(s: State, o: Shot, spec: ShotSpec): void {
   if (f) foes.sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x));
   const foe = foes[o.n % (foes.length || 1)];
   const fx = f?.x ?? 0;
+  const fy = f?.y ?? 0;
+  const half = spec.box?.[1] ?? spec.r;
+  if (spec.both && o.n % 2) o.dir = -o.dir;
   o.vx = spec.vx * o.dir;
   o.vy = spec.vy;
   o.x = fx + (spec.at ? 0 : 34 * o.dir);
-  o.y = (f?.y ?? 0) - 46;
+  o.y = fy - 46;
   switch (spec.at) {
-    case 'foe': {
+    case 'feet': o.y = fy - half; break;
+    case 'foe':
       o.x = foe ? foe.x + foe.vx * 6 : fx + 200 * o.dir;
-      o.y = foe ? foe.y - 44 : -44;
-      if (o.kind === 'geyser') {
-        // Rises out of the floor below the target.
-        let top = Infinity;
-        for (const p of s.plats) if (o.x > p.x0 && o.x < p.x1 && p.y >= (foe?.y ?? 0) - 4) top = Math.min(top, p.y);
-        o.y = (top === Infinity ? foe?.y ?? 0 : top) - spec.box![1];
-      }
-      if (o.kind === 'meteor') o.y = -980;
+      o.y = foe ? foe.y - 44 : fy - 44;
       break;
-    }
+    case 'above':
+      o.x = foe ? foe.x : fx + 200 * o.dir;
+      o.y = (foe ? foe.y : fy) - 210;
+      break;
     case 'edge':
       o.x = -o.dir * 1290;
-      o.y = MAIN.y - spec.r - (o.kind === 'duck' ? [0, 26, 8, 44, 18][o.n % 5]! : 0);
+      o.y = groundAt(s, 0, -200, true) - half - laneOf(o, spec);
       break;
     case 'sky':
       o.x = foe && o.n % 3 === 0 ? foe.x + (random(s) - 0.5) * 80 : (random(s) - 0.5) * 1700;
       o.y = -880;
       break;
-    case 'front':
-      o.x = fx + 300 * o.dir;
-      o.y = -900;
+    case 'below':
+      o.x = (foe?.x ?? fx) + ((o.n * 5) % 9 - 4) * 105;
+      o.y = 380;
       break;
+    case 'front': o.x = fx + 300 * o.dir; break;
   }
-  const ring = RING[o.n % 8]!;
-  if (o.kind === 'hair' || o.kind === 'spirit') {
-    o.vx = ring[0] * spec.vx;
-    o.vy = ring[1] * spec.vx;
-  } else if (o.kind === 'leaf') {
-    o.vx = (o.n - 3) * 3.1;
-    o.vy = 7;
-  } else if (o.kind === 'orbit') {
+  if (spec.floor) o.y = groundAt(s, o.x, (foe ?? f)?.y ?? 0) - half; // rises out of the floor
+  if (spec.fall) o.y = -960;
+  if (spec.ring) {
+    const [x, y] = RING[o.n % 8]!;
+    o.vx = x * spec.vx;
+    o.vy = y * spec.vx;
+  }
+  if (spec.fan) {
+    const at = o.n - (spec.fan.n - 1) / 2;
+    o.vx = spec.vx * o.dir + at * spec.fan.dx;
+    o.vy = spec.vy + at * spec.fan.dy;
+  }
+  if (o.kind === 'orbit') {
     // For orbiting shots the velocity holds the spoke, turned a little every tick.
     const spokes = [[1, 0], [-0.5, 0.866], [-0.5, -0.866]] as const;
     [o.vx, o.vy] = spokes[o.n % 3]!;
   }
 }
 
+const laneOf = (o: Shot, spec: ShotSpec): number => spec.lanes?.[o.n % spec.lanes.length] ?? 0;
+
 function burst(s: State, o: Shot, spec: ShotSpec, y: number, ev: Ev[]): void {
-  ev.push({ t: 'burst', x: o.x, y, r: spec.blast!, kind: o.kind });
-  blast(s, o.x, y, spec.blast!, o.owner, spec.dmg, spec.kb, spec.ks, s.fighters[o.owner]?.team ?? -1, ev, spec.ult);
+  const r = spec.blast! * (0.6 + 0.4 * o.pw);
+  ev.push({ t: 'burst', x: o.x, y, r, kind: o.kind });
+  blast(s, o.x, y, r, o.owner, spec.dmg * o.pw, spec.kb, spec.ks, s.fighters[o.owner]?.team ?? -2, ev, { ...effectsOf(spec), noEnergy: !!spec.ult });
 }
+
+const effectsOf = (spec: ShotSpec): Extra => ({
+  slow: spec.slow ?? 0, burn: spec.burn ?? 0, root: spec.root ?? 0, ice: spec.ice ?? 0,
+});
 
 /** Moves one shot. Returns false when it is gone. */
 function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined, ev: Ev[]): boolean {
@@ -846,7 +1104,16 @@ function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined,
     }
     return true;
   }
-  if ((o.kind === 'meteor' || o.kind === 'bigbread') && o.age === spec.arm) o.vy = 32;
+  if (spec.haunt) {
+    // Hangs over the nearest opponent and trails after them.
+    const g = owner ? s.fighters[nearestFoe(s, o.owner)] : undefined;
+    if (g) {
+      o.x += clamp(g.x - o.x, -spec.haunt, spec.haunt);
+      o.y += clamp(g.y - 200 - o.y, -4, 4);
+    }
+    return true;
+  }
+  if (spec.fall && o.age === spec.arm) o.vy = spec.fall;
   if (spec.back) o.vx -= o.dir * spec.back;
   if (spec.drag) o.vx *= spec.drag;
   if (spec.seek) seek(s, o, owner?.team ?? -1, spec.seek);
@@ -857,24 +1124,46 @@ function moveShot(s: State, o: Shot, spec: ShotSpec, owner: Fighter | undefined,
   if (o.y > BLAST.bottom || Math.abs(o.x) > BLAST.x + 60) return false;
   if (spec.back && o.age > 24 && owner && isUp(owner) && inBody(owner, o.x, o.y, spec.r)) return false;
 
-  if (spec.through) {
-    if ((o.kind === 'meteor' || o.kind === 'bigbread') && o.y >= MAIN.y - 30) {
-      burst(s, o, spec, MAIN.y - 30, ev);
-      return false;
-    }
+  if (spec.crawl) {
+    // Hugs the ground and ends with it.
+    const half = spec.box?.[1] ?? spec.r;
+    let top = Infinity;
+    for (const p of s.plats) if (o.x > p.x0 && o.x < p.x1 && Math.abs(p.y - half - o.y) < 46) top = Math.min(top, p.y);
+    if (top === Infinity) return false;
+    o.y = top - half;
     return true;
   }
+  if (spec.fall && o.vy > 0) {
+    const top = groundAt(s, o.x, -120, true) - 30;
+    if (o.y >= top) {
+      burst(s, o, spec, top, ev);
+      return false;
+    }
+  }
+  if (spec.at === 'edge') {
+    // Runs over hill and dale; pits are jumped at the same height.
+    const want = groundAt(s, o.x, -200, true) - (spec.box?.[1] ?? spec.r) - laneOf(o, spec);
+    if (s.plats.some((p) => p.h > 0 && o.x > p.x0 && o.x < p.x1)) o.y += clamp(want - o.y, -16, 9);
+  }
+  if (spec.through) return true;
   for (const p of s.plats) {
     if (spec.g <= 0 || o.vy < 0 || o.x < p.x0 || o.x > p.x1) continue;
-    const r = spec.stick ? 16 : spec.r;
+    const r = spec.stick ? Math.min(16, spec.r) : spec.r;
     if (py + r > p.y - p.vy + 6 || o.y + r < p.y) continue;
     o.y = p.y - r;
-    if (spec.stick) o.vx = o.vy = 0;
-    else if (spec.walk) {
+    if (spec.stick) {
+      o.vx = p.vx;
+      o.vy = 0;
+    } else if (spec.walk) {
       o.vx = spec.vx * o.dir;
       o.vy = o.age % 22 === 0 ? -5 : 0;
-    } else if (spec.bounce) o.vy = o.vy > 3 ? -o.vy * 0.6 : 0;
-    else {
+    } else if (spec.bounce) {
+      o.vy = o.vy > 3 ? -o.vy * 0.6 : 0;
+      o.vx *= spec.pop ? 0.7 : 1;
+    } else if (spec.blast) {
+      burst(s, o, spec, p.y - 20, ev);
+      return false;
+    } else {
       ev.push({ t: 'splat', x: o.x, y: p.y });
       return false;
     }
@@ -898,7 +1187,7 @@ function stepShots(s: State, ev: Ev[]): void {
     if (++o.age < 0) return true;
     if (o.age === 0) appear(s, o, spec);
     if (o.age > spec.life) {
-      if (o.kind === 'firework') burst(s, o, spec, o.y, ev);
+      if (spec.pop) burst(s, o, spec, o.y, ev);
       return false;
     }
     if (!moveShot(s, o, spec, owner, ev)) return false;
@@ -914,7 +1203,9 @@ function stepShots(s: State, ev: Ev[]): void {
     for (let to = 0; to < s.fighters.length; to++) {
       const v = s.fighters[to]!;
       if (v.team === owner?.team || !isUp(v) || isSafe(v) || o.age < (o.next[to] ?? 0) || !touches(o, spec, v)) continue;
-      if (v.mirrorT > 0 && !spec.follow && !spec.blast && !spec.box) {
+      const back = v.act === ATTACK ? moveOf(v).reflect : undefined;
+      const turned = v.mirrorT > 0 || (!!back && v.af >= back[0] && v.af <= back[1]);
+      if (turned && !spec.follow && !spec.blast && !spec.box) {
         // Straight back to the sender, who now has to dodge it.
         o.owner = to;
         o.vx = -o.vx;
@@ -924,17 +1215,17 @@ function stepShots(s: State, ev: Ev[]): void {
         ev.push({ t: 'reflect', x: o.x, y: o.y, who: to });
         return true;
       }
-      if (spec.stick && spec.blast) {
+      if (spec.blast && !spec.every) {
         burst(s, o, spec, o.y, ev);
         return false;
       }
       const last = o.kind === 'beam' && o.age > spec.life - 12; // the beam ends with a shove
       const side = spec.follow && o.kind === 'orbit' ? (v.x >= owner!.x ? 1 : -1) : o.vx > 0 ? 1 : o.vx < 0 ? -1 : o.dir;
       strike(
-        s, o.owner, to, last ? 12 : spec.dmg, last ? 11 : spec.kb, last ? 11 : spec.ks,
-        side * (spec.up ? 0.12 : 0.85), spec.up ? -1 : o.kind === 'beam' && !last ? -0.12 : -0.55, ev, spec.ult,
+        s, o.owner, to, (last ? 12 : spec.dmg) * o.pw, last ? 11 : spec.kb, last ? 11 : spec.ks,
+        side * (spec.up ? 0.12 : 0.85), spec.up ? -1 : o.kind === 'beam' && !last ? -0.12 : -0.55, ev,
+        { ...effectsOf(spec), noEnergy: !!spec.ult },
       );
-      if (spec.slow) v.slowT = Math.max(v.slowT, spec.slow);
       if (!spec.follow) ev.push({ t: 'splat', x: o.x, y: o.y });
       if (!spec.every) return false;
       o.next[to] = last ? 1e9 : o.age + spec.every;
@@ -980,20 +1271,24 @@ function ride(s: State, o: { x: number; y: number; on: number }): void {
 
 function dropCrate(s: State, y: number): void {
   if (s.crates.length >= MAX_CRATES) return;
-  const p = s.plats[Math.floor(random(s) * s.plats.length)]!;
+  let p = s.plats[Math.floor(random(s) * s.plats.length)]!;
+  if (p.vx || p.vy) p = s.plats[Math.floor(random(s) * s.plats.length)]!; // it may drift away meanwhile
   const x = p.x0 + 45 + random(s) * (p.x1 - p.x0 - 90);
-  s.crates.push({ id: s.nextId++, x, y, vy: 0, on: -1, age: 0 });
+  const luck = random(s);
+  s.crates.push({ id: s.nextId++, kind: luck < 0.12 ? 1 : luck < 0.26 ? 2 : 0, x, y, vy: 0, on: -1, age: 0 });
 }
 
 function stepCrates(s: State, ev: Ev[]): void {
-  if (s.phase === FIGHT && --s.crateT <= 0) {
-    s.crateT = Math.floor((250 + random(s) * 210) * (s.fighters.length > 2 ? 0.7 : 1));
-    if (s.crates.length < 3) dropCrate(s, -760);
+  if (s.phase === FIGHT && s.rules.crates > 0 && --s.crateT <= 0) {
+    const lots = s.rules.crates > 1;
+    s.crateT = Math.floor((200 + random(s) * 180) * (s.fighters.length > 2 ? 0.7 : 1) * (lots ? 0.5 : 1));
+    if (s.crates.length < (lots ? 5 : 3)) dropCrate(s, -760);
   }
   s.crates = s.crates.filter((c) => {
     if (c.age < 0) return false; // opened this tick
     c.age++;
     ride(s, c);
+    if (c.kind === 2 && c.on >= 0) scurry(s, c);
     if (c.on < 0) {
       const py = c.y;
       c.vy = Math.min(5.5, c.vy + 0.25);
@@ -1010,17 +1305,35 @@ function stepCrates(s: State, ev: Ev[]): void {
   });
 }
 
+/** A crate on legs runs from whoever comes close, but not over the edge. */
+function scurry(s: State, c: Crate): void {
+  let near = 280;
+  let from = 0;
+  for (const f of s.fighters) {
+    const d = Math.abs(f.x - c.x);
+    if (!isUp(f) || Math.abs(f.y - c.y) > 120 || d >= near) continue;
+    near = d;
+    from = f.x < c.x ? 1 : -1;
+  }
+  const p = s.plats[c.on]!;
+  c.x = clamp(c.x + from * 5, p.x0 + 34, p.x1 - 34);
+}
+
 function openCrate(s: State, c: Crate, by: number, ev: Ev[]): void {
   if (c.age < 0) return;
   c.age = -1;
   const opener = s.fighters[by];
   if (opener) opener.opened++;
   ev.push({ t: 'crate', x: c.x, y: c.y - CRATE_R });
-  let roll = random(s) * ITEM_WEIGHTS.reduce((a, b) => a + b, 0);
-  let kind = 0;
-  while (kind < ITEM_WEIGHTS.length - 1 && (roll -= ITEM_WEIGHTS[kind]!) > 0) kind++;
-  const vx = (random(s) - 0.5) * 3;
-  s.items.push({ id: s.nextId++, kind, x: c.x, y: c.y - 10, vx, vy: -9, on: -1, age: 0 });
+  const count = c.kind === 1 ? 3 : c.kind === 2 ? 2 : 1;
+  for (let n = 0; n < count; n++) {
+    let roll = random(s) * ITEM_WEIGHTS.reduce((a, b) => a + b, 0);
+    let kind = 0;
+    while (kind < ITEM_WEIGHTS.length - 1 && (roll -= ITEM_WEIGHTS[kind]!) > 0) kind++;
+    if (kind === KNIFE && MAPS[arena(s)]!.ground) kind = TICKET; // only the cake can be cut
+    const vx = (random(s) - 0.5) * 3 + (n - (count - 1) / 2) * 3.4;
+    s.items.push({ id: s.nextId++, kind, x: c.x, y: c.y - 10, vx, vy: -9 - n * 0.7, on: -1, age: 0 });
+  }
 }
 
 function stepItems(s: State, ev: Ev[]): void {
@@ -1057,11 +1370,73 @@ function stepItems(s: State, ev: Ev[]): void {
   });
 }
 
+const arm = (f: Fighter, weapon: number): void => {
+  f.weapon = weapon;
+  f.hammer = WEAPON_USES[weapon]!;
+};
+
+/** Turns into another character for the rest of the match. Lives and damage stay. */
+function become(s: State, i: number, ev: Ev[]): void {
+  const f = s.fighters[i]!;
+  const others = (Object.keys(CHARS) as CharId[]).filter((id) => !s.fighters.some((g) => g.char === id));
+  f.char = others[Math.floor(random(s) * others.length)] ?? f.char;
+  f.act = FREE;
+  f.jumps = CHARS[f.char].airJumps;
+  f.skillCd = f.rec = 0;
+  f.inv = Math.max(f.inv, 30);
+  ev.push({ t: 'morph', x: f.x, y: f.y, who: i });
+}
+
+/**
+ * Two players trade characters for good: position, damage, lives and all. What belongs to the
+ * player stays: side, statistics, and the keys they are holding.
+ */
+function trade(s: State, i: number, j: number): void {
+  const [a, b] = [s.fighters[i]!, s.fighters[j]!];
+  const swapped = (to: Fighter, body: Fighter): Fighter => ({
+    ...body, team: to.team, kos: to.kos, dealt: to.dealt, opened: to.opened, prev: to.prev, emote: to.emote, emoteT: to.emoteT,
+    last: body.last === i ? j : body.last === j ? i : body.last, inv: Math.max(body.inv, 24),
+  });
+  s.fighters[i] = swapped(a, b);
+  s.fighters[j] = swapped(b, a);
+  for (const o of s.shots) if (SHOTS[o.kind].follow) o.owner = o.owner === i ? j : o.owner === j ? i : o.owner;
+  s.swapT = SWAP_TICKS;
+  s.swapA = i;
+  s.swapB = j;
+}
+
 function pick(s: State, i: number, it: Item, ev: Ev[]): void {
   const f = s.fighters[i]!;
   const foes = s.fighters.filter((g) => g.team !== f.team && isUp(g));
   switch (it.kind) {
-    case HAMMER: f.hammer = HAMMER_USES; break;
+    case HAMMER: arm(f, 0); break;
+    case PAN: arm(f, 1); break;
+    case ROD: arm(f, 2); break;
+    case GUN: arm(f, 3); break;
+    case BALLOON: f.balloonT = BALLOON_TICKS; break;
+    case CHARM: f.charm = 1; break;
+    case CRACKER: f.crackT = CRACK_TICKS; break;
+    case ENERGY: f.energy = ENERGY_FULL; break;
+    case ICECREAM: {
+      const g = s.fighters[nearestFoe(s, i)];
+      if (!g || g.boss) break;
+      g.iceT = ICE_TICKS;
+      g.act = FREE;
+      g.vx = g.stun = 0;
+      ev.push({ t: 'freeze', x: g.x, y: g.y, who: s.fighters.indexOf(g) });
+      break;
+    }
+    case SWITCH: {
+      const g = s.fighters[nearestFoe(s, i)];
+      if (!g) break;
+      [f.x, g.x] = [g.x, f.x];
+      [f.y, g.y] = [g.y, f.y];
+      [f.on, g.on] = [g.on, f.on];
+      f.inv = Math.max(f.inv, 20);
+      ev.push({ t: 'switch', x: f.x, y: f.y, who: i });
+      break;
+    }
+    case MORPH: become(s, i, ev); break;
     case TEA: f.dmg = Math.max(0, f.dmg - 35); break;
     case CHILI: f.chiliT = BUFF_TICKS; break;
     case BUN: f.bunT = BUFF_TICKS; f.tinyT = 0; break;
@@ -1069,10 +1444,11 @@ function pick(s: State, i: number, it: Item, ev: Ev[]): void {
     case MASK: {
       const g = nearestFoe(s, i);
       if (g < 0) break;
-      s.swapT = SWAP_TICKS;
-      s.swapA = i;
-      s.swapB = g;
-      ev.push({ t: 'swap' });
+      if (f.boss || s.fighters[g]!.boss) become(s, i, ev); // nobody gets to be the giant
+      else {
+        trade(s, i, g);
+        ev.push({ t: 'swap' });
+      }
       break;
     }
     case BOMB: f.bombT = BOMB_TICKS; break;
@@ -1081,9 +1457,9 @@ function pick(s: State, i: number, it: Item, ev: Ev[]): void {
       ev.push({ t: 'cut' });
       break;
     case TICKET:
-      // Finish a change still under way before starting the next one.
-      s.mapFrom = s.map;
-      s.map = (s.map + 1 + Math.floor(random(s) * 2)) % LAYOUTS.length;
+      // From wherever we really are, should a change still be under way.
+      s.mapFrom = arena(s);
+      s.map = (s.mapFrom + 1 + Math.floor(random(s) * (MAPS.length - 1))) % MAPS.length;
       s.mapK = 0;
       ev.push({ t: 'map', to: s.map });
       break;
@@ -1129,17 +1505,23 @@ function checkBlast(s: State, ev: Ev[]): void {
       if (f.team === s.winner) respawn(s, i, ev); // the winner never dies during the celebration
       return;
     }
+    if (f.charm) {
+      // The charm pulls them back, just this once.
+      f.charm = 0;
+      dropIn(s, i, 90);
+      ev.push({ t: 'charm', x: f.x, y: f.y, who: i });
+      return;
+    }
     const by = f.last;
     if (by >= 0) s.fighters[by]!.kos++;
     ev.push({
       t: 'ko', x: clamp(f.x, -BLAST.x, BLAST.x), y: clamp(f.y, BLAST.top, BLAST.bottom), who: i, by,
     });
-    f.lives--;
+    if (!s.rules.endless) f.lives--;
     f.act = f.lives > 0 ? DEAD : OUT;
     f.af = f.vx = f.vy = f.stop = f.stun = 0;
     clearBuffs(f);
     if (i === s.bandA || i === s.bandB) s.bandT = 0;
-    if (s.swapT > 0 && f.lives <= 0 && (i === s.swapA || i === s.swapB)) s.swapT = 1; // nobody steers a ghost
     f.last = -1;
     f.on = -1;
   });

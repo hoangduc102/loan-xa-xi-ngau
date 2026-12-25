@@ -71,7 +71,7 @@ function slabs(g, s) {
   g.fillStyle = '#FFDD6B';
   for (const p of s.plats) if (p.h) g.fillRect(p.x0, p.y + 34, p.x1 - p.x0, 30);
 }
-const look = { t: 0.4, sub: 0, won: false, hammer: drawHammer };
+const look = { t: 0.4, sub: 0, won: false, hat: 0, weapon: (g, k, t) => drawHammer(g, t) };
 
 /** World scene: state, fighters and both fx layers. */
 function scene(g, s, fx, t, x, y, zoom, w, h) {

@@ -8,7 +8,7 @@ import { cloneState, step } from '../game/sim.ts';
 import type { Ev, State } from '../game/types.ts';
 
 /** Too important to show on a guess and take back: these wait for the host. */
-const SURE_ONLY = new Set<Ev['t']>(['ko', 'over', 'respawn', 'pick', 'crate', 'map', 'cut', 'join', 'swap', 'unswap', 'ult', 'go', 'warn', 'crow', 'boom']);
+const SURE_ONLY = new Set<Ev['t']>(['ko', 'over', 'respawn', 'pick', 'crate', 'map', 'cut', 'join', 'swap', 'morph', 'switch', 'charm', 'arrive', 'ult', 'go', 'warn', 'crow', 'boom']);
 const SAME = 5; // ticks within which two reports of the same thing are one event
 
 const keyOf = (e: Ev): string => {

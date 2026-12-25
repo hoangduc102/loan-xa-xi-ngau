@@ -1,6 +1,6 @@
 // Tút Cơm: an old household rice cooker that learned to walk. The pot is the head.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;

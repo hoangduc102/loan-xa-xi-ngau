@@ -4,8 +4,9 @@
 import { cast, castNo } from './cast.ts';
 import { usingTouch } from '../touch.ts';
 import {
-  BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, MAP_NAMES, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
+  BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
 } from '../game/data.ts';
+import { MAPS } from '../game/maps.ts';
 import { isUp, scaleOf } from '../game/sim.ts';
 import {
   BAND, BOMB, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, OIL, ROOSTER, SPEAKER, TAPE, TICKET, VINYL,
@@ -715,10 +716,10 @@ const THEMES: readonly (readonly [string, string, string])[] = [
 const TEXTS: readonly (readonly [string, string, number])[] = [
   ['XẮT!', C.red, 104], ['BỤP!', C.pandan, 88], ['TRÁO!', C.lilac, 88], ['Ò Ó O!', C.mung, 92], ['Trả nè!', C.orange, 46],
   ['tí hon!', C.sky, 32], ['Trâu tới!', C.mung, 50], ['Gió lốc!', C.sky, 50],
-  [MAP_NAMES[0], C.mung, 74], [MAP_NAMES[1], '#FFE3B0', 74], [MAP_NAMES[2], '#FFF3B8', 74],
   ...Array.from({ length: 10 }, (_, i) => [String(i), C.red, 36] as const),
+  ...MAPS.map((m, i) => [m.name, [C.mung, '#FFE3B0', '#FFF3B8'][i % 3]!, 74] as const),
 ];
-const [CUT, JOIN, SWAP, CROW, PASS, TINY, BUFFALO, WIND, PLACE, DIGIT] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11];
+const [CUT, JOIN, SWAP, CROW, PASS, TINY, BUFFALO, WIND, DIGIT, PLACE] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 18];
 const FONT = '"Coiny", "Arial Rounded MT Bold", sans-serif';
 const HINT_FONT = '700 27px "Mali", sans-serif';
 const letters: (Sprite | null)[] = TEXTS.map(() => null);
@@ -813,10 +814,10 @@ const soul = (g: G, who: number, x: number, y: number, k: number): void => {
 /** One line per item: [you or a teammate took it, an opponent took it]. */
 const HINTS: Record<number, readonly [string, string]> = {
   [MIX]: ['Nút bấm lộn hết rồi!', 'Đối thủ bị loạn nút rồi!'],
-  [MASK]: ['Đang điều khiển đối thủ!', 'Bị tráo! Đang điều khiển đối thủ!'],
+  [MASK]: ['Tráo hồn! Giờ bạn là đối thủ!', 'Bị tráo hồn! Giờ bạn là đối thủ!'],
   [BOMB]: ['Đánh trúng đối thủ để chuyền bom!', 'Đối thủ ôm bom, né xa ra!'],
   [KNIFE]: ['Sàn đứt đôi, coi chừng lọt hố!', 'Sàn đứt đôi, coi chừng lọt hố!'],
-  [TICKET]: ['Đổi cảnh, các sàn chạy chỗ khác!', 'Đổi cảnh, các sàn chạy chỗ khác!'],
+  [TICKET]: ['Cả trận dọn qua chỗ khác!', 'Cả trận dọn qua chỗ khác!'],
   [LIXI]: ['Lì xì! Mưa hòm xí ngầu!', 'Lì xì! Mưa hòm xí ngầu!'],
   [BAND]: ['Hai đứa dính chùm dây thun!', 'Hai đứa dính chùm dây thun!'],
   [LEMON]: ['Đối thủ teo nhỏ xíu rồi!', 'Bạn bị teo nhỏ xíu rồi!'],
@@ -910,7 +911,6 @@ class ItemFx implements FxLayer {
 
   // One of each at a time; an age past the end means nothing to draw.
   private cutAge = 999;
-  private backAge = 999; // souls going home
   private crowAge = 999;
   private crowBy = 0;
   private crowX = 0;
@@ -952,12 +952,10 @@ class ItemFx implements FxLayer {
         this.mapTo = e.to;
         break;
       case 'swap':
-      case 'unswap':
-        if (e.t === 'unswap') this.backAge = 0;
-        for (const f of [s.fighters[s.swapA]!, s.fighters[s.swapB]!]) if (isUp(f)) this.flash(swirl, f.x, f.y - 44 * scaleOf(f), 1.15, e.t === 'swap' ? 0.24 : -0.24, 1, 26);
+        for (const f of [s.fighters[s.swapA]!, s.fighters[s.swapB]!]) if (isUp(f)) this.flash(swirl, f.x, f.y - 44 * scaleOf(f), 1.15, 0.24, 1, 26);
         {
           const [a, b] = [s.fighters[s.swapA]!, s.fighters[s.swapB]!];
-          this.say(SWAP, (a.x + b.x) / 2, Math.min(a.y, b.y) - 262, e.t === 'swap' ? 0.86 : 0.66, 46, -0.5, 0.05);
+          this.say(SWAP, (a.x + b.x) / 2, Math.min(a.y, b.y) - 262, 0.86, 46, -0.5, 0.05);
         }
         break;
       case 'warn':
@@ -1077,7 +1075,6 @@ class ItemFx implements FxLayer {
     const cut = this.cutAge;
     this.cutAge += dt;
     if (cut < CHOP && this.cutAge >= CHOP) this.chop();
-    this.backAge += dt;
     this.crowAge += dt;
     this.mapAge += dt;
     this.warnAge += dt;
@@ -1123,7 +1120,7 @@ class ItemFx implements FxLayer {
     for (const o of this.flashes) o.art = null;
     this.tickAge.fill(999);
     this.hopAge.fill(999);
-    this.cutAge = this.backAge = this.crowAge = this.mapAge = this.warnAge = this.hintAge = 999;
+    this.cutAge = this.crowAge = this.mapAge = this.warnAge = this.hintAge = 999;
     this.busy = 0;
   }
 
@@ -1169,7 +1166,7 @@ class ItemFx implements FxLayer {
       if (f.bombT > 0) this.drawBomb(g, f, i, k, t);
     }
     if (this.crowAge < CROW_LIFE) this.drawRings(g, s);
-    if (s.swapT > 0 || this.backAge < 26) this.drawSouls(g, s, t);
+    if (s.swapT > 0) this.drawSouls(g, s, t);
     if (this.cutAge < CUT_LIFE) this.drawCut(g);
     if (this.busy > 0) this.drawPools(g);
   }
@@ -1298,22 +1295,20 @@ class ItemFx implements FxLayer {
     const a = s.fighters[s.swapA];
     const b = s.fighters[s.swapB];
     if (!a || !b || a === b) return;
-    const going = s.swapT > 0;
-    // 0 = above their own body, 1 = above the other one, where they steer from.
-    const u = smooth(clamp01(going ? (SWAP_TICKS - s.swapT) / 34 : 1 - this.backAge / 24));
+    // The players have already traded characters: their souls fly after them.
+    const u = smooth(clamp01((SWAP_TICKS - s.swapT) / 40));
     for (let who = 0; who < 2; who++) {
-      const own = who ? b : a;
-      const host = who ? a : b;
+      const own = who ? a : b;
+      const host = who ? b : a;
       if (!isUp(own) || !isUp(host)) continue;
       const y0 = own.y - (142 + (own.bombT > 0 ? 62 : 0)) * scaleOf(own);
       const y1 = host.y - (142 + (host.bombT > 0 ? 62 : 0)) * scaleOf(host);
       const arc = Math.sin(u * Math.PI) * (who ? -46 : 74);
       const x = own.x + (host.x - own.x) * u;
       const y = y0 + (y1 - y0) * u - arc + Math.sin(t * 4 + who * 2) * 3.5;
-      const k = going ? (s.swapT < 60 && Math.floor(s.swapT / 6) % 2 ? 0.92 : 1.04) : Math.max(0.05, 1 - this.backAge / 26);
+      const k = Math.min(1.04, s.swapT / 10);
       soul(g, who ? s.swapB : s.swapA, x, y, k);
     }
-    if (going && isUp(a) && isUp(b)) drawTimer(g, (a.x + b.x) / 2, ribbonY(a, b, 0.5, t), s.swapT / SWAP_TICKS);
   }
 
   private drawCut(g: G): void {
@@ -1347,7 +1342,7 @@ class ItemFx implements FxLayer {
 
   private drawMap(g: G, w: number, h: number, u: number): void {
     const a = this.mapAge;
-    const theme = THEMES[this.mapTo]!;
+    const theme = THEMES[this.mapTo % THEMES.length]!;
     const still = calm.matches;
     const lead = still ? w * 2 : -40 * u + (w + 420 * u) * (1 - Math.pow(1 - clamp01(a / 44), 1.6));
     const y = h * 0.335;
@@ -1685,25 +1680,6 @@ function drawRibbon(g: G, s: State, t: number): void {
   g.stroke();
   g.setLineDash(NONE);
   g.globalAlpha = was;
-}
-
-function drawTimer(g: G, x: number, y: number, left: number): void {
-  g.beginPath();
-  g.arc(x, y, 19, 0, TAU);
-  g.fillStyle = C.cream;
-  g.strokeStyle = C.cream;
-  g.lineWidth = 13;
-  g.stroke();
-  g.strokeStyle = C.ink;
-  g.lineWidth = 5;
-  g.stroke();
-  g.fill();
-  g.beginPath();
-  g.moveTo(x, y);
-  g.arc(x, y, 15.5, -Math.PI / 2, -Math.PI / 2 + TAU * left);
-  g.closePath();
-  g.fillStyle = left < 0.28 ? C.red : '#A874E8';
-  g.fill();
 }
 
 function drawOil(g: G, s: State, t: number): void {

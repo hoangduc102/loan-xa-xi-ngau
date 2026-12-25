@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newMind, think } from '../src/game/bot.ts';
-import { ATK, FIGHT, JUMP, RIGHT, type Ev } from '../src/game/types.ts';
+import { ATK, EMOTE_SHIFT, FIGHT, INPUT_MASK, JUMP, RIGHT, type Ev } from '../src/game/types.ts';
 import { GuestRoom } from '../src/net/guest.ts';
 import { HostRoom } from '../src/net/host.ts';
 import type { Link, LinkEvents } from '../src/net/link.ts';
 import { BUILD, cleanName, hashState, readInputs, readTicks, readToGuest, readToHost, writeInputs, writeTicks } from '../src/net/protocol.ts';
-import type { MatchSetup, Mode, RoomTrouble, RoomView } from '../src/net/types.ts';
+import { DEFAULT_OPTIONS, readOptions, type MatchSetup, type Mode, type RoomTrouble, type RoomView } from '../src/net/types.ts';
 
 const TICK = 1000 / 60;
 
@@ -102,7 +102,7 @@ class Guest {
       fast: (p, d) => this.room.onFast(p, d),
       blocked: () => this.room.onBlocked(),
     };
-    this.room = new GuestRoom(net.link(name, events), 'ABCD2345', id, name, 'meo', {
+    this.room = new GuestRoom(net.link(name, events), 'ABCD2345', id, name, 'meo', 2, {
       room: (v) => { this.view = v; },
       start: (s) => { this.setup = s; },
       trouble: (t) => { this.troubles.push(t); },
@@ -126,7 +126,7 @@ function openRoom(net: FakeNet, mode: Mode): { host: HostRoom; toasts: string[] 
     fast: (p, d) => host.onFast(p, d),
     blocked: () => {},
   });
-  host = new HostRoom(link, 'ABCD2345', 'Chủ', 'vit', mode, 1, { changed: () => {}, toast: (t) => toasts.push(t) }, () => net.time);
+  host = new HostRoom(link, 'ABCD2345', 'Chủ', 'vit', 1, mode, 1, { changed: () => {}, toast: (t) => toasts.push(t) }, () => net.time);
   return { host, toasts };
 }
 
@@ -160,9 +160,9 @@ test('names from other people are cut down to something harmless', () => {
 });
 
 test('packets survive the trip, and broken ones are refused', () => {
-  const inputs = { id: 3, stamp: 65000, ack: 99, first: 100, inputs: [0, 1023, 5] };
+  const inputs = { id: 3, stamp: 65000, ack: 99, first: 100, inputs: [0, INPUT_MASK, 5] };
   assert.deepEqual(readInputs(writeInputs(inputs).slice().buffer), inputs);
-  const ticks = { id: 3, echo: 9, held: 12, got: 50, now: 60, hashTick: 0, hash: 4294967295, first: 41, rows: [[1, 2, 3, 4], [5, 6, 7, 1023]] };
+  const ticks = { id: 3, echo: 9, held: 12, got: 50, now: 60, hashTick: 0, hash: 4294967295, first: 41, rows: [[1, 2, 3, 4], [5, 6, 7, INPUT_MASK]] };
   assert.deepEqual(readTicks(writeTicks(ticks).slice().buffer), ticks);
   for (const bytes of [[], [1], [2, 0, 0], Array(28).fill(255)]) {
     const b = new Uint8Array(bytes as number[]).buffer;
@@ -185,14 +185,14 @@ test('friends join by link, take seats, and the room fills up', () => {
   run(net, host, [a, b], 300);
   assert.equal(b.troubles.at(-1), 'full');
 
-  host.setRoom('2v2', 2);
+  host.setRoom('2v2', 2, DEFAULT_OPTIONS);
   const c = new Guest(net, 'Cu', 'token-cu-1');
   run(net, host, [a, c], 300);
   assert.equal(c.view?.seats.filter((s) => s.human).length, 3);
   c.room.sit(3);
   run(net, host, [a, c], 300);
   assert.equal(host.view().seats[3]!.name, 'Cu');
-  host.setRoom('1v1', 2);
+  host.setRoom('1v1', 2, DEFAULT_OPTIONS);
   assert.equal(host.mode, '2v2', 'three people do not fit into a duel');
   host.kick(3);
   run(net, host, [a, c], 300);
@@ -330,4 +330,31 @@ test('nobody home: the search ends with a clear answer', () => {
     g.frame();
   }
   assert.equal(g.troubles.at(-1), 'not-found');
+});
+
+test('two friends against the giant, with their own rules and an emote', () => {
+  const net = new FakeNet({ delay: 45, jitter: 20, loss: 0.01 });
+  const { host } = openRoom(net, 'boss');
+  host.setRoom('boss', 1, { lives: 5, crates: 2, events: false, map: 4 });
+  const a = new Guest(net, 'An', 'token-an-1');
+  run(net, host, [a], 300);
+  assert.deepEqual(a.view?.options, { lives: 5, crates: 2, events: false, map: 4 });
+  assert.equal(a.view?.seats[1]!.hat, 2);
+  host.start();
+  const s = host.state!;
+  assert.deepEqual([s.map, s.rules.lives], [4, 5]); // a ticket may take them elsewhere later
+  run(net, host, [a], 6000, () => 0, () => 2 << EMOTE_SHIFT);
+  assert.equal(s.fighters.length, 4);
+  assert.ok(s.fighters[3]!.boss && s.fighters[3]!.team === 1);
+  assert.ok(s.fighters.slice(0, 3).every((f) => f.team === 0));
+  assert.equal(s.fighters[1]!.emote, 2);
+  const m = a.room.match!;
+  assert.equal(m.sure.fighters[1]!.emote, 2);
+  host.close();
+});
+
+test('options from elsewhere are checked', () => {
+  assert.deepEqual(readOptions(null), DEFAULT_OPTIONS);
+  assert.deepEqual(readOptions({ lives: 99, crates: -1, events: 'no', map: 1e9 }), DEFAULT_OPTIONS);
+  assert.deepEqual(readOptions({ lives: 1, crates: 0, events: false, map: 3 }), { lives: 1, crates: 0, events: false, map: 3 });
 });

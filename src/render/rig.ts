@@ -1,7 +1,7 @@
 // Turns a simulated fighter into a body placement (Rig) for the character art.
 // All characters share these poses; what they look like is entirely up to their own file.
 
-import type { Pose } from '../game/data.ts';
+import type { Pose } from '../game/moves.ts';
 import { ATTACK, DEAD, DODGING, FREE, OUT, STUN, type Fighter } from '../game/types.ts';
 import { moveOf } from '../game/sim.ts';
 import type { Mood, Rig, XY } from './contracts.ts';
@@ -78,6 +78,54 @@ const KEYS: Record<Pose, readonly [Key, Key]> = {
     [0, 1.12, 0.84, 0, 2, -53, 0.05, 20, -18, -20, -18, 10, -3, -10, -3],
     [0.04, 0.94, 1.1, 0, 2, -60, -0.12, 20, -12, -20, -12, 8, 0, -8, 0],
   ],
+  cross: [ // the back hand comes through
+    [-0.1, 0.97, 1.02, 0, -1, -58, -0.05, 24, -36, -26, -34, 13, -3, -13, -3],
+    [0.26, 1.07, 0.96, 0, 10, -57, 0.1, -12, -28, 50, -42, 20, -3, -18, -3],
+  ],
+  overhead: [
+    [-0.3, 0.95, 1.06, 0, -3, -60, -0.15, -12, -92, -20, -60, 13, -3, -13, -3],
+    [0.32, 1.1, 0.92, 0, 9, -55, 0.15, 50, -34, 20, -30, 20, -3, -18, -3],
+  ],
+  clap: [
+    [-0.12, 1.02, 1, 0, 0, -58, 0, 8, -72, -34, -60, 12, -3, -12, -3],
+    [0.12, 1.06, 0.97, -2, 6, -58, 0.05, 43, -56, 38, -44, 15, -3, -15, -3],
+  ],
+  stomp: [
+    [-0.12, 0.96, 1.06, -4, -2, -60, -0.1, 24, -46, -24, -46, 16, -26, -8, -3],
+    [0.06, 1.1, 0.9, 0, 3, -54, 0.1, 28, -20, -28, -20, 14, 1, -12, -3],
+  ],
+  twirl: [
+    [0, 1.06, 0.92, 0, 2, -55, 0, -18, -36, 18, -30, 9, -3, -9, -3],
+    [0, 1.02, 1.02, -2, 1, -59, 0, 46, -46, -38, -42, 8, -3, -8, -6],
+  ],
+  back: [
+    [-0.2, 0.98, 1.02, 0, -4, -58, -0.15, -26, -50, -14, -26, 12, -3, -14, -3],
+    [0.1, 1.08, 0.97, 0, 6, -58, 0.12, 44, -58, -26, -34, 22, -3, -16, -3],
+  ],
+  flip: [
+    [-0.15, 1.06, 0.9, 0, 0, -54, 0, 14, -20, -14, -20, 9, -4, -9, -4],
+    [0, 1, 1, 0, 2, -54, 0, 22, -28, -20, -28, 16, -10, -12, -8],
+  ],
+  hug: [
+    [-0.14, 1, 1.02, 0, -2, -58, -0.05, 30, -60, -6, -64, 13, -3, -13, -3],
+    [0.22, 1.08, 0.96, 0, 7, -56, 0.08, 43, -42, 36, -30, 19, -3, -17, -3],
+  ],
+  aim: [
+    [-0.06, 0.99, 1.01, 0, 0, -58, 0, 10, -46, -16, -30, 12, -3, -12, -3],
+    [-0.1, 1.04, 0.99, -1, 2, -58, -0.05, 46, -48, -20, -26, 20, -3, -20, -3],
+  ],
+  crouch: [
+    [0, 1.1, 0.84, 0, 2, -52, 0.05, 16, -16, -16, -16, 12, -3, -12, -3],
+    [0, 1.2, 0.74, 0, 2, -50, 0.08, 22, -14, -22, -14, 17, -3, -17, -3],
+  ],
+  glide: [ // flat through the air, arms first
+    [-0.2, 1.04, 0.95, 0, -2, -56, 0, -8, -30, -22, -28, 8, -3, -14, -3],
+    [1.05, 0.96, 1.08, 0, 6, -58, -0.55, 25, -80, 8, -82, -4, -4, -11, -5],
+  ],
+  drink: [
+    [-0.05, 1, 1, 0, 1, -58, 0, 16, -50, -16, -28, 10, -3, -10, -3],
+    [-0.16, 1.02, 1.02, -1, -2, -58, -0.35, 12, -64, -20, -26, 11, -3, -11, -3],
+  ],
 };
 
 const cur = new Array<number>(N).fill(0);
@@ -92,6 +140,7 @@ function blend(a: Key, b: Key, k: number): void {
  * `won` true once this fighter's side has won.
  */
 export function placeFighter(f: Fighter, t: number, sub: number, won: boolean): Placed {
+  if (f.iceT > 0) t = 0.5; // frozen in the middle of whatever it was
   const speed = Math.min(1, Math.abs(f.vx) / 7);
   const phase = f.x * 0.055;
   let mood: Mood = (t * 0.31 + (f.team + 1) * 0.37) % 1 < 0.045 ? 'blink' : 'idle';
@@ -100,10 +149,11 @@ export function placeFighter(f: Fighter, t: number, sub: number, won: boolean): 
   let hit = 0;
   let spin = 0;
   let turn = 1; // horizontal flip used by spinning attacks
+  let charge = 0;
 
   if (f.act === ATTACK) {
     const m = moveOf(f);
-    const a = m.hits[0]?.a ?? m.shot?.f ?? 8;
+    const a = m.hits[0]?.a ?? m.shot?.f ?? m.cast?.f ?? m.gain?.f ?? 8;
     const b = m.hits[m.hits.length - 1]?.b ?? a + 5;
     const at = f.af + (f.stop > 0 ? 0 : sub);
     pose = m.pose;
@@ -122,7 +172,15 @@ export function placeFighter(f: Fighter, t: number, sub: number, won: boolean): 
       blend(s, REST, ease(Math.min(1, (at - b) / Math.max(1, m.total - b))));
     }
     if (m.pose === 'spin' && at >= a) turn = Math.cos(((at - a) / Math.max(1, m.total - a)) * Math.PI * 6);
+    if (m.pose === 'twirl' && at >= a) turn = Math.cos(((at - a) / Math.max(1, m.total - a)) * Math.PI * 4);
     if (m.pose === 'roll' && at >= a && at <= b) spin = ((at - a) / 13) * Math.PI * 2;
+    if (m.pose === 'flip') spin = ease(Math.min(1, Math.max(0, at - a * 0.5) / Math.max(1, b - a * 0.5))) * Math.PI * 2;
+    if (m.charge && f.charge > 0 && f.af <= m.charge.f) {
+      charge = f.charge / m.charge.max;
+      cur[7]! += Math.sin(t * 70) * 2 * charge; // trembling with it
+      cur[1]! *= 1 + 0.08 * charge;
+      cur[2]! *= 1 - 0.07 * charge;
+    }
   } else if (f.act === STUN) {
     blend(REST, REST, 0);
     const wild = Math.min(1, f.stun / 26);
@@ -187,7 +245,7 @@ export function placeFighter(f: Fighter, t: number, sub: number, won: boolean): 
       pb: [cur[9]!, cur[10]!],
       ff: [cur[11]!, cur[12]!],
       fb: [cur[13]!, cur[14]!],
-      mood, t, run: speed, air: f.on < 0, vy: f.vy, pose, move: f.act === ATTACK ? f.move : -1, wind, hit,
+      mood, t, run: speed, air: f.on < 0, vy: f.vy, pose, move: f.act === ATTACK ? f.move : -1, wind, hit, charge,
       armed: f.hammer > 0 || (f.act === ATTACK && f.move === 8),
     },
   };

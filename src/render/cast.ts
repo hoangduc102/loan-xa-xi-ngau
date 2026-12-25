@@ -9,17 +9,18 @@ export interface Cast {
   tints: readonly string[]; // one colour per fighter: their team's, or their own in a free-for-all
   teams: readonly number[];
   tags: boolean; // show names over the heads
+  hats: readonly number[]; // accessory of each player
 }
 
 const TEAM_TINTS = [C.pink, C.blue, C.mung, C.pandan] as const;
 
-export let cast: Cast = { me: 0, names: ['Bạn', 'Máy'], tints: [C.pink, C.blue], teams: [0, 1], tags: false };
+export let cast: Cast = { me: 0, names: ['Bạn', 'Máy'], tints: [C.pink, C.blue], teams: [0, 1], tags: false, hats: [0, 0] };
 /** Goes up with every match, so that pictures baked with names know when to be redone. */
 export let castNo = 0;
 
-export function setCast(me: number, names: readonly string[], teams: readonly number[], tags: boolean): void {
+export function setCast(me: number, names: readonly string[], teams: readonly number[], tags: boolean, hats: readonly number[] = []): void {
   // Long names would cover the fight.
   const short = names.map((n) => ([...n].length > 10 ? `${[...n].slice(0, 9).join('')}…` : n));
-  cast = { me, names: short, teams, tints: teams.map((t) => TEAM_TINTS[t % TEAM_TINTS.length]!), tags };
+  cast = { me, names: short, teams, tints: teams.map((t) => TEAM_TINTS[t % TEAM_TINTS.length]!), tags, hats };
   castNo++;
 }

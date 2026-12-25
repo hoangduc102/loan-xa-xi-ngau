@@ -1,14 +1,17 @@
 // The computer player. It sees the same state a human sees and answers with the same
 // buttons, so it can never do anything a player cannot.
 
-import { CHARS, ENERGY_FULL, HAMMER_MOVE, HEIGHT, SHOTS, type Move } from './data.ts';
-import { bodyOf, nearestFoe, scaleOf } from './sim.ts';
+import { CHARS, ENERGY_FULL, HEIGHT, SHOTS, WEAPONS } from './data.ts';
+import type { Move } from './moves.ts';
+import { AIR_INDEX, moveOf, nearestFoe, scaleOf } from './sim.ts';
 import {
-  ATK, ATTACK, DEAD, DODGE, DOWN, DURIAN, FIGHT, FREE, JUMP, LEFT, MIX, OUT, RIGHT, SKILL, SPC, STUN, TEA, ULT, UP,
-  type CharId, type Fighter, type Plat, type State,
+  ATK, ATTACK, DEAD, DODGE, DOWN, DURIAN, EMOTE_SHIFT, FIGHT, FREE, JUMP, LEFT, MIX, OUT, RIGHT, SKILL, SPC, STUN, TEA, ULT, UP,
+  type CharId, type Fighter, type Plat, type ShotKind, type State,
 } from './types.ts';
 
 export type Level = 0 | 1 | 2;
+/** Easy, normal, hard, and 3 for the giant. -1 is the training dummy, which only stands there. */
+export type Brain = Level | -1 | 3;
 
 interface Skill {
   think: number; // ticks between decisions
@@ -19,13 +22,14 @@ interface Skill {
   slip: number; // chance to waste a recovery input
   skill: number; // chance per tick to use the skill when it fits
   ult: number;
-  spite: number; // chance to throw a borrowed body off the stage
+  trick: number; // chance per tick to set a trap, drink something, wait for a counter; also follows combos through
 }
 
 const SKILLS: readonly Skill[] = [
-  { think: 34, attack: 0.03, dodge: 0.05, heavy: 120, loot: 0.35, slip: 0.9, skill: 0.006, ult: 0.006, spite: 0 },
-  { think: 17, attack: 0.1, dodge: 0.28, heavy: 80, loot: 0.6, slip: 0.5, skill: 0.02, ult: 0.03, spite: 0.45 },
-  { think: 7, attack: 0.34, dodge: 0.62, heavy: 60, loot: 0.8, slip: 0, skill: 0.06, ult: 0.12, spite: 0.9 },
+  { think: 34, attack: 0.03, dodge: 0.05, heavy: 120, loot: 0.35, slip: 0.9, skill: 0.006, ult: 0.006, trick: 0.002 },
+  { think: 17, attack: 0.1, dodge: 0.28, heavy: 80, loot: 0.6, slip: 0.5, skill: 0.02, ult: 0.03, trick: 0.006 },
+  { think: 7, attack: 0.34, dodge: 0.62, heavy: 60, loot: 0.8, slip: 0, skill: 0.06, ult: 0.12, trick: 0.014 },
+  { think: 14, attack: 0.16, dodge: 0, heavy: 50, loot: 0.15, slip: 0, skill: 0.05, ult: 0.1, trick: 0.01 },
 ];
 
 export interface BotMind {
@@ -34,10 +38,13 @@ export interface BotMind {
   goalY: number;
   hold: number; // short random strafe, so it does not stand on top of the target
   seen: boolean; // already reacted to the attack in progress
-  plan: number; // for a swapped body: -1 undecided, 0 fight on, 1 jump into the pit
+  hold2: number; // how long to keep charging the current move
+  kos: number; // to notice a knock-out worth gloating over
+  lives: number;
+  say: number; // emote waiting to be sent
 }
 
-export const newMind = (): BotMind => ({ wait: 0, goalX: 0, goalY: 0, hold: 0, seen: false, plan: -1 });
+export const newMind = (): BotMind => ({ wait: 0, goalX: 0, goalY: 0, hold: 0, seen: false, hold2: 0, kos: 0, lives: 0, say: 0 });
 
 /** Where each hit of a move ends up relative to the start of the attack. */
 interface Reach { index: number; run: number; f: number; x: number; y: number; r: number; both: boolean }
@@ -58,34 +65,70 @@ function reachOf(m: Move, index: number): Reach[] {
       for (const p of m.push ?? []) if (p.f === f && p.vx !== undefined) v = p.vx;
       x += v;
     }
-    return { index, run, f: h.a, x: x + h.x, y: h.y, r: h.r, both: h.x === 0 && !m.blink };
+    return { index, run, f: h.a, x: x + h.x, y: h.y, r: h.r, both: h.x === 0 && x === 0 };
   });
 }
 
 const REACH = Object.fromEntries(
-  Object.values(CHARS).map((c) => [c.id, c.moves.flatMap(reachOf)]),
+  Object.values(CHARS).map((c) => [c.id, [
+    ...c.moves.flatMap(reachOf), ...Object.entries(c.air ?? {}).flatMap(([n, m]) => reachOf(m!, AIR_INDEX + Number(n))),
+  ]]),
 ) as Record<CharId, Reach[]>;
-const HAMMER_REACH = reachOf(HAMMER_MOVE, 0);
+const WEAPON_REACH = WEAPONS.map((m) => reachOf(m, 0));
 
-/** Outer edges of the main slab, and the gap in its middle (0 while it is whole). */
-const left = (s: State) => s.plats[0]!.x0;
-const right = (s: State) => s.plats[8]!.x1;
-const gapOf = (s: State) => s.plats[8]!.x0;
+/** How far away a shot of this kind is still worth sending, and how level the target must be. */
+function rangeOf(kind: ShotKind): { near: number; far: number; tall: number } {
+  const o = SHOTS[kind];
+  if (o.haunt || o.at === 'foe') return { near: 0, far: 1000, tall: 600 };
+  if (o.seek) return { near: 60, far: 620, tall: 300 };
+  if (o.follow) return { near: 0, far: 260, tall: 120 };
+  if (o.stick) return { near: 0, far: 210, tall: 100 };
+  if (o.ring) return { near: 0, far: 170, tall: 110 };
+  if (o.vy < -9 || o.vy > 4) return { near: 0, far: 120, tall: 420 }; // goes up, or drops
+  const far = o.drag ? o.vx / (1 - o.drag) : Math.abs(o.vx) * o.life * 0.7;
+  return { near: 120, far: Math.min(620, far + (o.at === 'front' ? 300 : 0)), tall: 90 + (o.box?.[1] ?? 0) };
+}
 
-export function think(s: State, i: number, level: Level, mind: BotMind, rnd: () => number): number {
-  const body = bodyOf(s, i);
-  const me = s.fighters[body]!;
+/** Outer edges of the solid ground. */
+const left = (s: State) => Math.min(...s.plats.filter((p) => p.h > 0).map((p) => p.x0));
+const right = (s: State) => Math.max(...s.plats.filter((p) => p.h > 0).map((p) => p.x1));
+
+export function think(s: State, i: number, level: Brain, mind: BotMind, rnd: () => number): number {
+  const me = s.fighters[i]!;
+  if (level < 0) return 0;
   const skill = SKILLS[level]!;
-  if (s.phase !== FIGHT || me.act === DEAD || me.act === OUT) return 0;
+  const talk = chatter(me, mind, rnd);
+  if (s.phase !== FIGHT || me.act === DEAD || me.act === OUT) return talk;
+  return talk | act(s, i, me, level, skill, mind, rnd);
+}
 
+/** Gloats now and then, sulks after a fall. */
+function chatter(me: Fighter, mind: BotMind, rnd: () => number): number {
+  if (me.kos > mind.kos && rnd() < 0.55) mind.say = rnd() < 0.5 ? 1 : 3;
+  else if (me.lives < mind.lives && rnd() < 0.5) mind.say = rnd() < 0.5 ? 2 : 5;
+  mind.kos = me.kos;
+  mind.lives = me.lives;
+  if (!mind.say || me.emoteT > 40 || me.act === DEAD) return 0;
+  const said = mind.say;
+  mind.say = 0;
+  return said << EMOTE_SHIFT;
+}
+
+function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind: BotMind, rnd: () => number): number {
   // A button only counts when it goes down, so let go for a tick between presses.
   const tap = (b: number) => (me.prev & b & (ATK | SPC | DODGE | JUMP) ? 0 : b);
 
-  if (body !== i) {
-    if (mind.plan < 0) mind.plan = rnd() < skill.spite ? 1 : 0;
-    if (mind.plan) return me.x < 0 ? LEFT : RIGHT; // not my body, not my problem
-  } else mind.plan = -1;
-
+  if (me.act === ATTACK) {
+    const m = moveOf(me);
+    const button = m.heavy ? SPC : ATK;
+    const steer = me.face > 0 ? RIGHT : LEFT;
+    if (m.charge && me.af <= m.charge.f) {
+      if (me.af < 2) mind.hold2 = level > 0 && rnd() < 0.5 ? Math.floor(rnd() * m.charge.max) : 0;
+      return me.charge < mind.hold2 ? button : 0;
+    }
+    if (m.next !== undefined && me.mask && rnd() < skill.attack) return tap(button) | steer;
+    if (me.on >= 0) return 0;
+  }
   if (me.act === STUN) return me.x > 0 ? LEFT : RIGHT;
   const saved = recover(s, me, skill, rnd, tap);
   if (saved >= 0) return saved;
@@ -95,7 +138,7 @@ export function think(s: State, i: number, level: Level, mind: BotMind, rnd: () 
     return away(s, me, durian.x) | (durian.age > 46 && me.dodgeCd === 0 ? tap(DODGE) : 0);
   }
 
-  const foe = s.fighters[nearestFoe(s, body)];
+  const foe = s.fighters[nearestFoe(s, i)];
   if (!foe) return 0;
 
   // Keep away from a ticking cake that is about to go off, unless it is ours to pass on.
@@ -107,12 +150,14 @@ export function think(s: State, i: number, level: Level, mind: BotMind, rnd: () 
   if (!threat) mind.seen = false;
   else if (!mind.seen && foe.af >= 3) {
     mind.seen = true;
+    const guard = me.on >= 0 && rnd() < skill.trick * 18 ? CHARS[me.char].moves.findIndex((m) => m.counter) : -1;
+    if (me.act === FREE && guard >= 0) return aim(guard, foe.x >= me.x ? 1 : -1) & ~(ATK | SPC) | tap(guard > 3 ? SPC : ATK);
     if (me.act === FREE && me.dodgeCd === 0 && rnd() < skill.dodge) return (foe.x > me.x ? LEFT : RIGHT) | tap(DODGE);
   }
 
   if (me.act === FREE && foe.inv === 0) {
-    const special = bigMove(me, foe, skill, rnd);
-    if (special) return special & (ULT | SKILL) & me.prev ? 0 : special;
+    const special = bigMove(me, foe, skill, rnd) || trick(s, me, foe, skill, rnd);
+    if (special) return special & (ULT | SKILL | ATK | SPC) & me.prev ? 0 : special;
   }
   if (me.act === FREE && rnd() < skill.attack) {
     const hit = chooseAttack(s, me, foe, skill, rnd);
@@ -139,38 +184,69 @@ function away(s: State, me: Fighter, x: number): number {
   return (me.x - edge) * dir > 0 ? 0 : dir > 0 ? RIGHT : LEFT;
 }
 
+/** Buttons for one of the eight moves. */
+const aim = (index: number, dir: number): number =>
+  (index > 3 ? SPC : ATK) | [0, dir > 0 ? RIGHT : LEFT, UP, DOWN][index % 4]!;
+
 /** Skill or ultimate, when it has a fair chance to do something. */
 function bigMove(me: Fighter, foe: Fighter, skill: Skill, rnd: () => number): number {
   const dx = foe.x - me.x;
   const dist = Math.abs(dx);
-  const level = Math.abs(foe.y - me.y) < 90;
+  const tall = Math.abs(foe.y - me.y);
   const face = dx >= 0 ? RIGHT : LEFT;
   if (me.energy >= ENERGY_FULL && rnd() < skill.ult) {
     const kind = CHARS[me.char].ult.cast?.kind;
-    const fits = kind === 'beam' ? level && dist < 900 : kind === 'bigbread' ? dist > 80 && dist < 560 : foe.on >= 0;
+    const at = kind && SHOTS[kind].at;
+    const fits = kind === 'beam' ? tall < 90 && dist < 900 : at === 'front' ? dist > 80 && dist < 560
+      : kind === 'shout' ? tall < 170 && dist < 900 : foe.on >= 0;
     if (fits) return ULT | face;
   }
-  if (me.skillCd === 0 && rnd() < skill.skill) {
-    const kind = CHARS[me.char].skill.cast?.kind;
-    const reach = kind === 'orbit' ? 260 : kind === 'mine' ? 420 : kind === 'duckling' ? 700 : kind === 'geyser' ? 1200
-      : kind === 'goo' ? 380 : kind === 'leaf' ? 190 : 170;
-    if (dist < reach && (level || kind === 'geyser' || kind === 'leaf')) return SKILL | face;
-  }
+  if (me.skillCd === 0 && rnd() < skill.skill && useful(CHARS[me.char].skill, me, foe, dist, tall)) return SKILL | face;
   return 0;
+}
+
+/** Moves without a hit of their own: is now a good time? */
+function useful(m: Move, me: Fighter, foe: Fighter, dist: number, tall: number): boolean {
+  if (m.gain) return m.gain.heal ? me.dmg > 25 && dist > 150 : dist > 130 && dist < 700;
+  const kind = m.cast?.kind ?? m.shot?.kind;
+  if (kind && !m.hits.length) {
+    const r = rangeOf(kind);
+    return dist >= r.near && dist < r.far && tall < r.tall && (SHOTS[kind].vy <= 4 || foe.y > me.y + 60 || dist < 90);
+  }
+  return dist < 170 && tall < 90;
+}
+
+/** Shots, traps, drinks: whatever does not depend on touching somebody right now. */
+function trick(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: () => number): number {
+  if (rnd() >= skill.trick * 3) return 0;
+  const c = CHARS[me.char];
+  const dir = foe.x >= me.x ? 1 : -1;
+  const [dist, tall] = [Math.abs(foe.x - me.x), Math.abs(foe.y - me.y)];
+  const fits: number[] = [];
+  for (let n = 0; n < 8; n++) {
+    const m = (me.on < 0 && c.air?.[n]) || c.moves[n]!;
+    if (m.hits.length || m.counter || (n < 4 && me.hammer > 0) || !useful(m, me, foe, dist, tall)) continue;
+    if (m.blink && !overSlab(s, me.x + m.blink.dist * dir)) continue;
+    if (n % 4 === 0 && me.face !== dir) continue;
+    fits.push(aim(n, dir));
+  }
+  return fits.length ? fits[Math.floor(rnd() * fits.length)]! : 0;
 }
 
 /** Off the stage: come back. Returns -1 when there is nothing to recover from. */
 function recover(s: State, me: Fighter, skill: Skill, rnd: () => number, tap: (b: number) => number): number {
   if (me.on >= 0) return -1;
   if (s.plats.some((p) => me.x > p.x0 - 4 && me.x < p.x1 + 4 && me.y <= p.y + 1)) return -1;
-  if (me.x > left(s) && me.x < right(s) && me.y < s.plats[0]!.y - 60 && me.vy < 4) return -1;
+  const below = s.plats.some((p) => p.h > 0 && me.x > p.x0 && me.x < p.x1);
+  if (below && me.y < s.plats[0]!.y - 60 && me.vy < 4) return -1;
 
-  // Below a solid half the only way is out and around its nearer side.
+  // Under a solid block the only way is out and around its nearer open side.
   let slab: Plat | null = null;
-  for (const p of s.plats) if (p.h > 0 && me.y > p.y && me.x > p.x0 - 26 && me.x < p.x1 + 26) slab = p;
+  for (const p of s.plats) if (p.h > 0 && me.y > p.y + 30 && me.x > p.x0 - 26 && me.x < p.x1 + 26 && me.y - 60 > p.y + p.h) slab = p;
   if (slab) {
-    const gap = gapOf(s) > 60;
-    const goLeft = slab === s.plats[0] ? !gap || me.x < (slab.x0 + slab.x1) / 2 : gap && me.x < (slab.x0 + slab.x1) / 2;
+    const roof = slab;
+    const shut = (x: number) => s.plats.some((p) => p !== roof && p.h > 0 && x > p.x0 - 50 && x < p.x1 + 50);
+    const goLeft = shut(roof.x0 - 5) ? false : shut(roof.x1 + 5) ? true : me.x < (roof.x0 + roof.x1) / 2;
     return goLeft ? LEFT : RIGHT;
   }
 
@@ -193,7 +269,7 @@ function recover(s: State, me: Fighter, skill: Skill, rnd: () => number, tap: (b
   return dir;
 }
 
-const overSlab = (s: State, x: number) => x > left(s) + 10 && x < right(s) - 10 && Math.abs(x) >= gapOf(s);
+const overSlab = (s: State, x: number) => s.plats.some((p) => p.h > 0 && x > p.x0 + 10 && x < p.x1 - 10);
 
 function chooseAttack(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: () => number): number {
   if (foe.inv > 0) return 0;
@@ -203,29 +279,33 @@ function chooseAttack(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: ()
   const options: { bits: number; w: number }[] = [];
   const wantsKill = foe.dmg >= skill.heavy;
 
-  for (const r of me.hammer > 0 ? [...HAMMER_REACH, ...REACH[me.char].filter((q) => q.index > 3)] : REACH[me.char]) {
-    if (r.index === 6 && me.rec) continue;
-    if (r.index === 7 && !overSlab(s, me.x)) continue; // do not dive off the edge
-    if (r.index === 6 && me.on < 0 && (me.x < left(s) || me.x > right(s))) continue;
-    const side = r.index % 4;
+  const c = CHARS[me.char];
+  const armed = me.hammer > 0;
+  const gun = armed && me.weapon === 3;
+  if (gun && me.face === dir && Math.abs(foe.x - me.x) < 380 && Math.abs(foe.y - me.y) < 70) return ATK;
+  for (const r of armed ? [...WEAPON_REACH[me.weapon]!, ...REACH[me.char].filter((q) => q.index % AIR_INDEX > 3)] : REACH[me.char]) {
+    const inAir = r.index >= AIR_INDEX;
+    const base = inAir ? r.index - AIR_INDEX : r.index;
+    if (inAir ? me.on >= 0 : me.on < 0 && c.air?.[base]) continue; // that one needs the other footing
+    const move = inAir ? c.air![base]! : c.moves[base]!;
+    if (move.rise && (me.rec || (me.on < 0 && !overSlab(s, me.x)))) continue;
+    if (move.dive && !overSlab(s, me.x)) continue; // do not dive off the edge
+    const side = base % 4;
     if (r.run > 40 && !overSlab(s, me.x + r.run * dir * k) && rnd() > skill.slip * 0.5) continue; // would carry us off
     if (side === 0 && me.face !== dir) continue;
     const ex = foe.x + foe.vx * r.f * 0.8;
     const ey = foe.y + (foe.on < 0 ? foe.vy * r.f * 0.6 : 0) - HEIGHT * fk * 0.5;
     const ax = me.x + (r.both ? 0 : r.x * dir * k);
-    const ay = me.y + (me.on < 0 && r.index < 6 ? me.vy * r.f * 0.6 : 0) + r.y * k;
+    const ay = me.y + (me.on < 0 && base < 6 ? me.vy * r.f * 0.6 : 0) + r.y * k;
     if (Math.abs(ex - ax) > r.r * k + 20 * fk || Math.abs(ey - ay) > r.r * k + 34 * fk) continue;
-    const heavy = r.index > 3 || me.hammer > 0;
-    const bits = (heavy && r.index > 3 ? SPC : ATK) | (side === 2 ? UP : side === 3 ? DOWN : side === 1 ? (dir > 0 ? RIGHT : LEFT) : 0);
-    options.push({ bits, w: heavy === wantsKill ? 3 : 1 });
+    options.push({ bits: aim(base, dir), w: (base > 3 || armed) === wantsKill ? 3 : 1 });
   }
 
-  const shot = CHARS[me.char].moves[4]!.shot;
+  const shot = c.moves[4]!.shot;
   if (shot && me.face === dir) {
+    const reach = rangeOf(shot.kind);
     const d = Math.abs(foe.x - me.x);
-    const spec = SHOTS[shot.kind];
-    const far = Math.min(620, spec.seek ? 600 : Math.abs(spec.vx) * spec.life * 0.7);
-    if (d > 170 && d < far && Math.abs(foe.y - me.y) < 90) options.push({ bits: SPC, w: 0.35 });
+    if (d > 170 && d < reach.far && Math.abs(foe.y - me.y) < 90) options.push({ bits: SPC, w: 0.35 });
   }
   if (!options.length) return 0;
   let pick = rnd() * options.reduce((n, o) => n + o.w, 0);
@@ -236,7 +316,7 @@ function chooseAttack(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: ()
   return options[0]!.bits;
 }
 
-function bestLoot(s: State, me: Fighter, foe: Fighter, level: Level): { x: number; y: number; crate: boolean } | null {
+function bestLoot(s: State, me: Fighter, foe: Fighter, level: Brain): { x: number; y: number; crate: boolean } | null {
   let best: { x: number; y: number; crate: boolean } | null = null;
   let score = 520;
   const consider = (x: number, y: number, bonus: number, crate: boolean) => {
@@ -277,6 +357,14 @@ function travel(s: State, me: Fighter, mind: BotMind, rnd: () => number, tap: (b
       else dir = 0;
     }
   }
+
+  // A step up right ahead: hop onto it.
+  const wall = dir !== 0 && s.plats.some((q) => {
+    const gap = dir > 0 ? q.x0 - me.x : me.x - q.x1;
+    return q.h > 0 && q.y < me.y - 1 && me.y < q.y + q.h && gap > 0 && gap < 80;
+  });
+  if (wall && (me.on >= 0 || (me.vy > 1 && me.jumps > 0))) out |= tap(JUMP);
+  else if (wall && me.vy < 0) out |= me.prev & JUMP;
 
   if (dir) out |= dir > 0 ? RIGHT : LEFT;
   if (dy < -70 && Math.abs(dx) < 340) {

@@ -6,7 +6,8 @@ import { defineConfig, type Plugin } from 'vite';
 function rulesVersion(): string {
   const hash = createHash('sha256');
   for (const dir of ['src/game', 'src/net']) {
-    for (const file of readdirSync(dir).sort()) hash.update(readFileSync(`${dir}/${file}`));
+    const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`);
+    for (const file of files.map((f) => f.replaceAll('\\', '/')).sort()) hash.update(readFileSync(file));
   }
   return hash.digest('hex').slice(0, 12);
 }

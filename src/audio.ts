@@ -345,8 +345,11 @@ function vowel(v: Voice, at: number, d: number, g: number, f: Curve, f1: Curve, 
 
 // ---------------------------------------------------------------- character voices
 
+/** Characters who still borrow somebody else's voice. */
+const STAND_IN: Partial<Record<CharId, CharId>> = { ngo: 'na', coc: 'mon', rong: 'meo', cua: 'mon', roi: 'li', ship: 'li', phin: 'bot', chuon: 'vit', hoang: 'ma' };
+
 /** Hit hard, or knocked out (longer and more dramatic). */
-const YELPS: Record<CharId, (v: Voice, ko: boolean) => void> = {
+const YELPS: Partial<Record<CharId, (v: Voice, ko: boolean) => void>> = {
   // Boy: "u-i!", two vowels.
   li(v, ko) {
     const d = ko ? 0.72 : 0.32;
@@ -425,7 +428,7 @@ const YELPS: Record<CharId, (v: Voice, ko: boolean) => void> = {
 };
 
 /** Battle cries over the 0.7 s freeze of an ultimate. */
-const SHOUTS: Record<CharId, (v: Voice) => void> = {
+const SHOUTS: Partial<Record<CharId, (v: Voice) => void>> = {
   li(v) { // "u-i, u-i, u-iiii!"
     for (const [i, at] of [0, 0.17, 0.34].entries()) {
       const d = i === 2 ? 0.55 : 0.16;
@@ -479,7 +482,7 @@ const SHOUTS: Record<CharId, (v: Voice) => void> = {
 };
 
 /** The colour each character adds to the flourish of its skill. */
-const SKILLS: Record<CharId, (v: Voice) => void> = {
+const SKILLS: Partial<Record<CharId, (v: Voice) => void>> = {
   li(v) { v.noise({ f: [[0, 700], [0.35, 1500]], q: 2, g: 2.6, a: 0.04, hold: 0.2, d: 0.42, am: [15, 0.9] }); }, // slippers spinning
   na(v) { for (const [i, n] of [10, 12, 14].entries()) bell(v, 0.05 + i * 0.05, degree(n), 0.4, 0.4); },
   meo(v) { for (let i = 0; i < 4; i++) v.noise({ at: i * 0.06, f: [[0, 1600], [0.05, 4200]], q: 2, g: 2.2, a: 0.01, d: 0.06 }); },
@@ -620,7 +623,7 @@ function rewind(v: Voice, dir: number): void {
 }
 
 /** Small characters shoot with a higher "thoop". */
-const SHOOT_PITCH: Record<CharId, number> = { li: 0.9, na: 1.35, meo: 1.1, vit: 0.8, mon: 0.6, bot: 0.7, ma: 1.2, mi: 1.5 };
+const SHOOT_PITCH: Partial<Record<CharId, number>> = { li: 0.9, na: 1.35, meo: 1.1, vit: 0.8, mon: 0.6, bot: 0.7, ma: 1.2, mi: 1.5 };
 
 const SOUNDS = {
   hit(v, { k = 0 }) {
@@ -642,9 +645,9 @@ const SOUNDS = {
       v.noise({ at: 0.01, type: 'lowpass', f: [[0, 2200], [0.3, 250]], g: 0.4 * u, d: 0.32 });
     }
   },
-  yelp(v, { char = 'li' }) { YELPS[char](v, false); },
-  shout(v, { char = 'li' }) { SHOUTS[char](v); },
-  wail(v, { char = 'li' }) { YELPS[char](v, true); },
+  yelp(v, { char = 'li' }) { (YELPS[char] ?? YELPS[STAND_IN[char]!]!)(v, false); },
+  shout(v, { char = 'li' }) { (SHOUTS[char] ?? SHOUTS[STAND_IN[char]!]!)(v); },
+  wail(v, { char = 'li' }) { (YELPS[char] ?? YELPS[STAND_IN[char]!]!)(v, true); },
   swing(v, { heavy }) {
     if (heavy) {
       v.noise({ f: [[0, 260], [0.1, 950], [0.24, 320]], q: 1.5, g: 1, a: 0.05, d: 0.25 });
@@ -719,7 +722,7 @@ const SOUNDS = {
     v.noise({ f: [[0, 1900], [0.08, 500]], q: 1.3, g: 0.9, d: 0.1 });
   },
   shoot(v, { char = 'li' }) {
-    const p = SHOOT_PITCH[char];
+    const p = SHOOT_PITCH[char] ?? 1;
     v.tone({ f: [[0, 820 * p], [0.11, 290 * p]], g: 0.65, d: 0.14 });
     v.noise({ f: [[0, 1500 * p], [0.1, 600 * p]], q: 1.2, g: 0.6, d: 0.1 });
   },
@@ -764,7 +767,7 @@ const SOUNDS = {
   skill(v, { char = 'li' }) {
     v.noise({ f: [[0, 600], [0.16, 2800]], q: 1.8, g: 0.7, a: 0.06, d: 0.2 });
     for (const [i, n] of [5, 8].entries()) v.pluck({ at: i * 0.06, f: degree(n), g: 0.5, d: 0.35 });
-    SKILLS[char](v);
+    (SKILLS[char] ?? SKILLS[STAND_IN[char]!]!)(v);
   },
   ult(v) { // everything holds its breath for 0.7 s, then lets go
     v.noise({ f: [[0, 260], [0.66, 4200]], q: 1.6, g: 1, a: 0.5, hold: 0.12, d: 0.72 });
@@ -820,7 +823,6 @@ const SOUNDS = {
     for (let i = 0; i < 8; i++) bell(v, 0.05 + i * 0.075, degree(5 + i + (i % 2) * 2), 0.26, 0.45);
   },
   swap(v) { rewind(v, 1); },
-  unswap(v) { rewind(v, -1); },
   warn(v, { wind }) {
     if (wind) {
       v.noise({ f: [[0, 260], [0.9, 950], [1.6, 500]], q: 2.2, g: 2, a: 0.8, hold: 0.25, d: 1.65, am: [2.7, 0.4] });
@@ -896,7 +898,7 @@ const LEVELS: Record<SoundName, readonly [number, number]> = {
   poof: [0.44, 0], pick: [0.4, 2], boom: [0.58, 3], splat: [0.5, 1], shoot: [0.44, 1], ko: [0.37, 3],
   respawn: [0.37, 1], go: [0.5, 3], over: [0.64, 3], move: [0.57, 1], click: [0.58, 2], start: [0.5, 3],
   skill: [0.4, 2], ult: [0.4, 3], shout: [0.4, 3], burst: [0.46, 3], tick: [0.42, 2], pass: [0.28, 2], cut: [0.46, 3],
-  join: [0.37, 2], map: [0.34, 3], swap: [0.4, 3], unswap: [0.37, 3], warn: [0.34, 3], crow: [0.4, 3], reflect: [0.32, 2],
+  join: [0.37, 2], map: [0.34, 3], swap: [0.4, 3], warn: [0.34, 3], crow: [0.4, 3], reflect: [0.32, 2],
   steam: [0.26, 1], roll: [0.26, 1], flock: [0.36, 1], hooves: [0.42, 1],
 };
 
@@ -951,7 +953,8 @@ export class Mixer {
         case 'burst': this.play('burst', e.x, { shot: e.kind }); break;
         case 'tick': this.play('tick', e.x, { left: (s.fighters[e.who]?.bombT ?? 0) / BOMB_TICKS }, e.who); break;
         case 'warn': this.play('warn', -700 * e.dir, { wind: e.what === 'wind' }); break;
-        case 'map': case 'cut': case 'join': case 'swap': case 'unswap': this.play(e.t); break;
+        case 'map': case 'cut': case 'join': case 'swap': this.play(e.t); break;
+        case 'counter': case 'morph': case 'charm': case 'freeze': case 'thaw': case 'emote': case 'switch': case 'heal': case 'arrive': break; // sounds to come
         default: this.play(e.t, e.x, {}, 'who' in e ? e.who : 0);
       }
     }

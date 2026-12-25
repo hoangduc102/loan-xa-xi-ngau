@@ -34,7 +34,7 @@
     // A brawl from left to right: some strike, some fly, some cheer.
     const acts = { li: { act: ATTACK, move: 1, af: 9 }, na: { act: ATTACK, move: 0, af: 7 }, meo: { act: ATTACK, move: 1, af: 9, on: -1 }, vit: {}, mon: {}, bot: { act: ATTACK, move: 0, af: 6 }, ma: { on: -1 }, mi: { act: ATTACK, move: 1, af: 8 } };
     const spots = { li: [-460, 0, 1], na: [-335, 0, 1], meo: [-208, -92, 1], mon: [-62, 0, 1], vit: [92, 0, -1], bot: [214, 0, -1], ma: [330, -52, -1], mi: [450, 0, -1] };
-    for (const id of CHAR_IDS) { const [x, y, face] = spots[id]; const f = { ...createState([{ char: id, team: 0 }], 1).fighters[0], x, y, face, ...acts[id] }; drawFighter(c, f, x, y + 20, { t: 0.27, sub: 0, won: id === 'vit' || id === 'mon', hammer: () => {} }); }
+    for (const id of CHAR_IDS) { const [x, y, face] = spots[id]; const f = { ...createState([{ char: id, team: 0 }], 1).fighters[0], x, y, face, ...acts[id] }; drawFighter(c, f, x, y + 20, { t: 0.27, sub: 0, won: id === 'vit' || id === 'mon', hat: 0, weapon: () => {} }); }
     document.getElementById('t').append(lettering([{ text: 'Loạn Xạ', fill: '#FF7DA8' }, { text: 'Xí Ngầu', fill: '#A6E3F4' }], 106));
   }
   window.ready = true;

@@ -8,7 +8,7 @@ import { HostRoom } from './net/host.ts';
 import type { Link, LinkEvents } from './net/link.ts';
 import { startMetronome } from './net/metronome.ts';
 import { connect, newCode, readCode } from './net/trystero.ts';
-import type { MatchSetup, Mode, RoomTrouble, RoomView } from './net/types.ts';
+import type { MatchSetup, Mode, Options, RoomTrouble, RoomView } from './net/types.ts';
 import { GuestPlay, HostPlay, type Play } from './play.ts';
 
 export interface OnlineEvents {
@@ -22,7 +22,7 @@ export interface OnlineEvents {
 
 const STORE = 'loan-xa-xi-ngau-room';
 
-interface Ticket { code: string; id: string; name: string; char: CharId }
+interface Ticket { code: string; id: string; name: string; char: CharId; hat?: number }
 
 /** The seat this tab holds, so that a reload brings the player back to it. */
 function readTicket(): Ticket | null {
@@ -89,7 +89,7 @@ export class Online {
     return null;
   }
 
-  async create(name: string, char: CharId, mode: Mode, level: Level): Promise<void> {
+  async create(name: string, char: CharId, hat: number, mode: Mode, level: Level, options: Options): Promise<void> {
     this.leave();
     const code = newCode();
     let room: HostRoom | null = null;
@@ -101,24 +101,25 @@ export class Online {
       blocked: () => this.on.toast('Có người muốn vào nhưng mạng không cho nối thẳng'),
     });
     if (!link) return;
-    room = this.host = new HostRoom(link, code, name, char, mode, level, {
+    room = this.host = new HostRoom(link, code, name, char, hat, mode, level, {
       changed: () => {
         this.view = this.host!.view();
         this.show();
       },
       toast: (t) => this.on.toast(t),
     });
+    room.options = options;
     this.stopBeat = startMetronome(() => this.on.beat());
     this.view = room.view();
     this.on.trouble(null);
     this.show();
   }
 
-  async join(code: string, name: string, char: CharId): Promise<void> {
+  async join(code: string, name: string, char: CharId, hat: number): Promise<void> {
     const known = readTicket();
     this.leave();
     const id = known?.code === code ? known.id : crypto.randomUUID();
-    writeTicket({ code, id, name, char });
+    writeTicket({ code, id, name, char, hat });
     history.replaceState(null, '', `#phong=${code}`);
     // Peers may show up before the library call returns; keep them until the room exists.
     let room: GuestRoom | null = null;
@@ -131,7 +132,7 @@ export class Online {
       blocked: () => room?.onBlocked(),
     });
     if (!link) return;
-    room = this.guest = new GuestRoom(link, code, id, name, char, {
+    room = this.guest = new GuestRoom(link, code, id, name, char, hat, {
       room: (v) => {
         this.view = v;
         this.show();
@@ -159,15 +160,15 @@ export class Online {
     this.on.start(new HostPlay(this.host, setup), setup);
   }
 
-  setMe(name: string, char: CharId): void {
-    this.host?.setMe(name, char);
-    this.guest?.setMe(name, char);
+  setMe(name: string, char: CharId, hat: number): void {
+    this.host?.setMe(name, char, hat);
+    this.guest?.setMe(name, char, hat);
     const t = readTicket();
-    if (this.guest && t) writeTicket({ ...t, name, char });
+    if (this.guest && t) writeTicket({ ...t, name, char, hat });
   }
 
-  setRoom(mode: Mode, level: Level): void {
-    this.host?.setRoom(mode, level);
+  setRoom(mode: Mode, level: Level, options: Options): void {
+    this.host?.setRoom(mode, level, options);
   }
 
   sit(seat: number): void {

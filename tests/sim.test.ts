@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newMind, think, type Level } from '../src/game/bot.ts';
 import {
-  BLAST, BOMB_TICKS, CHARS, CHAR_IDS, ENERGY_FULL, HAMMER_MOVE, HAMMER_USES, ITEM_NAMES, ITEM_WEIGHTS, LAYOUTS, LIVES, PLATS, SPLIT_GAP,
-  ULT_FREEZE,
+  BLAST, BOMB_TICKS, CHARS, CHAR_IDS, DEFAULT_RULES, ENERGY_FULL, ITEM_NAMES, ITEM_WEIGHTS, LAYOUTS, LIVES, PLATS, SPLIT_GAP, ULT_FREEZE,
+  WEAPONS, WEAPON_USES,
 } from '../src/game/data.ts';
-import { bodyOf, cloneState, createState, step } from '../src/game/sim.ts';
+import { CAKE_MAPS, MAPS } from '../src/game/maps.ts';
+import { cloneState, createState, step } from '../src/game/sim.ts';
 import {
-  ATK, BAND, BOMB, BUN, CHILI, DEAD, DOWN, DURIAN, FIGHT, FREE, HAMMER, JUMP, KNIFE, LEFT, LEMON, LIXI, MASK, MIRROR, MIX, OUT, OVER,
-  RIGHT, SKILL, SPC, SPEAKER, TEA, TICKET, ULT, UP,
+  ATK, BAND, BOMB, BUN, CHARM, CHILI, DEAD, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE,
+  LEFT, LEMON, LIXI, MASK, MIRROR, MIX, MORPH, OUT, OVER, PAN, RIGHT, SKILL, SPC, SPEAKER, STUN, SWITCH, TEA, TICKET, ULT, UP,
   type CharId, type Ev, type State,
 } from '../src/game/types.ts';
 
@@ -44,7 +45,7 @@ function botMatch(a: CharId, b: CharId, la: Level, lb: Level, seed: number): Sta
   const rnd = seeded(seed + 1);
   while (s.phase !== OVER && s.tick < 60 * 600) {
     step(s, [think(s, 0, la, minds[0]!, rnd), think(s, 1, lb, minds[1]!, rnd)], []);
-    for (const f of s.fighters) assert.ok(Number.isFinite(f.x + f.y + f.vx + f.vy + f.dmg), `${a} vs ${b}: broken number`);
+    for (const f of s.fighters) assert.ok(CHARS[f.char] && Number.isFinite(f.x + f.y + f.vx + f.vy + f.dmg), `${a} vs ${b}: broken number`);
   }
   return s;
 }
@@ -62,9 +63,9 @@ test('replaying the same inputs from a copy gives exactly the same match', () =>
   s.crateT = 1;
   s.eventT = 60;
   for (const f of s.fighters) f.energy = ENERGY_FULL;
-  run(s, 200, () => [Math.floor(rnd() * 1024), Math.floor(rnd() * 1024)]);
+  run(s, 200, () => [Math.floor(rnd() * (INPUT_MASK + 1)), Math.floor(rnd() * (INPUT_MASK + 1))]);
   const copy = cloneState(s);
-  const script = Array.from({ length: 900 }, () => [Math.floor(rnd() * 1024), Math.floor(rnd() * 1024)]);
+  const script = Array.from({ length: 900 }, () => [Math.floor(rnd() * (INPUT_MASK + 1)), Math.floor(rnd() * (INPUT_MASK + 1))]);
   run(s, 900, (t) => script[t]!);
   run(copy, 900, (t) => script[t]!);
   assert.deepEqual(copy, s);
@@ -134,17 +135,54 @@ test('dizzy candy: right goes left', () => {
   assert.ok(s.fighters[0]!.x < x - 20);
 });
 
-test('mask: each player steers the other body, then gets their own back', () => {
-  const s = fighting();
-  grant(s, MASK);
+test('mask: two players trade characters for good, with lives and damage', () => {
+  const s = fighting('li', 'mon');
+  Object.assign(s.fighters[1]!, { lives: 1, dmg: 90 });
+  Object.assign(s.fighters[0]!, { kos: 2 });
   const [a, b] = s.fighters.map((f) => f.x) as [number, number];
+  const ev = grant(s, MASK);
+  assert.ok(ev.some((e) => e.t === 'swap'));
+  assert.deepEqual(s.fighters.map((f) => [f.char, f.lives, f.team, f.kos]), [['mon', 1, 0, 2], ['li', 3, 1, 0]]);
+  assert.ok(s.fighters[0]!.dmg >= 90);
+  assert.ok(Math.abs(s.fighters[0]!.x - b) < 2 && Math.abs(s.fighters[1]!.x - a) < 2);
+  run(s, 900, () => [0, 0]);
+  const x = s.fighters[0]!.x;
   run(s, 15, () => [LEFT, 0]);
-  assert.equal(s.fighters[0]!.x, a);
-  assert.ok(s.fighters[1]!.x < b - 20);
-  s.swapT = 1;
-  run(s, 1, () => [0, 0]);
-  run(s, 15, () => [LEFT, 0]);
-  assert.ok(s.fighters[0]!.x < a - 20);
+  assert.equal(s.fighters[0]!.char, 'mon', 'still traded much later');
+  assert.ok(s.fighters[0]!.x < x - 20, 'and the keys move the new character');
+});
+
+test('mirror of change: another character, same lives, damage and place', () => {
+  const s = fighting('li', 'vit');
+  const f = s.fighters[0]!;
+  Object.assign(f, { dmg: 44, lives: 2 });
+  const x = f.x;
+  const ev = grant(s, MORPH);
+  assert.ok(ev.some((e) => e.t === 'morph' && e.who === 0));
+  assert.ok(f.char !== 'li' && f.char !== 'vit');
+  assert.deepEqual([f.dmg, f.lives, Math.round(f.x)], [44, 2, Math.round(x)]);
+});
+
+test('charm, ice cream and swapped slippers', () => {
+  const s = fighting();
+  grant(s, CHARM);
+  Object.assign(s.fighters[0]!, { x: BLAST.x + 5, on: -1 });
+  const ev = run(s, 1, () => [0, 0]);
+  assert.ok(ev.some((e) => e.t === 'charm'));
+  assert.equal(s.fighters[0]!.lives, LIVES);
+
+  const cold = fighting();
+  grant(cold, ICECREAM);
+  const x = cold.fighters[1]!.x;
+  run(cold, 40, () => [0, LEFT | JUMP]);
+  assert.equal(cold.fighters[1]!.x, x, 'frozen fighters do nothing');
+  run(cold, 100, () => [0, LEFT]);
+  assert.ok(cold.fighters[1]!.x < x - 20, 'until they thaw');
+
+  const trade = fighting();
+  const [a, b] = trade.fighters.map((f) => f.x) as [number, number];
+  grant(trade, SWITCH);
+  assert.deepEqual(trade.fighters.map((f) => Math.round(f.x)), [Math.round(b), Math.round(a)]);
 });
 
 test('time bomb: a hit passes it on, and it takes its last owner', () => {
@@ -185,13 +223,78 @@ test('ticket: platforms fly to another layout and carry whoever stands on them',
   const f = s.fighters[1]!;
   const p = s.plats[3]!;
   Object.assign(f, { x: (p.x0 + p.x1) / 2, y: p.y, on: 3 });
-  grant(s, TICKET);
-  assert.notEqual(s.map, 0);
+  Object.assign(s, { map: 1, mapFrom: 0, mapK: 0 });
   run(s, 90, () => [0, 0]);
-  const [x, y] = LAYOUTS[s.map]![2]!;
+  const [x, y] = LAYOUTS[1]![2]!;
   assert.ok(Math.abs((s.plats[3]!.x0 + s.plats[3]!.x1) / 2 - x) < 0.01);
   assert.equal(f.on, 3);
   assert.ok(Math.abs(f.y - y) < 0.01 && Math.abs(f.x - x) < 1);
+});
+
+test('ticket: the whole match can move to any other arena and back', () => {
+  const seen = new Set<number>();
+  const s = fighting('li', 'vit');
+  for (let n = 0; n < 60; n++) {
+    const from = s.map;
+    for (const f of s.fighters) Object.assign(f, { lives: 9, act: FREE });
+    grant(s, TICKET);
+    assert.notEqual(s.map, from);
+    seen.add(s.map);
+    const ev = run(s, n % 5 === 4 ? 12 : 200, () => [0, 0]); // now and then the next ticket comes at once
+    assert.equal(s.plats.length, 9);
+    if (n % 5 !== 4) {
+      assert.ok(!ev.some((e) => e.t === 'ko'), 'nobody is dropped into a pit');
+      assert.ok(s.fighters.every((f) => f.on >= 0), `everybody lands on map ${s.map}`);
+    }
+  }
+  assert.equal(seen.size, MAPS.length);
+});
+
+test('a match can start on every arena, with 2, 3 and 4 fighters', () => {
+  for (let map = 0; map < MAPS.length; map++) {
+    for (const n of [2, 3, 4]) {
+      const s = createState(CHAR_IDS.slice(0, n).map((char, team) => ({ char, team })), 1, map);
+      s.eventT = s.crateT = 1e9;
+      run(s, 200, () => []);
+      for (const f of s.fighters) assert.ok(f.on >= 0 && s.plats[f.on]!.h > 0, `map ${map}: standing on solid ground`);
+    }
+  }
+});
+
+test('terraces: a higher step stops walkers, walking off a step goes down', () => {
+  const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], 1, 5);
+  while (s.phase !== FIGHT) step(s, [], []);
+  s.crateT = s.eventT = 1e9;
+  const f = s.fighters[0]!;
+  Object.assign(f, { x: -300, y: s.plats[1]!.y, on: 1, vx: 0 });
+  run(s, 60, () => [RIGHT, 0]);
+  assert.ok(f.on === 1 && f.x < s.plats[2]!.x0, 'the wall holds');
+  run(s, 60, (t) => [RIGHT | (t % 30 < 12 ? JUMP : 0), 0]);
+  assert.ok(f.x > s.plats[2]!.x0, 'jumping gets up');
+  Object.assign(f, { x: -300, y: s.plats[1]!.y, on: 1, vx: 0, vy: 0, act: FREE });
+  run(s, 70, () => [LEFT, 0]);
+  assert.equal(f.on, 0, 'and down on the other side');
+});
+
+test('ice cave: hard to stop; floating platforms carry their riders', () => {
+  const glide = (map: number) => {
+    const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], 1, map);
+    while (s.phase !== FIGHT) step(s, [], []);
+    s.crateT = s.eventT = 1e9;
+    const f = s.fighters[0]!;
+    Object.assign(f, { x: map ? -640 : -500 });
+    run(s, 14, () => [RIGHT, 0]);
+    const x = f.x;
+    run(s, 25, () => [0, 0]);
+    return f.x - x;
+  };
+  assert.ok(glide(6) > glide(0) * 2.5);
+  const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], 1, 6);
+  const f = s.fighters[0]!;
+  Object.assign(f, { x: 0, y: s.plats[2]!.y, on: 2 });
+  let [lo, hi] = [Infinity, -Infinity];
+  run(s, 520, () => { lo = Math.min(lo, f.y); hi = Math.max(hi, f.y); return [0, 0]; });
+  assert.ok(f.on === 2 && hi - lo > 200);
 });
 
 test('rubber band, lemon, speaker, mirror and lucky envelope', () => {
@@ -247,13 +350,21 @@ test('skills have a cooldown, ultimates need full energy and freeze the world', 
 });
 
 test('surprises happen and leave nothing behind', () => {
-  const s = fighting();
-  for (const f of s.fighters) f.inv = 1e9;
-  s.eventT = 2;
-  const ev = run(s, 900, () => [0, 0]);
-  assert.ok(ev.some((e) => e.t === 'warn'));
-  assert.equal(s.shots.length, 0);
-  assert.equal(s.windT, 0);
+  const seen = new Set<string>();
+  for (let map = 0; map < MAPS.length; map++) {
+    for (let seed = 1; seed < 9; seed++) {
+      const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], seed * 77 + map * 1009, map);
+      while (s.phase !== FIGHT) step(s, [], []);
+      s.crateT = 1e9;
+      for (const f of s.fighters) f.inv = 1e9;
+      s.eventT = 2;
+      const ev = run(s, 900, () => [0, 0]);
+      for (const e of ev) if (e.t === 'warn') seen.add(e.what);
+      assert.equal(s.shots.length, 0);
+      assert.equal(s.windT + s.darkT, 0);
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['buffalo', 'dark', 'gifts', 'wind']);
 });
 
 test('every item does what the description says', () => {
@@ -265,7 +376,9 @@ test('every item does what the description says', () => {
     assert.equal(s.items.length, kind === DURIAN ? 1 : 0);
     return { s, f, ev };
   };
-  assert.equal(give(HAMMER).f.hammer, HAMMER_USES);
+  assert.equal(give(HAMMER).f.hammer, WEAPON_USES[0]);
+  assert.equal(give(PAN).f.weapon, 1);
+  assert.equal(give(ENERGY).f.energy, ENERGY_FULL);
   assert.equal(give(TEA).f.dmg, 15);
   assert.ok(give(CHILI).f.chiliT > 400);
   assert.ok(give(BUN).f.bunT > 400);
@@ -279,7 +392,7 @@ test('hitting a crate opens it and drops one item', () => {
   const s = fighting();
   const f = s.fighters[0]!;
   Object.assign(f, { x: 0, face: 1 });
-  s.crates.push({ id: 7, x: 60, y: 0, vy: 0, on: 0, age: 10 });
+  s.crates.push({ id: 7, kind: 0, x: 60, y: 0, vy: 0, on: 0, age: 10 });
   const ev = run(s, 10, (t) => [t === 0 ? ATK : 0, 0]);
   assert.equal(ev.filter((e) => e.t === 'crate').length, 1);
   assert.equal(s.crates.length, 0);
@@ -329,8 +442,11 @@ test('the rising special works once per airtime', () => {
 test('move data is consistent', () => {
   for (const c of Object.values(CHARS)) {
     assert.equal(c.moves.length, 8);
-    for (const m of [...c.moves, HAMMER_MOVE, c.skill, c.ult]) {
-      assert.ok(m.hits.length > 0 || m.shot || m.cast, `${m.name} does something`);
+    for (const m of [...c.moves, ...Object.values(c.air ?? {}).map((m) => m!), ...(c.extra ?? []), ...WEAPONS, c.skill, c.ult]) {
+      assert.ok(m.hits.length > 0 || m.shot || m.cast || m.counter || m.gain, `${m.name} does something`);
+      if (m.next !== undefined) assert.ok(c.extra?.[m.next], `${c.id} ${m.name} goes on`);
+      if (m.counter) assert.ok(c.extra?.[m.counter[2]], `${c.id} ${m.name} answers`);
+      assert.ok(m.hits.every((h) => (h.g ?? 0) < 8), `${c.id} ${m.name}: too many groups`);
       for (const h of m.hits) assert.ok(h.a <= h.b && h.b < m.total, `${c.id} ${m.name}: hit outside the move`);
     }
   }
@@ -343,7 +459,7 @@ test('computer matches always finish, and a harder computer beats an easier one'
     assert.equal(s.phase, OVER);
     if (s.winner === 1) wins++;
   });
-  assert.ok(wins >= 6, `hard won ${wins} of 8`);
+  assert.ok(wins >= CHAR_IDS.length * 0.75, `hard won ${wins} of ${CHAR_IDS.length}`);
 });
 
 test('2v2: teammates cannot hurt each other, and a team falls together', () => {
@@ -367,15 +483,151 @@ test('2v2: teammates cannot hurt each other, and a team falls together', () => {
   assert.equal(s.winner, 0);
 });
 
-test('with four fighters the mask swaps only the picker and the nearest opponent', () => {
+test('with four fighters the mask trades only the picker and the nearest opponent', () => {
   const s = createState([0, 1, 2, 3].map((team) => ({ char: CHAR_IDS[team]!, team })), 4);
   while (s.phase !== FIGHT) step(s, [], []);
   s.crateT = s.eventT = 1e9;
   s.fighters.forEach((f, i) => Object.assign(f, { x: [-500, -300, 200, 500][i] }));
   grant(s, MASK);
-  assert.deepEqual([0, 1, 2, 3].map((i) => bodyOf(s, i)), [1, 0, 2, 3]);
-  const x = s.fighters.map((f) => f.x);
-  run(s, 12, () => [RIGHT, 0, 0, 0]);
-  assert.ok(s.fighters[1]!.x > x[1]! + 20);
-  assert.equal(s.fighters[0]!.x, x[0]);
+  assert.deepEqual(s.fighters.map((f) => f.char), [CHAR_IDS[1], CHAR_IDS[0], CHAR_IDS[2], CHAR_IDS[3]]);
+});
+
+/** Two fighters face to face, the first about to press something. */
+function facing(a: CharId, b: CharId, gap = 46): State {
+  const s = fighting(a, b);
+  Object.assign(s.fighters[0]!, { x: 0, face: 1 });
+  Object.assign(s.fighters[1]!, { x: gap, face: -1 });
+  return s;
+}
+
+test('combos: the same button again goes on, waiting ends it', () => {
+  for (const id of CHAR_IDS) {
+    if (CHARS[id].moves[0]!.next === undefined) continue;
+    const s = facing(id, 'mon');
+    const moves = new Set<number>();
+    run(s, 70, (t) => { moves.add(s.fighters[0]!.act === 1 ? s.fighters[0]!.move : -1); return [t % 4 === 0 ? ATK : 0, 0]; });
+    assert.ok([...moves].some((m) => m >= 19), `${id} has a second hit`);
+  }
+});
+
+test('grabs hold the victim until the throw', () => {
+  for (const id of CHAR_IDS) {
+    const n = CHARS[id].moves.findIndex((m) => m.hits[0]?.hold);
+    if (n < 0) continue;
+    for (const high of [0, 1]) {
+      const s = facing(id, 'li', 40);
+      if (high) for (const f of s.fighters) Object.assign(f, { y: -430, on: -1, vy: 0 });
+      const aim = [0, RIGHT, UP, DOWN][n % 4]! | (n > 3 ? SPC : ATK);
+      const ev = run(s, 70, (t) => [t === 0 ? aim : 0, 0]);
+      const hits = ev.filter((e) => e.t === 'hit' && e.to === 1);
+      assert.ok(hits.length >= 2, `${id}: caught and thrown ${high ? 'in the air' : 'on the ground'}`);
+      assert.ok(ev.some((e) => e.t === 'hit' && e.k > 5), `${id}: the throw launches`);
+    }
+  }
+});
+
+test('counters answer an attack instead of taking it', () => {
+  for (const id of CHAR_IDS) {
+    const n = CHARS[id].moves.findIndex((m) => m.counter);
+    if (n < 0) continue;
+    const s = facing('li', id);
+    const ev = run(s, 40, (t) => [t === 6 ? ATK : 0, t === 0 ? DOWN | SPC : 0]);
+    assert.ok(ev.some((e) => e.t === 'counter' && e.who === 1), `${id} counters`);
+    assert.ok(s.fighters[0]!.dmg > 5 && s.fighters[1]!.dmg === 0);
+  }
+});
+
+test('charging makes a move stronger', () => {
+  for (const id of CHAR_IDS) {
+    CHARS[id].moves.forEach((m, n) => {
+      if (!m.charge) return;
+      const aim = [0, RIGHT, UP, DOWN][n % 4]! | (n > 3 ? SPC : ATK);
+      const deal = (hold: number) => {
+        const s = facing(id, 'mon', m.shot || m.hits[0]!.x > 60 ? 90 : 50);
+        run(s, 150, (t) => [t < hold ? aim : 0, 0]);
+        return s.fighters[0]!.dealt;
+      };
+      assert.ok(deal(120) > deal(2) * 1.3 && deal(2) > 0, `${id} ${m.name}`);
+    });
+  }
+});
+
+test('bouncing off somebody gives a jump back', () => {
+  for (const id of CHAR_IDS) {
+    const m = CHARS[id].air?.[3];
+    if (!m?.pogo) continue;
+    const s = fighting(id, 'mon');
+    Object.assign(s.fighters[1]!, { x: 0 });
+    Object.assign(s.fighters[0]!, { x: 0, y: -185, on: -1, vy: 0, jumps: 0 });
+    let up = 0;
+    run(s, 45, (t) => { up = Math.min(up, s.fighters[0]!.vy); return [t === 1 ? DOWN | ATK : 0, 0]; });
+    assert.ok(up < -7 && s.fighters[0]!.jumps > 0, `${id} ${m.name}`);
+  }
+});
+
+test('every attack of every character can hurt somebody', () => {
+  for (const id of CHAR_IDS) {
+    for (let n = 0; n < 16; n++) {
+      const base = n % 8;
+      const air = n > 7;
+      const m = air ? CHARS[id].air?.[base] : CHARS[id].moves[base]!;
+      if (!m || m.counter || (m.gain && !m.hits.length)) continue;
+      const aim = [0, RIGHT, UP, DOWN][base % 4]! | (base > 3 ? SPC : ATK);
+      let hurt = false;
+      for (const [dx, dy] of [[45, 0], [70, 0], [110, 0], [20, -90], [40, -60], [0, 130], [30, 90], [-50, 0], [10, 50], [250, 0], [70, 150]] as const) {
+        const s = fighting(id, id === 'mon' ? 'li' : 'mon');
+        const up = air ? -170 : 0;
+        Object.assign(s.fighters[0]!, { x: 0, face: 1, y: up, on: air ? -1 : 0, vy: 0 });
+        const y = Math.min(0, up + dy);
+        Object.assign(s.fighters[1]!, { x: dx, y, on: y === 0 ? 0 : -1, vy: 0 });
+        run(s, 200, (t) => [t === 0 ? aim : 0, 0]);
+        if (s.fighters[0]!.dealt > 0) { hurt = true; break; }
+      }
+      assert.ok(hurt, `${id} ${air ? 'air ' : ''}${m.name} never hits`);
+    }
+  }
+});
+
+test('the giant: big, stubborn, and no use for a mask', () => {
+  const s = createState([{ char: 'li', team: 0 }, { char: 'cua', team: 1, boss: true }], 3);
+  while (s.phase !== FIGHT) step(s, [], []);
+  s.crateT = s.eventT = 1e9;
+  Object.assign(s.fighters[0]!, { x: 0, face: 1 });
+  Object.assign(s.fighters[1]!, { x: 70, inv: 0 });
+  run(s, 20, (t) => [t === 0 ? ATK : 0, 0]);
+  assert.ok(s.fighters[1]!.dmg > 0 && s.fighters[1]!.act !== STUN, 'small hits do not move it');
+  grant(s, MASK);
+  assert.equal(s.fighters[0]!.boss, 0);
+  assert.equal(s.fighters[1]!.char, 'cua');
+  assert.notEqual(s.fighters[0]!.char, 'li', 'the mask changes the picker instead');
+});
+
+test('own rules: lives, no crates, no surprises, training without end', () => {
+  const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], 1, 0, { lives: 5, crates: 0, events: false, endless: true });
+  assert.equal(s.fighters[0]!.lives, 5);
+  const ev = run(s, 6000, () => [0, 0]);
+  assert.ok(!ev.some((e) => e.t === 'crateland' || e.t === 'warn'));
+  Object.assign(s.fighters[1]!, { x: BLAST.x + 5, on: -1 });
+  run(s, 200, () => [0, 0]);
+  assert.equal(s.fighters[1]!.lives, 5);
+  assert.equal(s.phase, FIGHT);
+  assert.equal(DEFAULT_RULES.lives, LIVES);
+});
+
+test('emotes: shown once, not spammed', () => {
+  const s = fighting();
+  const ev = run(s, 60, () => [3 << EMOTE_SHIFT, 0]);
+  assert.equal(ev.filter((e) => e.t === 'emote').length, 1);
+  assert.equal(s.fighters[0]!.emote, 3);
+  assert.ok(s.fighters[0]!.emoteT > 0);
+});
+
+test('computer matches finish on every arena', () => {
+  for (let map = CAKE_MAPS; map < MAPS.length; map++) {
+    const s = createState([{ char: CHAR_IDS[map]!, team: 0 }, { char: CHAR_IDS[map + 6]!, team: 1 }], 5, map);
+    const minds = [newMind(), newMind()];
+    const rnd = seeded(map);
+    while (s.phase !== OVER && s.tick < 60 * 600) step(s, [think(s, 0, 1, minds[0]!, rnd), think(s, 1, 1, minds[1]!, rnd)], []);
+    assert.equal(s.phase, OVER, `map ${map}`);
+  }
 });

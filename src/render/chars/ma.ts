@@ -1,6 +1,6 @@
 // Ma Gòn: a ghost spun from cotton candy, wearing a checked khăn rằn scarf.
 
-import type { Hit, Move } from '../../game/data.ts';
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;

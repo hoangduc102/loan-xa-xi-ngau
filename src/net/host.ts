@@ -4,12 +4,14 @@
 // guests run a little ahead of the host so that theirs normally arrive in time.
 
 import { newMind, think, type BotMind, type Level } from '../game/bot.ts';
-import { CHAR_IDS, CHARS, LAYOUTS } from '../game/data.ts';
+import { CHAR_IDS, CHARS } from '../game/data.ts';
 import { createState, step } from '../game/sim.ts';
 import { ATK, DODGE, JUMP, SKILL, SPC, ULT, type CharId, type Ev, type State } from '../game/types.ts';
 import type { Link } from './link.ts';
 import { BUILD, cleanName, hashState, readInputs, readToHost, writeTicks, type ToGuest, type WireSeat, type WireSetup } from './protocol.ts';
-import { MODE_NAMES, SEATS, teamOf, type MatchSetup, type Mode, type RoomView } from './types.ts';
+import {
+  brainOf, DEFAULT_OPTIONS, lineup, mapOf, MODE_NAMES, rulesOf, SEATS, type MatchSetup, type Mode, type Options, type RoomView,
+} from './types.ts';
 
 const PRESSES = ATK | SPC | DODGE | JUMP | SKILL | ULT;
 const SEND_EVERY = 2; // ticks between packets to each guest
@@ -22,6 +24,7 @@ interface Player {
   peer: string | null; // null while disconnected; the host's own is ''
   name: string;
   char: CharId;
+  hat: number;
 }
 
 interface Seated {
@@ -45,6 +48,7 @@ export class HostRoom {
   readonly code: string;
   mode: Mode;
   level: Level;
+  options: Options = DEFAULT_OPTIONS;
   state: State | null = null;
   private readonly link: Link;
   private readonly on: HostEvents;
@@ -60,14 +64,14 @@ export class HostRoom {
   private hash = 0;
   private hashTick = 0;
 
-  constructor(link: Link, code: string, name: string, char: CharId, mode: Mode, level: Level, on: HostEvents, now: () => number = () => performance.now()) {
+  constructor(link: Link, code: string, name: string, char: CharId, hat: number, mode: Mode, level: Level, on: HostEvents, now: () => number = () => performance.now()) {
     this.link = link;
     this.code = code;
     this.mode = mode;
     this.level = level;
     this.on = on;
     this.now = now;
-    this.me = { id: 'host', peer: '', name: cleanName(name), char };
+    this.me = { id: 'host', peer: '', name: cleanName(name), char, hat };
     this.robots = [...CHAR_IDS].sort(() => Math.random() - 0.5).slice(0, 4);
     this.seats = Array.from({ length: SEATS[mode] }, (_, i) => (i === 0 ? this.me : null));
   }
@@ -76,8 +80,8 @@ export class HostRoom {
 
   private wireSeats(): WireSeat[] {
     return this.seats.map((p, i) => (p
-      ? { human: true, name: p.name, char: p.char, host: p === this.me, online: p.peer !== null }
-      : { human: false, name: CHARS[this.robots[i]!].name, char: this.robots[i]!, host: false, online: true }));
+      ? { human: true, name: p.name, char: p.char, hat: p.hat, host: p === this.me, online: p.peer !== null }
+      : { human: false, name: CHARS[this.robots[i]!].name, char: this.robots[i]!, hat: 0, host: false, online: true }));
   }
 
   get playing(): boolean {
@@ -86,7 +90,7 @@ export class HostRoom {
 
   view(): RoomView {
     return {
-      code: this.code, host: true, mode: this.mode, level: this.level, playing: false,
+      code: this.code, host: true, mode: this.mode, level: this.level, options: this.options, playing: false,
       seats: this.wireSeats().map((s, i) => ({ ...s, you: this.seats[i] === this.me })),
     };
   }
@@ -101,19 +105,21 @@ export class HostRoom {
     for (const p of this.seats) {
       if (!p || p === this.me) continue;
       const inMatch = this.seated.some((q) => q.id === p.id);
-      this.tell(p, { t: 'room', mode: this.mode, level: this.level, seats, you: this.seats.indexOf(p), playing: this.playing && !inMatch });
+      this.tell(p, { t: 'room', mode: this.mode, level: this.level, options: this.options, seats, you: this.seats.indexOf(p), playing: this.playing && !inMatch });
     }
     this.on.changed();
   }
 
-  setMe(name: string, char: CharId): void {
+  setMe(name: string, char: CharId, hat: number): void {
     this.me.name = cleanName(name);
     this.me.char = char;
+    this.me.hat = hat;
     this.publish();
   }
 
-  setRoom(mode: Mode, level: Level): void {
+  setRoom(mode: Mode, level: Level, options: Options): void {
     this.level = level;
+    this.options = options;
     if (mode !== this.mode) {
       const people = this.seats.filter((p) => p !== null);
       if (people.length > SEATS[mode]) this.on.toast(`Phòng đang có ${people.length} người, không đổi sang ${MODE_NAMES[mode]} được`);
@@ -170,6 +176,7 @@ export class HostRoom {
     else if (m.t === 'me') {
       p.name = m.name;
       p.char = m.char;
+      p.hat = m.hat;
       this.publish();
     } else if (m.t === 'sit') this.move(p, m.seat);
     else if (m.t === 'sync') this.sendState(p);
@@ -179,7 +186,7 @@ export class HostRoom {
     }
   }
 
-  private welcome(peer: string, m: { v: string; id: string; name: string; char: CharId }): void {
+  private welcome(peer: string, m: { v: string; id: string; name: string; char: CharId; hat: number }): void {
     if (m.v !== BUILD) return this.link.send(peer, { t: 'no', why: 'version' } satisfies ToGuest);
     let p = this.seats.find((q) => q && q !== this.me && q.id === m.id);
     if (p) {
@@ -188,7 +195,7 @@ export class HostRoom {
     } else {
       const free = this.freeSeat();
       if (free < 0) return this.link.send(peer, { t: 'no', why: 'full' } satisfies ToGuest);
-      p = { id: m.id, peer, name: m.name, char: m.char };
+      p = { id: m.id, peer, name: m.name, char: m.char, hat: m.hat };
       this.seats[free] = p;
       this.on.toast(`${p.name} vừa vào phòng`);
     }
@@ -231,28 +238,31 @@ export class HostRoom {
     // People who vanished while the last match ran do not get a place in the next one.
     this.seats = this.seats.map((p) => (p && p.peer === null ? null : p));
 
+    const slots = lineup(this.mode, this.seats.map((p, i) => p?.char ?? this.robots[i]!));
     const setup: WireSetup = {
-      slots: this.seats.map((p, i) => ({ char: p?.char ?? this.robots[i]!, team: teamOf(this.mode, i) })),
-      names: this.seats.map((p, i) => p?.name ?? CHARS[this.robots[i]!].name),
-      humans: this.seats.map((p) => !!p),
+      slots,
+      names: slots.map((s, i) => this.seats[i]?.name ?? CHARS[s.char].name),
+      humans: slots.map((_, i) => !!this.seats[i]),
+      hats: slots.map((_, i) => this.seats[i]?.hat ?? 0),
       seed: Math.floor(Math.random() * 2 ** 32),
-      map: Math.floor(Math.random() * LAYOUTS.length),
+      map: mapOf(this.options),
+      rules: rulesOf(this.options),
     };
     this.setup = setup;
     this.matchId = (this.matchId + 1) % 256;
-    this.state = createState(setup.slots, setup.seed, setup.map);
+    this.state = createState(setup.slots, setup.seed, setup.map, setup.rules);
     this.rows = [];
     this.base = 1;
     this.hash = this.hashTick = 0;
-    this.seated = this.seats.map((p) => ({
-      id: p?.id ?? null, mind: newMind(), queue: new Map(), newest: 0, last: 0, late: 0, ack: 0, stamp: 0, stampAt: this.now(),
+    this.seated = slots.map((_, i) => ({
+      id: this.seats[i]?.id ?? null, mind: newMind(), queue: new Map(), newest: 0, last: 0, late: 0, ack: 0, stamp: 0, stampAt: this.now(),
     }));
     this.seats.forEach((p, i) => {
       if (p && p !== this.me) this.tell(p, { t: 'start', id: this.matchId, setup, you: i });
     });
     this.publish();
     const me = this.seats.indexOf(this.me);
-    return { ...setup, me, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === me })) };
+    return { ...setup, me, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === me, hat: setup.hats[i]! })) };
   }
 
   /** Leaves the finished match behind; late joiners may now take part again. */
@@ -270,7 +280,7 @@ export class HostRoom {
     const row = this.seated.map((q, i) => {
       const p = q.id === null ? null : this.seats.find((x) => x?.id === q.id);
       if (p === this.me) return input;
-      if (!p || p.peer === null) return think(s, i, this.level, q.mind, Math.random);
+      if (!p || p.peer === null) return think(s, i, brainOf(this.setup!.slots[i]!, this.level), q.mind, Math.random);
       const got = q.queue.get(t);
       if (got !== undefined) {
         q.last = got;

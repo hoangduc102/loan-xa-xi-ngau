@@ -5,7 +5,7 @@
 // rounded shapes, small highlights. Never pure black, never blur or soft shadows.
 
 import type { Ev, Fighter, State } from '../game/types.ts';
-import type { Hit, Move, Pose } from '../game/data.ts';
+import type { Hit, Move, Pose } from '../game/moves.ts';
 
 export const C = {
   ink: '#4A2A57', // plum: outlines and text
@@ -70,10 +70,15 @@ export interface Rig {
   air: boolean;
   vy: number; // vertical speed, for hair and scarves
   pose: Pose | null; // attack pose in progress
-  move: number; // index of the move (0-3 light, 4-7 special, 8 hammer), -1 if none
+  /**
+   * Index of the move, -1 if none: 0-3 light (neutral, side, up, down), 4-7 special, 8 the weapon
+   * in hand, 9 skill, 10 ultimate, 11-18 the air versions of 0-7, 19 and up the character's `extra`.
+   */
+  move: number;
   wind: number; // 0..1 wind-up before the hit
   hit: number; // 0..1 through the active ticks, 0 outside them
-  armed: boolean; // holding the lollipop hammer: do not draw your own weapon in pf
+  charge: number; // 0..1 while a charged move is held back
+  armed: boolean; // holding a found weapon: do not draw your own in pf
 }
 
 export interface CharArt {

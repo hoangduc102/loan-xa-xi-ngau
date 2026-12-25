@@ -19,6 +19,7 @@ export const TEAMS = [{ name: 'Đội hồng', fill: C.pink }, { name: 'Đội x
 export const TINT: Record<CharId, string> = {
   li: '#FFC79A', na: '#C9EBA9', meo: '#FFE996', vit: '#BDEAF7',
   mon: '#FFB9BF', bot: '#DCC8F7', ma: '#FFD3E3', mi: '#FFDDA6',
+  ngo: '#E9D3F2', coc: '#D3E8B0', rong: '#BFE9DC', cua: '#FFC3A0', roi: '#FFE08A', ship: '#BFE6C4', phin: '#E6CDB4', chuon: '#CFE8F7', hoang: '#CDEB9A',
 };
 
 export const DIRS: Record<string, readonly [number, number]> = {

@@ -3,7 +3,6 @@
 // The stick appears wherever the left thumb lands, and a thumb may slide from one button to
 // the next without lifting. Everything ends up as the same button bits the keyboard gives.
 
-import { bodyOf } from './game/sim.ts';
 import { ATK, DODGE, DOWN, JUMP, LEFT, RIGHT, SKILL, SPC, ULT, UP, type State } from './game/types.ts';
 import { ENERGY_FULL, SKILL_COOLDOWN } from './game/data.ts';
 import type { Input } from './input.ts';
@@ -271,7 +270,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
     },
     update(s, me) {
       if (root.hidden) return;
-      const f = s.fighters[bodyOf(s, me)]!;
+      const f = s.fighters[me]!;
       fill(SKILL_PAD, 1 - f.skillCd / SKILL_COOLDOWN);
       fill(ULT_PAD, f.energy / ENERGY_FULL);
     },

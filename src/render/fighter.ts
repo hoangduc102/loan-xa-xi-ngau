@@ -4,6 +4,7 @@ import { CHARS, type CharId } from './chars/index.ts';
 import { ATTACK, type Fighter } from '../game/types.ts';
 import { moveOf, scaleOf } from '../game/sim.ts';
 import { C, INK_W, STICKER_W, type Mood, type Pen, type Rig } from './contracts.ts';
+import { drawHat } from './hats.ts';
 import { placeFighter, type Placed } from './rig.ts';
 
 type G = CanvasRenderingContext2D;
@@ -96,7 +97,9 @@ export interface FighterLook {
   t: number; // seconds
   sub: number; // fraction of a tick since the last simulated one
   won: boolean;
-  hammer: (g: G, t: number) => void;
+  hat: number;
+  /** Draws the found weapon in hand: 0 hammer, 1 pan, 2 rod, 3 water pistol. */
+  weapon: (g: G, kind: number, t: number) => void;
 }
 
 /** World space: draws the fighter at (x, y). */
@@ -115,12 +118,13 @@ export function drawFighter(g: G, f: Fighter, x: number, y: number, look: Fighte
   for (let pass = 0; pass < 2; pass++) {
     pen.begin(g, pass === 0, flash);
     art.draw(pen, r);
+    if (look.hat) drawHat(pen, look.hat, f.char, r);
   }
   if (r.armed) {
     g.save();
     g.translate(r.pf[0], r.pf[1]);
-    g.rotate(hammerAngle(r));
-    look.hammer(g, look.t);
+    g.rotate(weaponAngle(r));
+    look.weapon(g, f.weapon, look.t);
     g.restore();
   }
   g.restore();
@@ -141,8 +145,8 @@ export function drawFighter(g: G, f: Fighter, x: number, y: number, look: Fighte
   g.globalAlpha = 1;
 }
 
-function hammerAngle(r: Rig): number {
-  if (r.pose !== 'hammer') return 0.35 + Math.sin(r.t * 3) * 0.05;
+function weaponAngle(r: Rig): number {
+  if (r.move !== 8 || r.pose === 'aim') return r.pose === 'aim' ? 1.57 : 0.35 + Math.sin(r.t * 3) * 0.05;
   if (r.wind < 0.65) return 0.35 - (r.wind / 0.65) * 1.5;
   if (r.wind < 1) return -1.15 + ((r.wind - 0.65) / 0.35) * 2.9;
   return 1.75;
@@ -150,11 +154,11 @@ function hammerAngle(r: Rig): number {
 
 const still: Rig = {
   head: [2, -58], headRot: 0, body: [0, -24], pf: [20, -25], pb: [-18, -25], ff: [10, -3], fb: [-10, -3],
-  mood: 'idle', t: 0, run: 0, air: false, vy: 0, pose: null, move: -1, wind: 0, hit: 0, armed: false,
+  mood: 'idle', t: 0, run: 0, air: false, vy: 0, pose: null, move: -1, wind: 0, hit: 0, charge: 0, armed: false,
 };
 
 /** Fills a canvas with a standing character, for the menu, HUD and result. */
-export function drawPortrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, bust = false): void {
+export function drawPortrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, hat = 0, bust = false): void {
   const g = canvas.getContext('2d')!;
   const { width: w, height: h } = canvas;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -175,5 +179,6 @@ export function drawPortrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood
   for (let pass = 0; pass < 2; pass++) {
     pen.begin(g, pass === 0, false);
     CHARS[char].draw(pen, rig);
+    if (hat) drawHat(pen, hat, char, rig);
   }
 }

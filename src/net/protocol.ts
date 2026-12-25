@@ -4,27 +4,28 @@
 // binary packets on an unreliable channel; each packet repeats whatever the other side has
 // not confirmed yet, so a lost packet costs nothing.
 
-import { CHAR_IDS, LAYOUTS } from '../game/data.ts';
 import type { Level } from '../game/bot.ts';
-import type { CharId, Slot, State } from '../game/types.ts';
-import { MODES, type Mode } from './types.ts';
+import { CHAR_IDS } from '../game/data.ts';
+import { MAPS } from '../game/maps.ts';
+import { INPUT_MASK, type CharId, type Rules, type Slot, type State } from '../game/types.ts';
+import { MODES, readOptions, type Mode, type Options } from './types.ts';
 
 declare const __BUILD__: string;
 /** Changes whenever the rules change: two different builds cannot play the same match. */
 export const BUILD = typeof __BUILD__ === 'undefined' ? 'dev' : __BUILD__;
 
-export interface WireSeat { human: boolean; name: string; char: CharId; host: boolean; online: boolean }
-export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; seed: number; map: number }
+export interface WireSeat { human: boolean; name: string; char: CharId; hat: number; host: boolean; online: boolean }
+export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; hats: number[]; seed: number; map: number; rules: Rules }
 
 export type ToHost =
-  | { t: 'hi'; v: string; id: string; name: string; char: CharId }
-  | { t: 'me'; name: string; char: CharId }
+  | { t: 'hi'; v: string; id: string; name: string; char: CharId; hat: number }
+  | { t: 'me'; name: string; char: CharId; hat: number }
   | { t: 'sit'; seat: number }
   | { t: 'sync' } // lost the thread: send the whole state
   | { t: 'bye' };
 
 export type ToGuest =
-  | { t: 'room'; mode: Mode; level: Level; seats: WireSeat[]; you: number; playing: boolean }
+  | { t: 'room'; mode: Mode; level: Level; options: Options; seats: WireSeat[]; you: number; playing: boolean }
   | { t: 'no'; why: 'full' | 'version' | 'kicked' }
   | { t: 'start'; id: number; setup: WireSetup; you: number }
   | { t: 'state'; id: number; state: State }
@@ -44,14 +45,16 @@ export function cleanName(v: unknown): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const isChar = (v: unknown): v is CharId => CHAR_IDS.includes(v as CharId);
+/** Accessories are only pictures: anything unknown simply is not drawn. */
+const hatOf = (v: unknown): number => (isInt(v, 0, 255) ? v : 0);
 
 export function readToHost(v: unknown): ToHost | null {
   if (!isObject(v)) return null;
   switch (v['t']) {
     case 'hi':
       if (!isChar(v['char']) || typeof v['id'] !== 'string' || !/^[\w-]{8,40}$/.test(v['id'])) return null;
-      return { t: 'hi', v: String(v['v']).slice(0, 40), id: v['id'], name: cleanName(v['name']), char: v['char'] };
-    case 'me': return isChar(v['char']) ? { t: 'me', name: cleanName(v['name']), char: v['char'] } : null;
+      return { t: 'hi', v: String(v['v']).slice(0, 40), id: v['id'], name: cleanName(v['name']), char: v['char'], hat: hatOf(v['hat']) };
+    case 'me': return isChar(v['char']) ? { t: 'me', name: cleanName(v['name']), char: v['char'], hat: hatOf(v['hat']) } : null;
     case 'sit': return isInt(v['seat'], 0, 3) ? { t: 'sit', seat: v['seat'] } : null;
     case 'sync': return { t: 'sync' };
     case 'bye': return { t: 'bye' };
@@ -62,16 +65,20 @@ export function readToHost(v: unknown): ToHost | null {
 function readSetup(v: unknown): WireSetup | null {
   if (!isObject(v) || !Array.isArray(v['slots']) || !Array.isArray(v['names']) || !Array.isArray(v['humans'])) return null;
   const n = v['slots'].length;
-  if (n < 2 || n > 4 || !isInt(v['seed'], 0, 2 ** 32 - 1) || !isInt(v['map'], 0, LAYOUTS.length - 1)) return null;
+  if (n < 2 || n > 4 || !isInt(v['seed'], 0, 2 ** 32 - 1) || !isInt(v['map'], 0, MAPS.length - 1)) return null;
+  const r = v['rules'];
+  if (!isObject(r) || !isInt(r['lives'], 1, 9) || !isInt(r['crates'], 0, 2)) return null;
   const slots: Slot[] = [];
   for (const s of v['slots'] as unknown[]) {
     if (!isObject(s) || !isChar(s['char']) || !isInt(s['team'], 0, 3)) return null;
-    slots.push({ char: s['char'], team: s['team'] });
+    slots.push({ char: s['char'], team: s['team'], ...(s['boss'] === true ? { boss: true } : {}) });
   }
   return {
     slots, seed: v['seed'], map: v['map'],
     names: slots.map((_, i) => cleanName((v['names'] as unknown[])[i])),
     humans: slots.map((_, i) => (v['humans'] as unknown[])[i] === true),
+    hats: slots.map((_, i) => hatOf(Array.isArray(v['hats']) ? (v['hats'] as unknown[])[i] : 0)),
+    rules: { lives: r['lives'], crates: r['crates'], events: r['events'] === true, endless: false },
   };
 }
 
@@ -83,9 +90,9 @@ export function readToGuest(v: unknown): ToGuest | null {
       const seats: WireSeat[] = [];
       for (const s of (v['seats'] as unknown[]).slice(0, 4)) {
         if (!isObject(s) || !isChar(s['char'])) return null;
-        seats.push({ human: s['human'] === true, name: cleanName(s['name']), char: s['char'], host: s['host'] === true, online: s['online'] === true });
+        seats.push({ human: s['human'] === true, name: cleanName(s['name']), char: s['char'], hat: hatOf(s['hat']), host: s['host'] === true, online: s['online'] === true });
       }
-      return { t: 'room', mode: v['mode'] as Mode, level: v['level'] as Level, seats, you: v['you'], playing: v['playing'] === true };
+      return { t: 'room', mode: v['mode'] as Mode, level: v['level'] as Level, options: readOptions(v['options']), seats, you: v['you'], playing: v['playing'] === true };
     }
     case 'no': return v['why'] === 'full' || v['why'] === 'version' || v['why'] === 'kicked' ? { t: 'no', why: v['why'] } : null;
     case 'start': {
@@ -148,7 +155,7 @@ export function readInputs(b: ArrayBuffer): InputPacket | null {
   if (v.getUint8(0) !== INPUT || b.byteLength !== 13 + n * 2 || n > MAX_RUN) return null;
   return {
     id: v.getUint8(1), stamp: v.getUint16(2), ack: v.getUint32(4), first: v.getUint32(8),
-    inputs: Array.from({ length: n }, (_, i) => v.getUint16(13 + i * 2) & 1023),
+    inputs: Array.from({ length: n }, (_, i) => v.getUint16(13 + i * 2) & INPUT_MASK),
   };
 }
 
@@ -180,7 +187,7 @@ export function readTicks(b: ArrayBuffer): TickPacket | null {
   if (v.getUint8(0) !== TICKS || n > MAX_RUN || players > 4 || b.byteLength !== 28 + n * players * 2) return null;
   const rows: number[][] = [];
   for (let i = 0; i < n; i++) {
-    rows.push(Array.from({ length: players }, (_, k) => v.getUint16(28 + (i * players + k) * 2) & 1023));
+    rows.push(Array.from({ length: players }, (_, k) => v.getUint16(28 + (i * players + k) * 2) & INPUT_MASK));
   }
   return {
     id: v.getUint8(1), echo: v.getUint16(2), held: v.getUint16(4), got: v.getUint32(6), now: v.getUint32(10),

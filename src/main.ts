@@ -2,10 +2,10 @@
 
 import { createAudio } from './audio.ts';
 import type { Level } from './game/bot.ts';
-import { CHAR_IDS, CHARS, LAYOUTS } from './game/data.ts';
+import { CHAR_IDS, CHARS } from './game/data.ts';
 import { FIGHT, OVER, type CharId, type Ev } from './game/types.ts';
 import { createInput } from './input.ts';
-import { SEATS, teamOf, type MatchSetup, type Mode } from './net/types.ts';
+import { brainOf, DEFAULT_OPTIONS, lineup, mapOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
 import { Online } from './online.ts';
 import { LocalPlay, TICK, type Play } from './play.ts';
 import { setCast } from './render/cast.ts';
@@ -38,29 +38,31 @@ const shuffled = <T>(list: readonly T[]): T[] => {
 };
 
 /** A match against the computer; without `char` everybody is a computer. */
-function localSetup(char: CharId | null, m: Mode): MatchSetup {
+function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPTIONS): MatchSetup {
   const others = shuffled(CHAR_IDS.filter((c) => c !== char));
-  const chars = Array.from({ length: SEATS[m] }, (_, i) => (i === 0 && char ? char : others.pop()!));
+  const slots = lineup(m, Array.from({ length: SEATS[m] }, (_, i) => (i === 0 && char ? char : others.pop()!)));
   return {
-    slots: chars.map((c, i) => ({ char: c, team: teamOf(m, i) })),
-    who: chars.map((c, i) => ({ name: CHARS[c].name, human: i === 0 && !!char, you: i === 0 && !!char })),
+    slots,
+    // Nameless computers go by whatever character they are at the moment.
+    who: slots.map((_, i) => ({ name: '', human: i === 0 && !!char, you: i === 0 && !!char, hat: 0 })),
     me: char ? 0 : -1,
     seed: Math.floor(Math.random() * 2 ** 32),
-    map: Math.floor(Math.random() * LAYOUTS.length),
+    map: mapOf(options),
+    rules: rulesOf(options),
   };
 }
 
 function run(p: Play, setup: MatchSetup): void {
   play = p;
   shownPhase = -1;
-  setCast(setup.me, setup.who.map((w) => w.name), setup.slots.map((s) => s.team), setup.slots.length > 2 || online.active);
+  setCast(setup.me, setup.who.map((w, i) => w.name || CHARS[setup.slots[i]!.char].name), setup.slots.map((s) => s.team), setup.slots.length > 2 || online.active, setup.who.map((w) => w.hat));
   showMatch(p);
 }
 
 /** Two computers fight behind the menus. */
 function startDemo(): void {
   const setup = localSetup(null, '1v1');
-  run(new LocalPlay(setup, 1), setup);
+  run(new LocalPlay(setup, setup.slots.map(() => 1)), setup);
 }
 
 function startMatch(p: Play, setup: MatchSetup): void {
@@ -171,7 +173,7 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     level = lv;
     mode = m;
     const setup = localSetup(char, mode);
-    startMatch(new LocalPlay(setup, level), setup);
+    startMatch(new LocalPlay(setup, setup.slots.map((s) => brainOf(s, level))), setup);
   },
   resume: () => setPause(false),
   quit() {
@@ -188,14 +190,14 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   click: () => audio.ui('click'),
   host(name, char, lv, m) {
     void goFullscreen();
-    void online.create(name, char, m, lv);
+    void online.create(name, char, 0, m, lv, DEFAULT_OPTIONS);
   },
   join(code, name, char) {
     void goFullscreen();
-    void online.join(code, name, char);
+    void online.join(code, name, char, 0);
   },
-  setMe: (name, char) => online.setMe(name, char),
-  setRoom: (m, lv) => online.setRoom(m, lv),
+  setMe: (name, char) => online.setMe(name, char, 0),
+  setRoom: (m, lv) => online.setRoom(m, lv, DEFAULT_OPTIONS),
   sit: (seat) => online.sit(seat),
   kick: (seat) => online.kick(seat),
   startRoom: () => online.startMatch(),
@@ -258,7 +260,7 @@ requestAnimationFrame(frame);
 
 const back = online.returning();
 const invited = Online.invited();
-if (back) void online.join(back.code, back.name, back.char);
+if (back) void online.join(back.code, back.name, back.char, back.hat ?? 0);
 else if (invited) ui.invited(invited);
 else ui.menu();
 

@@ -2,7 +2,7 @@
 // this machine can afford. Knows nothing about menus, keys or the network.
 
 import { SHOTS } from './game/data.ts';
-import { bodyOf, isUp, scaleOf } from './game/sim.ts';
+import { isUp, scaleOf } from './game/sim.ts';
 import { ATTACK, DURIAN, OVER, type Ev, type Fighter, type State } from './game/types.ts';
 import { TICK, type Play } from './play.ts';
 import { cast } from './render/cast.ts';
@@ -11,11 +11,16 @@ import { createEffects, drawBuffs } from './render/effects.ts';
 import { drawFighter } from './render/fighter.ts';
 import { createItemFx } from './render/item-fx.ts';
 import { drawNewItem, warmItems } from './render/items-new.ts';
-import { drawCrate, drawHammer, drawItem, drawShot } from './render/props.ts';
+import { drawCrate, drawItem, drawShot } from './render/props.ts';
+import { createShotFxA } from './render/shots/a.ts';
+import { createShotFxB } from './render/shots/b.ts';
+import { BEHIND, drawNewShot } from './render/shots/index.ts';
 import { createSkillFx, warmSkills } from './render/skill-fx.ts';
 import { drawSkillShot } from './render/skill-shots.ts';
 import { createStage } from './render/stage.ts';
+import { createStatusFx, drawStatus } from './render/status.ts';
 import { createWorld } from './render/three/world.ts';
+import { drawWeapon } from './render/weapons.ts';
 import { usingTouch } from './touch.ts';
 
 const VIEW_H = 720; // world units visible vertically at zoom 1
@@ -29,7 +34,7 @@ const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
 let world = new URLSearchParams(location.search).has('2d') ? null : createWorld(worldCanvas);
 let stage: Stage | null = world ? null : createStage();
 const effects = createEffects();
-const layers: FxLayer[] = [createItemFx(), createSkillFx()];
+const layers: FxLayer[] = [createItemFx(), createSkillFx(), createShotFxA(), createShotFxB(), createStatusFx()];
 
 export const cam: Camera = { x: 0, y: -170, zoom: 1 };
 const view: Camera = { x: 0, y: 0, zoom: 1 };
@@ -51,6 +56,7 @@ export function showMatch(p: Play): void {
 export function warmUp(): void {
   setTimeout(warmItems, 700);
   setTimeout(warmSkills, 1200);
+  setTimeout(() => void world?.prepare(), 2000);
 }
 
 /** Feeds what happened and moves the effects and the camera on. `ticks` may be fractional. */
@@ -152,9 +158,10 @@ export function draw(t: number): void {
 /** Big columns and beams go behind the fighters, or nobody inside them could be seen. */
 function drawShots(behind: boolean, t: number): void {
   for (const o of state.shots) {
-    if (o.age < 0 || (o.kind === 'beam' || o.kind === 'geyser' || o.kind === 'bigluffa') !== behind) continue;
+    if (o.age < 0 || BEHIND.has(o.kind) !== behind) continue;
     drawShot(g, o, t);
     drawSkillShot(g, o, t, state);
+    drawNewShot(g, o, t, state);
   }
 }
 
@@ -171,7 +178,7 @@ function drawShadow(f: Fighter): void {
   g.fill();
 }
 
-const look = { t: 0, sub: 0, won: false, hammer: drawHammer };
+const look = { t: 0, sub: 0, won: false, hat: 0, weapon: drawWeapon };
 
 function drawOne(f: Fighter, i: number, t: number): void {
   if (!isUp(f)) return;
@@ -182,20 +189,22 @@ function drawOne(f: Fighter, i: number, t: number): void {
   g.save();
   g.translate(x, y);
   drawBuffs(g, f, t, false);
+  drawStatus(g, f, t, false);
   g.restore();
   look.t = t;
   look.sub = alpha - 1;
+  look.hat = cast.hats[i] ?? 0;
   look.won = state.phase === OVER && f.team === state.winner;
   drawFighter(g, f, x, y, look);
   g.save();
   g.translate(x, y);
   drawBuffs(g, f, t, true);
+  drawStatus(g, f, t, true);
   g.restore();
   if (play.me < 0) return;
-  // The arrow follows the body the player is steering, which is not always their own.
   const top = y - 40 - 88 * scaleOf(f);
-  if (i === bodyOf(state, play.me)) drawMarker(x, top, t, cast.tints[play.me]!);
-  else if (cast.tags && state.swapT <= 0) drawTag(i, x, top - 6);
+  if (i === play.me) drawMarker(x, top, t, cast.tints[i]!);
+  else if (cast.tags) drawTag(i, x, top - 6);
 }
 
 /** Small arrow over the player's own fighter. */
