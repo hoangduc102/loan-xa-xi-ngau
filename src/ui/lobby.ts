@@ -2,12 +2,15 @@
 
 import type { Level } from '../game/bot.ts';
 import { CHARS } from '../game/data.ts';
-import { MODE_NAMES, MODES, SEATS, type Mode, type RoomView, type Seat } from '../net/types.ts';
-import { C } from '../render/contracts.ts';
-import { cleanName, MAX_NAME, saveChoice, type Choice } from './choice.ts';
-import { fonts, h, icon, ICONS, lettering, LEVELS, say, still, TEAMS, TINT } from './dom.ts';
+import { MODE_NAMES, SEATS, type Mode, type RoomView, type Seat } from '../net/types.ts';
+import { cleanName, isMode, KINDS, MAX_NAME, saveChoice, type Choice } from './choice.ts';
+import { h, icon, ICONS, LEVELS, say, still, TEAMS, TINT } from './dom.ts';
 import type { Kit, Pic } from './kit.ts';
+import { ruleControls, rulesInWords } from './rules.ts';
 import type { UiActions } from './ui.ts';
+
+/** The faces of the dice that can be played in a room. */
+const GAMES = KINDS.filter((k) => isMode(k.kind)) as readonly { kind: Mode; face: number; name: string; line: string }[];
 
 const COPY = 'Chép link mời';
 const SHARE = 'Gửi link mời';
@@ -93,7 +96,7 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
     if (name === mine.name) return;
     pick.name = name;
     saveChoice(pick);
-    a.setMe(name, pick.char);
+    a.setMe(name, pick.char, pick.hat);
   };
   const nameField = kit.field('my-name', 'Tên của bạn', () => nameInput.blur(), { maxlength: String(MAX_NAME), enterkeyhint: 'done' });
   const nameInput = nameField.input;
@@ -128,16 +131,16 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
   const arrange = (mode: Mode) => {
     if (mode === shape) return;
     shape = mode;
-    const half = SEATS[mode] / 2;
-    seatsEl.className = `seats ${mode === '1v1' ? 'duel' : mode === '2v2' ? 'teams' : 'ffa'}`;
+    const half = mode === 'boss' ? 3 : SEATS[mode] / 2;
+    seatsEl.className = `seats ${mode === '1v1' ? 'duel' : mode === '2v2' ? 'teams' : mode === 'boss' ? 'gang' : 'ffa'}`;
     versus.hidden = mode !== '1v1';
     keepFocus(() => sides.forEach((side, k) => {
-      side.el.replaceChildren(...(mode === '2v2' ? [side.head] : []), ...chairs.slice(k * half, (k + 1) * half).map((c) => c.el));
+      side.el.replaceChildren(...(mode === '2v2' ? [side.head] : []), ...chairs.slice(k * half, Math.min((k + 1) * half, SEATS[mode])).map((c) => c.el));
     }));
   };
   const seat = (c: Chair, s: Seat, host: boolean) => {
     if (s.you) nameField.fill(s.name);
-    const key = `${s.human}|${s.name}|${s.char}|${s.you}|${s.host}|${s.online}|${host}`;
+    const key = `${s.human}|${s.name}|${s.char}|${s.you}|${s.host}|${s.online}|${s.hat}|${host}`;
     if (key === c.key) return;
     c.key = key;
     const name = s.name || CHARS[s.char].name;
@@ -159,28 +162,33 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
     c.sit.hidden = s.human;
     c.sit.setAttribute('aria-label', `Ngồi đây, thay ${name}`);
     c.kick.hidden = !host || !s.human || s.you;
-    kit.show(c.p, s.char, off ? 'sad' : 'idle');
+    kit.show(c.p, s.char, off ? 'sad' : 'idle', s.hat);
   };
 
   // ---- your character, the host's settings
-  const row = kit.chars('chars', 8, (id) => {
+  const row = kit.chars('chars', 9, (id) => {
     pick.char = id;
     saveChoice(pick);
-    a.setMe(room?.seats.find((s) => s.you)?.name ?? pick.name, id);
+    a.setMe(room?.seats.find((s) => s.you)?.name ?? pick.name, id, pick.hat);
   });
   const set = () => {
     saveChoice(pick);
-    a.setRoom(pick.mode, pick.level);
+    a.setRoom(pick.mode, pick.level, pick.options);
   };
-  const mode = kit.radios('room-mode', 'Kiểu đánh', MODES.map((m) => MODE_NAMES[m]), (i) => {
-    pick.mode = MODES[i]!;
+  const mode = kit.radios('room-mode', 'Kiểu đánh', GAMES.map((g) => g.name), (i) => {
+    pick.mode = pick.kind = GAMES[i]!.kind;
     set();
-  });
+  }, { dice: GAMES.map((g) => g.face) });
+  const caption = h('p', 'caption', [h('b'), h('span')]);
   const level = kit.radios('room-level', 'Máy lấp chỗ trống', LEVELS, (i) => {
     pick.level = i as Level;
     set();
+  }, { dots: true });
+  const house = ruleControls(kit, 'room', () => pick.options, (o) => {
+    pick.options = o;
+    set();
   });
-  const settings = h('div', 'choices', [mode.el, level.el]);
+  const settings = h('div', 'room-rules', [h('div', '', [mode.el, caption]), h('div', 'choices', [level.el, ...house.els])]);
   const rules = h('p', 'rules');
   const guide = kit.guide(); // something to read while waiting for the host
 
@@ -206,7 +214,7 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
     update(next: RoomView, link: string) {
       if (next.code !== room?.code) {
         title.textContent = `Phòng ${next.code}`;
-        void fonts.then(() => codeEl.replaceChildren(lettering([{ text: next.code, fill: C.pink }], 100, '#E3A92F')));
+        codeEl.replaceChildren(...[...next.code].map((x) => h('span', '', x)));
       }
       room = next;
       if (linkEl.value !== link) linkEl.value = link;
@@ -214,18 +222,23 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
       next.seats.forEach((s, i) => { if (chairs[i]) seat(chairs[i], s, next.host); });
 
       row.set(pick.char);
+      const game = GAMES.find((g) => g.kind === next.mode)!;
+      say(caption.children[0] as HTMLElement, game.name);
+      caption.children[1]!.textContent = game.line;
       settings.hidden = !next.host;
       rules.hidden = guide.hidden = next.host;
       if (next.host) {
         pick.mode = next.mode;
         pick.level = next.level;
-        mode.set(MODES.indexOf(next.mode));
+        pick.options = next.options;
+        house.refresh();
+        mode.set(GAMES.findIndex((g) => g.kind === next.mode));
         level.set(next.level);
         const people = next.seats.filter((s) => s.human).length;
-        mode.allow((i) => SEATS[MODES[i]!] >= people, `Phòng đang có ${people} người, kiểu này không đủ chỗ`);
+        mode.allow((i) => SEATS[GAMES[i]!.kind] >= people, `Phòng đang có ${people} người, kiểu này không đủ chỗ`);
       } else {
         const bots = next.seats.some((s) => !s.human);
-        rules.textContent = `Kiểu đánh: ${MODE_NAMES[next.mode]}.${bots ? ` Máy lấp chỗ trống, mức ${LEVELS[next.level]}.` : ''}`;
+        rules.textContent = `Kiểu đánh: ${MODE_NAMES[next.mode]}.${bots ? ` Máy lấp chỗ trống, mức ${LEVELS[next.level]}.` : ''} Luật: ${rulesInWords(next.options).toLowerCase()}.`;
       }
       startButton.hidden = !next.host || next.playing;
       wait.hidden = !startButton.hidden;

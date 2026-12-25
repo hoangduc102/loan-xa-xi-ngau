@@ -1,36 +1,46 @@
 // Everything that is DOM: the screens and which of them is showing.
 //
-// One visual rule runs through all of it: a choice you have not taken is still on the
-// sticker sheet (dashed cut line), the one you took is cut out (ink outline, white border).
+// The look: a woven sedge mat with the things of a New Year's game night on it. Characters are
+// squares of a lô tô ticket marked with a bottle cap, the kinds of match are the six faces of a
+// xí ngầu, whatever is counted is counted in dots of a dice, headlines are painted shop signs.
 //
-// menu.ts, friends.ts, lobby.ts, hud.ts, result.ts and trouble.ts are the screens, kit.ts the
-// controls they share, dom.ts the lettering and icons.
+// menu.ts, rules.ts, closet.ts, friends.ts, lobby.ts, hud.ts, training.ts, emotes.ts, result.ts
+// and trouble.ts are the screens, kit.ts the controls they share, dom.ts signs, dice and icons.
 
-import type { Level } from '../game/bot.ts';
+import type { Brain, Level } from '../game/bot.ts';
 import type { CharId, State } from '../game/types.ts';
-import type { Mode, RoomTrouble, RoomView, Who } from '../net/types.ts';
-import { C, type Mood } from '../render/contracts.ts';
-import { loadChoice, saveChoice } from './choice.ts';
-import { DIRS, h, lettering, say, still } from './dom.ts';
+import type { Mode, Options, RoomTrouble, RoomView, Who } from '../net/types.ts';
+import type { Quest } from '../progress.ts';
+import type { Mood } from '../render/contracts.ts';
+import { loadChoice, saveChoice, type Choice } from './choice.ts';
+import { createCloset } from './closet.ts';
+import { DIRS, h, say, sign, still } from './dom.ts';
+import { createEmotes } from './emotes.ts';
 import { createFriends } from './friends.ts';
 import { createHud } from './hud.ts';
 import { createKit } from './kit.ts';
 import { createLobby } from './lobby.ts';
 import { createMenu } from './menu.ts';
-import { createResult } from './result.ts';
+import { createResult, type Tower } from './result.ts';
+import { createRules } from './rules.ts';
+import { createTraining, type Prop } from './training.ts';
 import { createTrouble } from './trouble.ts';
 
 export interface UiActions {
-  start(char: CharId, level: Level, mode: Mode): void; // offline match against the computer, also a rematch
+  start(pick: Readonly<Choice>): void; // offline: a match, the tower from the bottom, or training; also a rematch
+  climb(): void; // next floor of the tower, or the same one again
+  dummy(brain: Brain): void; // training: what the other one does
+  prop(what: Prop): void; // training: a crate, another arena, no damage
+  emote(n: number): void; // 1 to 6
   resume(): void;
   quit(): void; // back to the menu; leaves the room when online
   toggleSound(): boolean; // returns true when sound is now on
-  portrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number): void; // fills the canvas
+  portrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, hat?: number): void; // fills the canvas
   click(): void; // UI sound
-  host(name: string, char: CharId, level: Level, mode: Mode): void; // open a room
-  join(code: string, name: string, char: CharId): void;
-  setMe(name: string, char: CharId): void; // while in a room
-  setRoom(mode: Mode, level: Level): void; // host only
+  host(pick: Readonly<Choice>): void; // open a room
+  join(code: string, pick: Readonly<Choice>): void;
+  setMe(name: string, char: CharId, hat: number): void; // while in a room
+  setRoom(mode: Mode, level: Level, options: Options): void; // host only
   sit(seat: number): void; // move to a seat held by a computer
   kick(seat: number): void; // host only
   startRoom(): void; // host only: start, or rematch after a result
@@ -40,12 +50,14 @@ export interface UiActions {
 export interface Ui {
   menu(): void; // show the start screen
   /** Hides the screens and builds the HUD for 2 to 4 fighters; `me` is the player's index. */
-  match(s: State, who: readonly Who[], me: number, online: boolean): void;
+  match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean }): void;
   hud(s: State): void; // called every frame; touches the DOM only when a value changed
   ping(ms: number | null): void; // round trip time of an online match, null hides it
   countdown(text: string): void; // big word over the stage; '' hides it
   pause(on: boolean): void; // online the match goes on behind it
-  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null): void;
+  /** Black bars and a way to skip while the last blow is shown again. */
+  replay(on: boolean): void;
+  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[]): void;
   frame(t: number): void; // called every frame while a screen other than the match is visible
   invited(code: string): void; // opened through an invite link
   lobby(room: RoomView, link: string): void; // shows the lobby, or updates it in place
@@ -68,23 +80,58 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const start = () => {
     saveChoice(pick);
     drop();
-    a.start(pick.char, pick.level, pick.mode);
+    a.start(pick);
   };
   const host = () => {
     joining = null;
     drop();
-    a.host(pick.name, pick.char, pick.level, pick.mode);
+    a.host(pick);
   };
   const join = (code: string) => {
     joining = code;
     drop();
-    a.join(code, pick.name, pick.char);
+    a.join(code, pick);
   };
 
-  const menu = createMenu(kit, pick, start, () => {
-    go('friends');
-    friends.open();
+  const menu = createMenu(kit, pick, {
+    start,
+    friends() {
+      go('friends');
+      friends.open();
+    },
+    rules: () => dialog(rules),
+    closet() {
+      menu.news(false);
+      dialog(closet);
+    },
   });
+  /** Things opened on top of the menu. */
+  const over = (): void => {
+    for (const d of [rules, closet]) d.el.hidden = true;
+    menu.el.inert = false;
+    menu.refresh();
+  };
+  const dialog = (d: { el: HTMLElement; refresh(): void }) => {
+    d.refresh();
+    d.el.hidden = false;
+    menu.el.inert = true;
+    d.el.querySelector<HTMLElement>('[aria-checked=true], .btn.primary')?.focus({ preventScroll: true });
+  };
+  const rules = createRules(kit, () => pick.options, (o) => {
+    pick.options = o;
+    saveChoice(pick);
+  }, over);
+  const closet = createCloset(kit, pick, over);
+  for (const d of [rules, closet]) {
+    d.el.hidden = true;
+    d.el.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') over();
+      e.stopPropagation();
+    });
+    d.el.addEventListener('pointerdown', (e) => { if (e.target === d.el) over(); });
+  }
+  const training = createTraining(kit, a);
+  const emotes = createEmotes(a);
   const friends = createFriends(kit, pick, {
     host, join,
     back() {
@@ -108,12 +155,11 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const bigEl = h('div', 'big');
   const bigText = h('p', 'sr', '', { role: 'status' });
   let bigNow = '';
-  const BIG: Record<string, string> = { 'Đánh!': C.pink, 'Hết trận!': C.sky };
   function countdown(text: string): void {
     if (text === bigNow) return;
     bigNow = text;
     bigText.textContent = text;
-    bigEl.replaceChildren(...(text ? [lettering([{ text, fill: BIG[text] ?? C.mung }])] : []));
+    bigEl.replaceChildren(...(text ? [sign([text])] : []));
     bigEl.classList.toggle('shout', text === 'Đánh!');
   }
 
@@ -138,13 +184,15 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const pauseButtons = [resume, ...offlineOnly, kit.soundButton(''), leave];
   const pauseName = h('h2', 'sr', '', { id: 'pause-title' });
   const pauseTitle = h('div', 'headline');
+  const film = h('div', 'film', [h('b', '', 'Chiếu lại'), h('span', '', 'bấm nút nào cũng bỏ qua được')]);
+  film.hidden = true;
   const pauseEl = h('div', 'veil', [h('div', 'dialog', [
     pauseName, pauseTitle,
     h('div', 'stack', pauseButtons),
     kit.guide(true),
   ], { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pause-title' })]);
 
-  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, bigEl, bigText, pauseEl, result.el, trouble.veil, trouble.pingEl, trouble.notes);
+  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, training.el, emotes.el, bigEl, bigText, film, pauseEl, result.el, rules.el, closet.el, trouble.veil, trouble.pingEl, trouble.notes);
 
   // ---- which screen
 
@@ -155,6 +203,9 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     screen = next;
     for (const [name, el] of PANELS) el.hidden = name !== next;
     hud.el.hidden = next !== 'match' && next !== 'pause';
+    emotes.el.hidden = next !== 'match';
+    film.hidden = true;
+    if (hud.el.hidden) training.close();
     pauseEl.hidden = next !== 'pause';
     root.classList.toggle('side', hud.el.hidden); // a panel covers the left part
     clearTimeout(focusTimer);
@@ -177,6 +228,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     const on = e.target instanceof HTMLElement ? e.target : document.body;
     const dir = DIRS[e.code];
     if (screen === 'menu') {
+      if (!rules.el.hidden || !closet.el.hidden) return;
       if (dir) menu.move(dir[0], dir[1]);
       else if (e.code === 'Enter' && !on.classList.contains('btn')) {
         a.click();
@@ -208,7 +260,8 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       menu.refresh();
     },
 
-    match(st, who, me, net) {
+    match(st, who, me, how) {
+      const net = how.online;
       online = net;
       countdown('');
       setTrouble(null);
@@ -216,9 +269,18 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       go('match');
       drop();
       hud.match(st, who, me);
+      if (how.training) training.open();
+      else training.close();
     },
 
-    hud: hud.update,
+    hud(st) {
+      hud.update(st);
+      if (!training.el.hidden) training.update(st, 0);
+    },
+    replay(on) {
+      film.hidden = !on;
+      hud.el.hidden = emotes.el.hidden = on;
+    },
     ping: trouble.ping,
     countdown,
 
@@ -228,7 +290,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
         const name = online ? 'Menu' : 'Tạm dừng';
         if (pauseName.textContent !== name) {
           pauseName.textContent = name;
-          pauseTitle.replaceChildren(lettering([{ text: name, fill: C.mung }]));
+          pauseTitle.replaceChildren(sign([name]));
         }
         for (const b of offlineOnly) b.hidden = online;
         leave.hidden = !online;
@@ -240,10 +302,11 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       else drop();
     },
 
-    result(st, who, me, net) {
+    result(st, who, me, net, tower, earned) {
       countdown('');
       trouble.ping(null);
-      result.show(st, who, me, net);
+      if (earned.length) menu.news(true);
+      result.show(st, who, me, net, tower, earned);
       go('result');
       focusSoon(result.buttons()[0], 700);
     },
@@ -274,7 +337,10 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     frame(t) {
       kit.now = t;
       if (trouble.stops) trouble.frame();
-      if (screen === 'menu') menu.frame();
+      if (screen === 'menu') {
+        if (!closet.el.hidden) closet.frame();
+        else if (rules.el.hidden) menu.frame();
+      }
       else if (screen === 'friends' || screen === 'invited') friends.frame(screen);
       else if (screen === 'lobby') lobby.frame();
       else if (screen === 'result' && !still.matches) result.frame();

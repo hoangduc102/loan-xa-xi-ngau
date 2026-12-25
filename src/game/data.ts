@@ -79,6 +79,8 @@ export const DURIAN_RADIUS = 175;
 
 export const BURN_EVERY = 22;
 export const ICE_TICKS = 95;
+/** The longest guard any move gives, for the timer in the HUD. */
+export const GUARD_MAX = 260;
 export const BALLOON_TICKS = 480;
 export const CRACK_TICKS = 300;
 export const DARK_TICKS = 540;

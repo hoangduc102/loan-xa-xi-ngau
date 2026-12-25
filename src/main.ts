@@ -1,16 +1,21 @@
 // Ties everything together: screens, keys, sound, and the match being played.
 
 import { createAudio } from './audio.ts';
-import type { Level } from './game/bot.ts';
-import { CHAR_IDS, CHARS } from './game/data.ts';
-import { FIGHT, OVER, type CharId, type Ev } from './game/types.ts';
+import type { Brain, Level } from './game/bot.ts';
+import { CHAR_IDS } from './game/data.ts';
+import { FIGHT, OVER, TICKET, type CharId, type Ev, type State } from './game/types.ts';
 import { createInput } from './input.ts';
 import { brainOf, DEFAULT_OPTIONS, lineup, mapOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
 import { Online } from './online.ts';
 import { LocalPlay, TICK, type Play } from './play.ts';
+import { book, watch } from './progress.ts';
 import { setCast } from './render/cast.ts';
 import { drawPortrait } from './render/fighter.ts';
+import { Recorder, Replay } from './replay.ts';
+import { FLOORS, towerMatch, type Climb } from './tower.ts';
 import { createTouch, goFullscreen, usingTouch } from './touch.ts';
+import type { Choice } from './ui/choice.ts';
+import { nameOf } from './ui/hud.ts';
 import { createUi } from './ui/ui.ts';
 import { adapt, animate, cam, draw, inspect, resize, showMatch, warmUp } from './view.ts';
 
@@ -19,8 +24,11 @@ type Screen = 'menu' | 'room' | 'match' | 'result';
 const audio = createAudio();
 let screen: Screen = 'menu';
 let play: Play;
-let mode: Mode = '1v1';
-let level: Level = 1;
+let climb: Climb | null = null; // on the way up the tower
+let training = false;
+let lastPick: Readonly<Choice>;
+let film: { replay: Replay; real: Play } | null = null; // the last blow is being shown again
+const recorder = new Recorder();
 let paused = false; // the pause menu is open; only stops matches nobody else is in
 let shownPhase = -1; // phase of the match the big words have caught up with
 let clock = 0; // seconds of animation time
@@ -38,13 +46,13 @@ const shuffled = <T>(list: readonly T[]): T[] => {
 };
 
 /** A match against the computer; without `char` everybody is a computer. */
-function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPTIONS): MatchSetup {
+function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPTIONS, hat = 0): MatchSetup {
   const others = shuffled(CHAR_IDS.filter((c) => c !== char));
   const slots = lineup(m, Array.from({ length: SEATS[m] }, (_, i) => (i === 0 && char ? char : others.pop()!)));
   return {
     slots,
     // Nameless computers go by whatever character they are at the moment.
-    who: slots.map((_, i) => ({ name: '', human: i === 0 && !!char, you: i === 0 && !!char, hat: 0 })),
+    who: slots.map((_, i) => ({ name: '', human: i === 0 && !!char, you: i === 0 && !!char, hat: i === 0 ? hat : 0 })),
     me: char ? 0 : -1,
     seed: Math.floor(Math.random() * 2 ** 32),
     map: mapOf(options),
@@ -54,9 +62,18 @@ function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPT
 
 function run(p: Play, setup: MatchSetup): void {
   play = p;
+  film = null;
   shownPhase = -1;
-  setCast(setup.me, setup.who.map((w, i) => w.name || CHARS[setup.slots[i]!.char].name), setup.slots.map((s) => s.team), setup.slots.length > 2 || online.active, setup.who.map((w) => w.hat));
+  recorder.clear();
+  introduce(p.state, setup.who, setup.me);
   showMatch(p);
+}
+
+let known = ''; // the characters whose names are on show
+/** Names over the heads. Masks and mirrors change who is who, so this can happen mid-match. */
+function introduce(s: State, who: Play['who'], me: number): void {
+  known = s.fighters.map((f) => f.char).join();
+  setCast(me, s.fighters.map((_, i) => nameOf(s, who, i)), s.fighters.map((f) => f.team), s.fighters.length > 2 || online.active, who.map((w) => w.hat));
 }
 
 /** Two computers fight behind the menus. */
@@ -75,7 +92,28 @@ function startMatch(p: Play, setup: MatchSetup): void {
   paused = false;
   input.active = true;
   ui.trouble(null);
-  ui.match(p.state, setup.who, setup.me, online.active);
+  ui.match(p.state, setup.who, setup.me, { online: online.active, training });
+}
+
+/** One floor of the tower. */
+function startFloor(): void {
+  const { setup, brains } = towerMatch(lastPick.char, lastPick.hat, climb!.floor);
+  climb!.tries++;
+  startMatch(new LocalPlay(setup, brains), setup);
+  ui.toast(`Tầng ${climb!.floor} trên ${FLOORS.length}${FLOORS[climb!.floor - 1]!.boss ? ': trùm đang đợi' : ''}`);
+}
+
+/** A quiet place: no lives lost, the special moves always ready, and a dummy that obeys. */
+function startTraining(pick: Readonly<Choice>): void {
+  const setup = localSetup(pick.char, '1v1', { ...DEFAULT_OPTIONS, map: Math.max(0, pick.options.map) }, pick.hat);
+  setup.rules = { lives: 3, crates: 0, events: false, endless: true };
+  const p = new LocalPlay(setup, [0, -1]);
+  p.after = (s) => {
+    const f = s.fighters[0]!;
+    f.energy = 100;
+    f.skillCd = Math.min(f.skillCd, 40);
+  };
+  startMatch(p, setup);
 }
 
 /** Back to one of the panels with the demo fight beside it. */
@@ -90,11 +128,25 @@ function leaveMatch(to: 'menu' | 'room'): void {
 }
 
 function showResult(): void {
+  if (film) {
+    play = film.real;
+    film = null;
+    showMatch(play);
+  }
+  const s = play.sure;
+  const won = s.winner === s.fighters[play.me]!.team;
+  const lives = play.state.rules.lives;
+  const earned = book(s, play.me, { online: online.active, floor: climb && won ? climb.floor : 0, lives });
   screen = 'result';
   paused = false;
   input.active = false;
   ui.countdown('');
-  ui.result(play.sure, play.who, play.me, online.active ? { host: !!online.host } : null);
+  ui.replay(false);
+  ui.result(s, play.who, play.me, online.active ? { host: !!online.host } : null, climb && { ...climb, top: FLOORS.length }, earned);
+  if (climb && won) {
+    if (climb.floor < FLOORS.length) climb.floor++;
+    else climb = { floor: 1, tries: 0 };
+  }
   audio.music('menu');
 }
 
@@ -105,7 +157,7 @@ function followPhase(): void {
     if (s.phase === OVER && s.phaseT > 200) startDemo();
     return;
   }
-  if (screen !== 'match') return;
+  if (screen !== 'match' || film) return;
   if (s.phase !== shownPhase) {
     // Whoever comes back into a running match does not need the opening words.
     if (s.phase === FIGHT) ui.countdown(s.phaseT < 45 ? 'Đánh!' : '');
@@ -116,13 +168,21 @@ function followPhase(): void {
   if (s.phase === FIGHT && s.phaseT >= 45 && s.phaseT < 60) ui.countdown('');
   if (s.phase === OVER) {
     if (play instanceof LocalPlay) play.speed = Math.min(1, play.speed + 0.012);
-    if (s.phaseT > 95) showResult();
+    if (s.phaseT > 78) {
+      const replay = recorder.play(play.who, play.me);
+      if (!replay) return showResult();
+      film = { replay, real: play };
+      ui.countdown('');
+      ui.replay(true);
+      showMatch(replay);
+    }
   }
 }
 
 // ---------------------------------------------------------------- screens
 
 function setPause(on: boolean): void {
+  if (film) return showResult();
   if (screen !== 'match' || on === paused) return;
   paused = on;
   input.active = !on;
@@ -132,10 +192,18 @@ function setPause(on: boolean): void {
 
 const input = createInput((code) => {
   audio.unlock();
-  if ((code !== 'Escape' && code !== 'KeyP') || screen !== 'match') return false;
-  setPause(!paused);
+  if (screen !== 'match') return false;
+  if (film) {
+    showResult();
+    return true;
+  }
+  const digit = /^Digit([1-6])$/.exec(code);
+  if (digit) input.emote(Number(digit[1]));
+  if (code === 'Escape' || code === 'KeyP') setPause(!paused);
+  else return !!digit;
   return true;
 });
+addEventListener('pointerdown', () => { if (film && film.replay.state.tick > 0) showResult(); });
 
 const touch = createTouch(input, () => setPause(true));
 
@@ -167,14 +235,29 @@ const online = new Online({
 });
 
 const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
-  start(char, lv, m) {
+  start(pick) {
     void goFullscreen();
     online.leave();
-    level = lv;
-    mode = m;
-    const setup = localSetup(char, mode);
-    startMatch(new LocalPlay(setup, setup.slots.map((s) => brainOf(s, level))), setup);
+    lastPick = { ...pick };
+    training = pick.kind === 'train';
+    climb = pick.kind === 'tower' ? { floor: 1, tries: 0 } : null;
+    if (climb) return startFloor();
+    if (training) return startTraining(pick);
+    const setup = localSetup(pick.char, pick.mode, pick.options, pick.hat);
+    startMatch(new LocalPlay(setup, setup.slots.map((s): Brain => brainOf(s, pick.level as Level))), setup);
   },
+  climb: () => startFloor(),
+  dummy(brain) {
+    if (play instanceof LocalPlay) play.brains = [0, brain];
+  },
+  prop(what) {
+    const s = play.state;
+    const f = s.fighters[0]!;
+    if (what === 'clean') for (const g of s.fighters) g.dmg = 0;
+    else if (what === 'crate') s.crates.push({ id: s.nextId++, kind: 0, x: f.x + 90 * f.face, y: f.y - 420, vy: 0, on: -1, age: 0 });
+    else s.items.push({ id: s.nextId++, kind: TICKET, x: f.x, y: f.y, vx: 0, vy: 0, on: f.on, age: 20 });
+  },
+  emote: (n) => input.emote(n),
   resume: () => setPause(false),
   quit() {
     online.leave();
@@ -186,18 +269,22 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     audio.unlock();
     return audio.toggle();
   },
-  portrait: (c, char, mood, t) => drawPortrait(c, char, mood, t),
+  portrait: (c, char, mood, t, hat) => drawPortrait(c, char, mood, t, hat),
   click: () => audio.ui('click'),
-  host(name, char, lv, m) {
+  host(pick) {
     void goFullscreen();
-    void online.create(name, char, 0, m, lv, DEFAULT_OPTIONS);
+    climb = null;
+    training = false;
+    void online.create(pick.name, pick.char, pick.hat, pick.mode, pick.level, pick.options);
   },
-  join(code, name, char) {
+  join(code, pick) {
     void goFullscreen();
-    void online.join(code, name, char, 0);
+    climb = null;
+    training = false;
+    void online.join(code, pick.name, pick.char, pick.hat);
   },
-  setMe: (name, char) => online.setMe(name, char, 0),
-  setRoom: (m, lv) => online.setRoom(m, lv, DEFAULT_OPTIONS),
+  setMe: (name, char, hat) => online.setMe(name, char, hat),
+  setRoom: (m, lv, options) => online.setRoom(m, lv, options),
   sit: (seat) => online.sit(seat),
   kick: (seat) => online.kick(seat),
   startRoom: () => online.startMatch(),
@@ -217,16 +304,27 @@ function update(now: number): number {
   last = now;
   if (paused && !online.active) return dt;
 
-  const speed = play instanceof LocalPlay ? play.speed : 1;
   events.length = 0;
-  play.frame(dt, input.read, events);
+  // A room goes on behind the replay: others may still be playing their last moments.
+  if (film) {
+    if (online.active) film.real.frame(dt, () => 0, []);
+    film.replay.frame(dt, input.read, events);
+  } else play.frame(dt, input.read, events);
+  const shown = film?.replay ?? play;
+  const speed = shown instanceof LocalPlay || shown instanceof Replay ? shown.speed : 1;
   if (online.guest && screen !== 'match' && screen !== 'result') online.guest.watch();
-  if (play.me >= 0) audio.events(events, play.state);
+  if (play.me >= 0) audio.events(events, shown.state);
+  if (screen === 'match' && !film) {
+    recorder.note(play.state, events);
+    if (!training) watch(events, play.state, play.me);
+  }
+  if (shown.state.fighters.some((f, i) => f.char !== known.split(',')[i])) introduce(shown.state, play.who, play.me);
   clock += (Math.min(dt, 100) / 1000) * speed;
   const panel = screen === 'menu' || screen === 'room';
   const cover = panel && innerWidth > 900 ? Math.min(0.46, 580 / innerWidth) : 0;
   animate(events, (Math.min(dt, 100) / TICK) * speed, Math.min(dt, 100), cover, panel ? 0 : usingTouch() ? 0.06 : 0.15);
   followPhase();
+  if (film?.replay.done) showResult();
   return dt;
 }
 
@@ -235,7 +333,7 @@ function frame(now: number): void {
   const dt = update(now);
   draw(clock);
   adapt(dt);
-  touch.show(screen === 'match' && !paused);
+  touch.show(screen === 'match' && !paused && !film);
   if (screen === 'match') {
     touch.update(play.state, play.me);
     ui.hud(play.state);

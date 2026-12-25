@@ -4,36 +4,36 @@
 import { cast, castNo } from './cast.ts';
 import { usingTouch } from '../touch.ts';
 import {
-  BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
+  BAND_LENGTH, BOMB_RADIUS, BOMB_TICKS, EVENT_WARNING, MAP_TICKS, OIL_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
 } from '../game/data.ts';
-import { MAPS } from '../game/maps.ts';
+import { CAKE_MAPS, MAPS } from '../game/maps.ts';
 import { isUp, scaleOf } from '../game/sim.ts';
 import {
-  BAND, BOMB, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, OIL, ROOSTER, SPEAKER, TAPE, TICKET, VINYL,
-  type Ev, type Fighter, type State,
+  BALLOON, BAND, BOMB, CHARM, CRACKER, ENERGY, GUN, ICECREAM, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, MORPH, OIL, PAN,
+  ROD, ROOSTER, SPEAKER, SWITCH, TAPE, TICKET, VINYL, type Ev, type Fighter, type State,
 } from '../game/types.ts';
 import { C, type FxLayer, type Pen } from './contracts.ts';
 import { gleam, itemArt, newItemIcon, ricecake } from './items-new.ts';
 import { bake, dots, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
 
 type G = CanvasRenderingContext2D;
-type Art = () => Sprite;
+export type Art = () => Sprite;
 
 const TAU = Math.PI * 2;
 const PLUM = '#5B3A73';
 const AMBER = '#FFCB3D';
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (u: number) => u * u * (3 - 2 * u);
-const out3 = (u: number) => 1 - (1 - u) * (1 - u) * (1 - u);
+export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const smooth = (u: number) => u * u * (3 - 2 * u);
+export const out3 = (u: number) => 1 - (1 - u) * (1 - u) * (1 - u);
 /** Overshoot, then settle: the pop used by everything that appears. */
-const popIn = (age: number) => (age < 4 ? 0.3 + age * 0.23 : 1 + 0.22 * Math.exp(-(age - 4) / 4) * Math.cos((age - 4) * 0.75));
+export const popIn = (age: number) => (age < 4 ? 0.3 + age * 0.23 : 1 + 0.22 * Math.exp(-(age - 4) / 4) * Math.cos((age - 4) * 0.75));
 /** Blinks during the last 90 ticks. */
-const fading = (ticks: number) => ticks < 90 && Math.floor(ticks / 7) % 2 === 0;
+export const fading = (ticks: number) => ticks < 90 && Math.floor(ticks / 7) % 2 === 0;
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-function fill(g: G, color: string, path: (g: G) => void): void {
+export function fill(g: G, color: string, path: (g: G) => void): void {
   g.fillStyle = color;
   g.beginPath();
   path(g);
@@ -42,7 +42,7 @@ function fill(g: G, color: string, path: (g: G) => void): void {
 
 // ---------------------------------------------------------------- small art
 
-const bit = (r: number, paint: Paint, ink = 3, border = 8): Art => sprite(-r, -r, r, r, paint, { ink, border, res: 1.5 });
+export const bit = (r: number, paint: Paint, ink = 3, border = 8): Art => sprite(-r, -r, r, r, paint, { ink, border, res: 1.5 });
 
 const keycap = (glyph: string): Art => sprite(-20, -20, 20, 20, (p) => {
   p.shape('#C9B4E2', (g) => g.roundRect(-13, -12, 26, 26, 7));
@@ -140,7 +140,7 @@ const discoBall = sprite(-26, -44, 26, 26, (p) => {
 });
 
 const spark = (color: string): Art => bit(17, (p) => p.shape(color, gleam(0, 0, 13)), 2.6, 7);
-const SPARKS = [spark('#FFF1A6'), spark(C.cream), spark('#C9F0FB')];
+export const SPARKS = [spark('#FFF1A6'), spark(C.cream), spark('#C9F0FB')];
 
 const goo = sprite(-52, -26, 52, 16, (p) => {
   p.shape(C.pink, (g) => {
@@ -227,7 +227,7 @@ const bubble = sprite(-76, -76, 76, 76, (p) => p.detail((g) => {
   });
   line(g, '#fff', 4, (h) => h.arc(0, 0, 54, 0.4, 1));
 }), { border: 0, res: 1.5 });
-const star = sprite(-24, -24, 24, 24, (p) => p.shape('#FFFBE6', gleam(0, 0, 19)), { ink: 3, border: 8 });
+export const star = sprite(-24, -24, 24, 24, (p) => p.shape('#FFFBE6', gleam(0, 0, 19)), { ink: 3, border: 8 });
 
 // Seamless strip of scallion oil, laid over the edge of a platform.
 const TILE = 240;
@@ -371,7 +371,7 @@ const plume = (color: string): Art => bit(20, (p) => {
   }));
 }, 3, 6);
 const PLUMES = [plume(C.red), plume(C.orange), plume(C.mung)];
-const puff = bit(22, (p) => {
+export const puff = bit(22, (p) => {
   p.shape(C.cream, (g) => {
     for (const [x, y, r] of [[-6, 3, 9], [6, 4, 8], [1, -5, 9]] as const) {
       g.moveTo(x + r, y);
@@ -579,6 +579,94 @@ const windSock = sprite(-74, -72, 96, 84, (p) => {
   p.shape(PLUM, oval(-46, -17, 7, 29));
 });
 
+/** The market's idea of an air drop: a dice crate under a palm hat. */
+const giftSign = sprite(-84, -92, 84, 84, (p) => {
+  for (const x of [-1, 1]) {
+    p.tube(C.cream, 4.6, [[x * 58, -26], [x * 30, 16]], 3.4);
+    p.tube(C.cream, 4.6, [[x * 20, -18], [x * 14, 16]], 3.4);
+  }
+  p.shape('#F6D9A0', (g) => {
+    g.moveTo(-74, -22);
+    g.quadraticCurveTo(-26, -50, 0, -82);
+    g.quadraticCurveTo(26, -50, 74, -22);
+    g.quadraticCurveTo(0, -2, -74, -22);
+    g.closePath();
+  });
+  p.detail((g) => line(g, '#D7AC63', 3, (h) => {
+    h.moveTo(-18, -62);
+    h.quadraticCurveTo(0, -54, 18, -62);
+    h.moveTo(-38, -44);
+    h.quadraticCurveTo(0, -31, 38, -44);
+    h.moveTo(-57, -31);
+    h.quadraticCurveTo(0, -14, 57, -31);
+  }));
+  p.at(0, 42, -0.07, () => {
+    p.shape(C.pink, (g) => g.roundRect(-32, -30, 64, 62, 13));
+    p.shape(C.mung, (g) => g.rect(-7, -30, 14, 62), 3.4);
+    p.shape(C.mung, (g) => {
+      g.moveTo(0, -30);
+      g.bezierCurveTo(-34, -56, -40, -22, 0, -28);
+      g.bezierCurveTo(40, -22, 34, -56, 0, -30);
+      g.closePath();
+    }, 3.6);
+    p.detail((g) => {
+      dots(g, C.ink, [[-19, -2, 4.4], [19, -2, 4.4]]);
+      dots(g, '#fff', [[-17.6, -3.6, 1.6], [20.4, -3.6, 1.6]]);
+      dots(g, '#FFC1D4', [[-21, 8, 4], [21, 8, 4]]);
+      line(g, C.ink, 3, (h) => h.arc(0, 6, 7, 0.2, Math.PI - 0.2));
+    });
+  });
+});
+
+/** A bulb on its cord; the socket is at (0, -62). */
+const paintBulb = (p: Pen, lit: boolean): void => {
+  if (lit) p.shape('#FFF3B0', (g) => {
+    for (let i = 0; i <= 28; i++) g.lineTo(Math.cos((i / 28) * TAU) * (i % 2 ? 62 : 76), 4 + Math.sin((i / 28) * TAU) * (i % 2 ? 62 : 76));
+    g.closePath();
+  });
+  p.shape(lit ? AMBER : '#A99BC9', (g) => {
+    g.moveTo(-17, -40);
+    g.bezierCurveTo(-20, -28, -46, -22, -46, 8);
+    g.bezierCurveTo(-46, 62, 46, 62, 46, 8);
+    g.bezierCurveTo(46, -22, 20, -28, 17, -40);
+    g.closePath();
+  });
+  p.shape(PLUM, (g) => g.roundRect(-19, -64, 38, 27, 7));
+  p.detail((g) => {
+    line(g, '#A47CC6', 4, (h) => {
+      h.moveTo(-12, -55);
+      h.lineTo(12, -57);
+      h.moveTo(-12, -45);
+      h.lineTo(12, -47);
+    });
+    line(g, '#fff', 7, (h) => h.arc(0, 8, 34, 3.3, 4.1));
+    if (lit) {
+      dots(g, C.ink, [[-16, 6, 6], [16, 6, 6]]);
+      dots(g, '#fff', [[-14, 3.6, 2.4], [18, 3.6, 2.4]]);
+      dots(g, C.orange, [[-27, 18, 6], [27, 18, 6]]);
+      fill(g, C.ink, (h) => {
+        h.arc(0, 17, 12, 0, Math.PI);
+        h.closePath();
+      });
+      dots(g, C.red, [[0, 24, 4.6]]);
+      return;
+    }
+    // Out like a light.
+    line(g, C.ink, 5, (h) => {
+      for (const x of [-17, 17]) {
+        h.moveTo(x - 7, 0);
+        h.lineTo(x + 7, 12);
+        h.moveTo(x + 7, 0);
+        h.lineTo(x - 7, 12);
+      }
+    });
+    fill(g, C.ink, oval(0, 27, 10, 7.6));
+    fill(g, C.red, (h) => h.roundRect(-4, 26, 13, 16, 6.4));
+    line(g, C.ink, 3, (h) => h.roundRect(-4, 26, 13, 16, 6.4));
+  });
+};
+export const bulbs = [sprite(-90, -76, 90, 90, (p) => paintBulb(p, false)), sprite(-90, -86, 90, 92, (p) => paintBulb(p, true))] as const;
+
 const chevron = bit(22, (p) => p.shape(C.red, (g) => {
   g.moveTo(-10, -14);
   g.lineTo(1, -14);
@@ -643,8 +731,9 @@ const train = sprite(-250, -104, 24, 16, (p) => {
   wheels([-76, -48, -14]);
 });
 
-const PLACES: readonly Art[] = [
-  bit(40, (p) => {
+/** A picture of each arena, about 64 units across. */
+export const PLACES: readonly Paint[] = [
+  (p) => {
     p.shape(C.orange, (g) => {
       for (let i = 0; i <= 24; i++) g.lineTo(Math.cos((i / 24) * TAU) * (i % 2 ? 22 : 32), Math.sin((i / 24) * TAU) * (i % 2 ? 22 : 32));
       g.closePath();
@@ -654,8 +743,8 @@ const PLACES: readonly Art[] = [
       dots(g, C.ink, [[-6.4, -2, 2.6], [6.4, -2, 2.6]]);
       line(g, C.ink, 2.6, (h) => h.arc(0, 1, 5, 0.2, Math.PI - 0.2));
     });
-  }, 4, 11),
-  bit(40, (p) => {
+  },
+  (p) => {
     // Half a sun going down behind the water.
     p.shape(C.mung, (g) => {
       for (let i = 0; i <= 12; i++) {
@@ -692,8 +781,8 @@ const PLACES: readonly Art[] = [
       h.moveTo(-2, 23);
       h.lineTo(12, 23);
     }));
-  }, 4, 11),
-  bit(40, (p) => {
+  },
+  (p) => {
     p.shape('#FFF3B8', (g) => {
       g.arc(-2, 0, 26, 0.9, 5.3);
       g.bezierCurveTo(-8, -14, -8, 14, -2 + Math.cos(0.9) * 26, Math.sin(0.9) * 26);
@@ -704,33 +793,205 @@ const PLACES: readonly Art[] = [
       dots(g, '#FFB0B8', [[-14, 6.6, 3]]);
     });
     p.shape(C.mung, gleam(17, -8, 13, 0.4), 3);
-  }, 4, 11),
+  },
+  (p) => {
+    // A river boat with its painted eyes, fruit on the pole that shows what is for sale.
+    p.tube(C.brown, 5, [[-14, 10], [-14, -34]], 3.4);
+    p.shape(C.mung, oval(-6, -22, 7.4, 9), 3.2);
+    p.shape(C.leaf, (g) => {
+      g.moveTo(-10, -29);
+      g.lineTo(-13, -38);
+      g.lineTo(-6, -34);
+      g.lineTo(0, -39);
+      g.lineTo(-2, -29);
+      g.closePath();
+    }, 3);
+    p.shape(C.red, oval(-1, 4, 9), 3.2);
+    p.shape(C.pandan, oval(14, 3, 10, 9), 3.2);
+    p.shape('#D9743F', (g) => {
+      g.moveTo(-34, 2);
+      g.quadraticCurveTo(0, 14, 35, -3);
+      g.quadraticCurveTo(30, 27, 8, 27);
+      g.lineTo(-12, 27);
+      g.quadraticCurveTo(-30, 26, -34, 2);
+      g.closePath();
+    });
+    p.detail((g) => {
+      dots(g, '#fff', [[4, 17, 6], [19, 14.6, 6]]);
+      dots(g, C.ink, [[5.6, 17.4, 3.2], [20.6, 15, 3.2]]);
+      line(g, '#FFC08E', 3, (h) => {
+        h.moveTo(-28, 9);
+        h.quadraticCurveTo(-16, 14, -6, 14);
+      });
+    });
+    p.shape(C.blue, (g) => {
+      g.moveTo(-36, 26);
+      for (let x = -36; x < 36; x += 18) g.quadraticCurveTo(x + 9, 18, x + 18, 26);
+      g.quadraticCurveTo(34, 36, 24, 36);
+      g.lineTo(-24, 36);
+      g.quadraticCurveTo(-34, 36, -36, 26);
+      g.closePath();
+    }, 3.4);
+  },
+  (p) => {
+    // A narrow old house, asleep under its tiles.
+    p.tube(PLUM, 4, [[16, -20], [16, -36]], 3);
+    p.tube(PLUM, 4, [[9, -33], [24, -35]], 3);
+    p.shape(C.mung, (g) => g.roundRect(-24, -10, 48, 44, 5));
+    p.shape('#E8704F', (g) => {
+      g.moveTo(-37, -4);
+      g.quadraticCurveTo(-24, -10, -17, -28);
+      g.lineTo(17, -28);
+      g.quadraticCurveTo(24, -10, 37, -4);
+      g.quadraticCurveTo(0, -14, -37, -4);
+      g.closePath();
+    });
+    p.shape(C.leaf, (g) => {
+      g.roundRect(-18, 0, 14, 14, 3);
+      g.roundRect(4, 0, 14, 14, 3);
+    }, 3);
+    p.shape(PLUM, (g) => {
+      g.moveTo(-7, 34);
+      g.lineTo(-7, 25);
+      g.arc(0, 25, 7, Math.PI, 0);
+      g.lineTo(7, 34);
+      g.closePath();
+    }, 3);
+    p.detail((g) => {
+      line(g, C.cream, 2.6, (h) => {
+        h.arc(-11, 6, 3.6, 0.1, Math.PI - 0.1);
+        h.moveTo(14.6, 6);
+        h.arc(11, 6, 3.6, 0.1, Math.PI - 0.1);
+      });
+      line(g, '#FFB08E', 3, (h) => {
+        for (const x of [-10, 0, 10]) {
+          h.moveTo(x, -23);
+          h.lineTo(x * 1.4, -15);
+        }
+      });
+      dots(g, '#FF9DB5', [[-15, 20, 3.4], [15, 20, 3.4]]);
+    });
+  },
+  (p) => {
+    // Three steps of rice with a hat on top.
+    const step = (color: string, y: number, w: number, h: number) => p.shape(color, (g) => {
+      g.moveTo(-w, y + h);
+      g.quadraticCurveTo(-w - 1, y, -w + 9, y);
+      g.lineTo(w - 9, y);
+      g.quadraticCurveTo(w + 1, y, w, y + h);
+      g.closePath();
+    });
+    step(C.mung, -16, 17, 18);
+    step(C.pandan, 0, 27, 18);
+    step(C.leaf, 16, 37, 18);
+    p.detail((g) => {
+      line(g, '#FFF2B5', 3, (h) => {
+        h.moveTo(-8, -11.6);
+        h.lineTo(7, -11.6);
+      });
+      line(g, '#CDEFA9', 3, (h) => {
+        h.moveTo(-17, 4.6);
+        h.lineTo(-6, 4.6);
+        h.moveTo(6, 4.6);
+        h.lineTo(17, 4.6);
+      });
+      dots(g, C.ink, [[-9, 24, 2.8], [9, 24, 2.8]]);
+      line(g, C.ink, 2.6, (h) => h.arc(0, 24.6, 4.4, 0.2, Math.PI - 0.2));
+      dots(g, C.pandan, [[-17, 27, 3.2], [17, 27, 3.2]]);
+    });
+    p.shape('#F6D9A0', (g) => {
+      g.moveTo(-17, -15);
+      g.quadraticCurveTo(-5, -23, 0, -34);
+      g.quadraticCurveTo(5, -23, 17, -15);
+      g.quadraticCurveTo(0, -9, -17, -15);
+      g.closePath();
+    }, 3.4);
+  },
+  (p) => {
+    // A cave that is all mouth, under two scoops.
+    p.shape('#C9F0FB', oval(-12, -12, 17), 3.8);
+    p.shape('#FFE9A8', oval(13, -11, 16), 3.8);
+    p.shape(C.pink, (g) => {
+      g.moveTo(-36, 33);
+      g.bezierCurveTo(-42, 2, -22, -12, 0, -12);
+      g.bezierCurveTo(22, -12, 42, 2, 36, 33);
+      g.closePath();
+    });
+    p.shape(PLUM, (g) => {
+      g.moveTo(-18, 33);
+      g.bezierCurveTo(-20, 10, 20, 10, 18, 33);
+      g.closePath();
+    }, 3.4);
+    p.detail((g) => {
+      fill(g, '#E4F8FD', (h) => {
+        for (const x of [-9, 0, 9]) {
+          h.moveTo(x - 4.4, 17 + Math.abs(x) * 0.2);
+          h.lineTo(x + 4.4, 17 + Math.abs(x) * 0.2);
+          h.lineTo(x, 26);
+        }
+      });
+      dots(g, C.ink, [[-12, 3, 3.4], [12, 3, 3.4]]);
+      dots(g, '#fff', [[-11, 2, 1.3], [13, 2, 1.3]]);
+      dots(g, '#FFC9DA', [[-24, 12, 4.4], [24, 12, 4.4]]);
+      line(g, '#fff', 4, (h) => {
+        h.moveTo(-22, -18);
+        h.quadraticCurveTo(-20, -23, -15, -24);
+      });
+    });
+    p.shape(C.red, oval(1, -29, 6.4), 3.4);
+  },
 ];
-const THEMES: readonly (readonly [string, string, string])[] = [
-  [C.sky, C.mung, C.pandan], [C.orange, C.pink, C.mung], ['#6B4FA3', '#8F78D8', C.lilac],
+const PLACE_ART = PLACES.slice(0, CAKE_MAPS).map((paint) => bit(42, paint, 4, 11));
+/** Three colours for each arena, then the one for its name. */
+export const THEMES: readonly (readonly [string, string, string, string])[] = [
+  [C.sky, C.mung, C.pandan, C.mung], [C.orange, C.pink, C.mung, '#FFE3B0'], ['#6B4FA3', '#8F78D8', C.lilac, '#FFF3B8'],
+  [C.blue, C.sky, C.orange, C.mung], ['#E8704F', '#FFA98A', C.mung, '#FFF0C9'], [C.leaf, C.pandan, C.mung, C.mung],
+  ['#FF9CC0', '#FFC9DA', C.sky, '#E4F8FD'],
 ];
 
 // ---------------------------------------------------------------- lettering
 
-// Text waits for the webfont, so it lives outside the shared sprite list.
-const TEXTS: readonly (readonly [string, string, number])[] = [
-  ['XẮT!', C.red, 104], ['BỤP!', C.pandan, 88], ['TRÁO!', C.lilac, 88], ['Ò Ó O!', C.mung, 92], ['Trả nè!', C.orange, 46],
-  ['tí hon!', C.sky, 32], ['Trâu tới!', C.mung, 50], ['Gió lốc!', C.sky, 50],
-  ...Array.from({ length: 10 }, (_, i) => [String(i), C.red, 36] as const),
-  ...MAPS.map((m, i) => [m.name, [C.mung, '#FFE3B0', '#FFF3B8'][i % 3]!, 74] as const),
-];
-const [CUT, JOIN, SWAP, CROW, PASS, TINY, BUFFALO, WIND, DIGIT, PLACE] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 18];
-const FONT = '"Coiny", "Arial Rounded MT Bold", sans-serif';
+// Pictures with text in them wait for the webfont, so they live outside the shared sprite list.
+interface Printed { text: string; make: () => Sprite; s: Sprite | null }
+const printed: Printed[] = [];
+
+/** Like `sprite`, for pictures that contain `text`: baked again as soon as the font has arrived. */
+export function print(text: string, make: () => Sprite): Art {
+  const p: Printed = { text, make, s: null };
+  printed.push(p);
+  return () => (p.s ??= p.make());
+}
+export const FONT = '"Coiny", "Arial Rounded MT Bold", sans-serif';
+export const word = (text: string, color: string, size: number, res = size > 60 ? 1.5 : 2): Art =>
+  print(text, () => bakeWord(text, color, size, res));
+
+const [CUT, JOIN, SWAP, CROW] = [word('XẮT!', C.red, 104), word('BỤP!', C.pandan, 88), word('TRÁO!', C.lilac, 88), word('Ò Ó O!', C.mung, 92)];
+const [PASS, TINY] = [word('Trả nè!', C.orange, 46), word('tí hon!', C.sky, 32)];
+const DIGITS = Array.from({ length: 10 }, (_, i) => word(String(i), C.red, 36));
+/** The name of each arena in big letters. */
+export const PLACE_NAMES: readonly Art[] = MAPS.map((m, i) => word(m.name, THEMES[i]![3], 74, 2));
+
+interface Warning {
+  sign: Art;
+  text: Art;
+  glow: string;
+  down?: boolean; // arrows: down instead of away from the edge
+  quiet?: boolean; // no arrows, it is here already
+}
+const WARNINGS: Record<Extract<Ev, { t: 'warn' }>['what'], Warning> = {
+  buffalo: { sign: buffaloSign, text: word('Trâu tới!', C.mung, 50), glow: C.red },
+  wind: { sign: windSock, text: word('Gió lốc!', C.sky, 50), glow: C.blue },
+  gifts: { sign: giftSign, text: word('Mưa hòm quà!', C.pink, 46), glow: C.mung, down: true },
+  dark: { sign: bulbs[0], text: word('Cúp điện!', C.lilac, 52), glow: '#6B4FA3', quiet: true },
+};
+
 const HINT_FONT = '700 27px "Mali", sans-serif';
-const letters: (Sprite | null)[] = TEXTS.map(() => null);
 const NAME_FONT = '700 16px "Mali", sans-serif'; // full Vietnamese, whatever people call themselves
 let souls: (Sprite | null)[] = [];
 let soulsOf = -1;
 
 /** Bouncy sticker letters with a paler top half, matching the hit words in effects.ts. */
-function bakeWord(i: number): Sprite {
-  const [text, color, size] = TEXTS[i]!;
-  const res = size > 60 ? 1.5 : 2;
+function bakeWord(text: string, color: string, size: number, res: number): Sprite {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const chars = Array.from(text.normalize('NFC'));
@@ -801,8 +1062,6 @@ const bakeSoul = (who: number): Sprite => bake(-62, -40, 62, 36, (p: Pen) => {
   });
 });
 
-const word = (g: G, i: number, x: number, y: number, rot: number, k: number): void =>
-  put(g, (letters[i] ??= bakeWord(i)), x, y, rot, k);
 const soul = (g: G, who: number, x: number, y: number, k: number): void => {
   if (soulsOf !== castNo) {
     soulsOf = castNo;
@@ -814,10 +1073,9 @@ const soul = (g: G, who: number, x: number, y: number, k: number): void => {
 /** One line per item: [you or a teammate took it, an opponent took it]. */
 const HINTS: Record<number, readonly [string, string]> = {
   [MIX]: ['Nút bấm lộn hết rồi!', 'Đối thủ bị loạn nút rồi!'],
-  [MASK]: ['Tráo hồn! Giờ bạn là đối thủ!', 'Bị tráo hồn! Giờ bạn là đối thủ!'],
+  [MASK]: ['Tráo hồn! Đổi nhân vật luôn!', 'Bị tráo hồn! Đổi nhân vật luôn!'],
   [BOMB]: ['Đánh trúng đối thủ để chuyền bom!', 'Đối thủ ôm bom, né xa ra!'],
   [KNIFE]: ['Sàn đứt đôi, coi chừng lọt hố!', 'Sàn đứt đôi, coi chừng lọt hố!'],
-  [TICKET]: ['Cả trận dọn qua chỗ khác!', 'Cả trận dọn qua chỗ khác!'],
   [LIXI]: ['Lì xì! Mưa hòm xí ngầu!', 'Lì xì! Mưa hòm xí ngầu!'],
   [BAND]: ['Hai đứa dính chùm dây thun!', 'Hai đứa dính chùm dây thun!'],
   [LEMON]: ['Đối thủ teo nhỏ xíu rồi!', 'Bạn bị teo nhỏ xíu rồi!'],
@@ -829,20 +1087,54 @@ const HINTS: Record<number, readonly [string, string]> = {
   [ROOSTER]: ['Gà gáy, đối thủ giật bắn mình!', 'Gà gáy, bạn giật bắn mình!'],
   [MIRROR]: ['Đạn trúng vào là dội lại!', 'Đừng bắn, đối thủ dội đạn lại!'],
   [MARBLES]: ['Mưa bi ve trút lên đối thủ!', 'Mưa bi ve, né lẹ lên!'],
+  [PAN]: ['Chảo đập văng luôn cả đạn!', 'Có chảo rồi, đừng bắn nữa!'],
+  [ROD]: ['Quăng câu, kéo đối thủ lại!', 'Coi chừng bị câu lại gần!'],
+  [GUN]: ['Súng nước nè, xịt ướt nhẹp!', 'Né súng nước, coi chừng ướt!'],
+  [BALLOON]: ['Nhẹ tênh, bay lơ lửng!', 'Đối thủ bay lơ lửng kìa!'],
+  [ICECREAM]: ['Đối thủ đông đá, đập liền!', 'Có đứa đông đá rồi kìa!'],
+  [CHARM]: ['Lỡ rớt một lần, không mất tim!', 'Đối thủ có bùa cứu một lần rớt!'],
+  [CRACKER]: ['Chạy tới đâu, pháo nổ tới đó!', 'Pháo nổ sau lưng nó, né xa ra!'],
+  [ENERGY]: ['Đầy năng lượng, tung tuyệt chiêu!', 'Coi chừng tuyệt chiêu!'],
+  [SWITCH]: ['Đổi chỗ cho nhau cái rụp!', 'Đổi chỗ cho nhau cái rụp!'],
+  [MORPH]: ['Biến hình rồi, thử chiêu mới!', 'Đối thủ biến thành con khác rồi!'],
 };
 const OTHERS_SWAPPED = 'Hai người vừa tráo hồn cho nhau!';
-const MOON_HINT = 'Lên trăng rồi, nhảy cao hơn!';
+const FROZEN = 'Bạn bị đông đá, ráng chờ tan!';
+const WARM = 'Kem tan rồi, trùm đâu sợ lạnh!';
+/** What the ticket says, by arena. */
+const ARRIVALS = [
+  'Cả trận dọn qua chỗ khác!', 'Cả trận dọn qua chỗ khác!', 'Lên trăng rồi, nhảy cao hơn!', 'Thuyền trôi đó, canh mà nhảy!',
+  'Lên mái nhà, coi chừng hụt chân!', 'Ra ruộng, ai giành được đỉnh đồi?', 'Vô hang kem, coi chừng trượt té!',
+];
+
+/** Written for whoever sits at this screen; null for the first items, which explain themselves. */
+function hintFor(kind: number, who: number, s: State): string | null {
+  const line = HINTS[kind]?.[cast.teams[who] === cast.teams[cast.me] ? 0 : 1] ?? null;
+  if (kind === TICKET) return ARRIVALS[s.map]!;
+  if (kind === MASK) {
+    if (s.swapT <= 0) return hintFor(MORPH, who, s); // nobody trades with the giant: the mask changes its owner
+    return cast.me === s.swapA || cast.me === s.swapB ? line : OTHERS_SWAPPED;
+  }
+  if (kind === ICECREAM) {
+    if (s.fighters[cast.me]?.iceT) return FROZEN;
+    if (!s.fighters.some((f) => f.iceT > 0)) return WARM;
+  }
+  return line;
+}
+
+/** The cakes slide into each other; any other change of arena hides behind the wipe in status.ts. */
+export const slides = (s: State): boolean => s.map < CAKE_MAPS && s.mapFrom < CAKE_MAPS;
 
 let fonts = false;
 function loadFonts(): void {
   if (fonts) return;
   fonts = true;
-  const hints = Object.values(HINTS).flat().join('') + MOON_HINT + OTHERS_SWAPPED;
+  const hints = Object.values(HINTS).flat().concat(ARRIVALS, OTHERS_SWAPPED, FROZEN, WARM).join('');
   void Promise.all([
-    document.fonts.load('40px "Coiny"', TEXTS.map((w) => w[0]).join('')),
+    document.fonts.load('40px "Coiny"', printed.map((p) => p.text).join('')),
     document.fonts.load(HINT_FONT, hints),
   ]).then(() => {
-    TEXTS.forEach((_, i) => { letters[i] = bakeWord(i); });
+    for (const p of printed) p.s = p.make();
     soulsOf = -1; // bake the name tags again with the right font
   }, () => { fonts = false; });
 }
@@ -864,7 +1156,7 @@ interface Bit {
 }
 
 interface Word {
-  i: number; // -1 = free
+  art: Art | null;
   x: number;
   y: number;
   vy: number;
@@ -886,131 +1178,21 @@ interface Flash {
   life: number;
 }
 
-const BITS = 90;
-const FIGHTERS = 8;
-const CUT_LIFE = 46;
-const CROW_LIFE = 62;
-const MAP_LIFE = 84;
-const HINT_LIFE = 125;
-const HOP = 20;
-const DASH = [16, 13];
-const BEAMS = [C.pink, C.mung, C.sky, C.lilac] as const;
-
-class ItemFx implements FxLayer {
-  private bits: Bit[] = Array.from({ length: BITS }, () => ({ art: null, x: 0, y: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, k: 1, age: 0, life: 1 }));
+/** Bits, words and flashes for whatever happens just once. The oldest make room for new ones. */
+export class Pools {
+  private bits: Bit[];
   private slot = 0;
-  private words: Word[] = Array.from({ length: 5 }, () => ({ i: -1, x: 0, y: 0, vy: 0, tilt: 0, k: 1, age: 0, life: 1 }));
+  private words: Word[] = Array.from({ length: 5 }, () => ({ art: null, x: 0, y: 0, vy: 0, tilt: 0, k: 1, age: 0, life: 1 }));
   private flashes: Flash[] = Array.from({ length: 8 }, () => ({ art: null, x: 0, y: 0, k: 1, spin: 0, flat: 1, age: 0, life: 1 }));
-  private busy = 0; // ticks until every pool above is surely empty
+  private busy = 0; // ticks until all of them are surely gone
 
-  // Per fighter: ticks since the bomb last ticked, and since it jumped here from (hopX, hopY).
-  private tickAge = new Float64Array(FIGHTERS).fill(999);
-  private hopAge = new Float64Array(FIGHTERS).fill(999);
-  private hopX = new Float64Array(FIGHTERS);
-  private hopY = new Float64Array(FIGHTERS);
-
-  // One of each at a time; an age past the end means nothing to draw.
-  private cutAge = 999;
-  private crowAge = 999;
-  private crowBy = 0;
-  private crowX = 0;
-  private crowY = 0;
-  private mapAge = 999;
-  private mapTo = 0;
-  private warnAge = 999;
-  private warnDir = 1;
-  private warnBull = true;
-  private hintAge = 999;
-  private hintKind: number = MIX;
-  private hintWho = 0;
-  private hintText = '';
-  private hintDirty = false;
-  private hintArt: HTMLCanvasElement | null = null;
-  private hintU = 1; // pixels per unit the banner was painted with
-
-  // ---- events
-
-  add(ev: readonly Ev[], s: State): void {
-    for (const e of ev) this.one(e, s);
+  constructor(size: number) {
+    this.bits = Array.from({ length: size }, () => ({ art: null, x: 0, y: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, k: 1, age: 0, life: 1 }));
   }
 
-  private one(e: Ev, s: State): void {
-    switch (e.t) {
-      case 'cut':
-        this.cutAge = 0;
-        break;
-      case 'join':
-        this.say(JOIN, 0, -112, 0.86, 40, -0.6, -0.06);
-        this.flash(hoop, 0, 4, 1.7, 0, 0.3, 18);
-        for (let i = 0; i < 10; i++) {
-          const side = i % 2 ? 1 : -1;
-          this.toss(i < 6 ? puff : CRUMBS[i % 3]!, side * 8, -4, side * rnd(1.5, 6), -rnd(1, 7), i < 6 ? 0.04 : 0.4, rnd(0.9, 1.3), rnd(22, 34));
-        }
-        break;
-      case 'map':
-        this.mapAge = 0;
-        this.mapTo = e.to;
-        break;
-      case 'swap':
-        for (const f of [s.fighters[s.swapA]!, s.fighters[s.swapB]!]) if (isUp(f)) this.flash(swirl, f.x, f.y - 44 * scaleOf(f), 1.15, 0.24, 1, 26);
-        {
-          const [a, b] = [s.fighters[s.swapA]!, s.fighters[s.swapB]!];
-          this.say(SWAP, (a.x + b.x) / 2, Math.min(a.y, b.y) - 262, 0.86, 46, -0.5, 0.05);
-        }
-        break;
-      case 'warn':
-        this.warnAge = 0;
-        this.warnDir = e.dir;
-        this.warnBull = e.what === 'buffalo';
-        break;
-      case 'crow':
-        this.crowAge = 0;
-        this.crowBy = e.who;
-        this.crowX = e.x;
-        this.crowY = e.y;
-        this.say(CROW, e.x, e.y - 278, 0.84, CROW_LIFE, -0.25, -0.05);
-        for (let i = 0; i < 9; i++) this.toss(PLUMES[i % 3]!, e.x + rnd(-60, 60), e.y - rnd(90, 190), rnd(-3.4, 3.4), -rnd(1, 4), 0.09, rnd(0.8, 1.2), rnd(44, 66), rnd(-0.1, 0.1));
-        break;
-      case 'reflect':
-        this.flash(star, e.x, e.y, 1.7, 0.05, 1, 16);
-        this.flash(hoop, e.x, e.y, 1.1, 0, 1, 14);
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU + rnd(-0.3, 0.3);
-          this.toss(shard, e.x, e.y, Math.cos(a) * 5.4, Math.sin(a) * 5.4 - 1.4, 0.2, rnd(0.7, 1.1), rnd(18, 28), rnd(-0.3, 0.3));
-        }
-        break;
-      case 'tick':
-        this.tickAge[e.who] = 0;
-        break;
-      case 'pass': {
-        const f = s.fighters[e.who];
-        if (!f) break;
-        const from = s.fighters[f.last >= 0 && f.last !== e.who ? f.last : (e.who + 1) % s.fighters.length] ?? f;
-        this.hopAge[e.who] = 0;
-        this.hopX[e.who] = from.x;
-        this.hopY[e.who] = from.y - 100 * scaleOf(from);
-        this.say(PASS, (from.x + f.x) / 2, Math.min(from.y, f.y) - 220, 1.1, 52, -0.5, 0.08);
-        break;
-      }
-      case 'pick':
-        if (!HINTS[e.kind]) break; // the first items explain themselves
-        this.hintAge = 0;
-        this.hintKind = e.kind;
-        this.hintWho = e.who;
-        this.hintText = e.kind === TICKET && s.map === 2 ? MOON_HINT
-          : e.kind === MASK && cast.me !== s.swapA && cast.me !== s.swapB ? OTHERS_SWAPPED
-          : HINTS[e.kind]![cast.teams[e.who] === cast.teams[cast.me] ? 0 : 1];
-        this.hintDirty = true;
-        break;
-      case 'ko':
-        this.tickAge[e.who] = this.hopAge[e.who] = 999;
-        break;
-    }
-  }
-
-  private toss(art: Art, x: number, y: number, vx: number, vy: number, g: number, k: number, life: number, vr = rnd(-0.2, 0.2)): void {
+  toss(art: Art, x: number, y: number, vx: number, vy: number, g: number, k: number, life: number, vr = rnd(-0.2, 0.2), rot = rnd(0, TAU)): void {
     const b = this.bits[this.slot]!;
-    this.slot = (this.slot + 1) % BITS;
+    this.slot = (this.slot + 1) % this.bits.length;
     b.art = art;
     b.x = x;
     b.y = y;
@@ -1020,21 +1202,14 @@ class ItemFx implements FxLayer {
     b.k = k;
     b.life = life;
     b.vr = vr;
-    b.rot = rnd(0, TAU);
+    b.rot = rot;
     b.age = 0;
     this.busy = Math.max(this.busy, life + 1);
   }
 
-  private say(i: number, x: number, y: number, k: number, life: number, vy: number, tilt: number): void {
-    let w = this.words[0]!;
-    for (const q of this.words) {
-      if (q.i < 0) {
-        w = q;
-        break;
-      }
-      if (q.life - q.age < w.life - w.age) w = q;
-    }
-    w.i = i;
+  say(art: Art, x: number, y: number, k: number, life: number, vy: number, tilt: number): void {
+    const w = freest(this.words);
+    w.art = art;
     w.x = x;
     w.y = y;
     w.k = k;
@@ -1045,15 +1220,8 @@ class ItemFx implements FxLayer {
     this.busy = Math.max(this.busy, life + 1);
   }
 
-  private flash(art: Art, x: number, y: number, k: number, spin: number, flat: number, life: number): void {
-    let o = this.flashes[0]!;
-    for (const q of this.flashes) {
-      if (!q.art) {
-        o = q;
-        break;
-      }
-      if (q.life - q.age < o.life - o.age) o = q;
-    }
+  flash(art: Art, x: number, y: number, k: number, spin: number, flat: number, life: number): void {
+    const o = freest(this.flashes);
     o.art = art;
     o.x = x;
     o.y = y;
@@ -1065,20 +1233,7 @@ class ItemFx implements FxLayer {
     this.busy = Math.max(this.busy, life + 1);
   }
 
-  // ---- time
-
-  update(dt: number, _s: State): void {
-    for (let i = 0; i < FIGHTERS; i++) {
-      this.tickAge[i]! += dt;
-      this.hopAge[i]! += dt;
-    }
-    const cut = this.cutAge;
-    this.cutAge += dt;
-    if (cut < CHOP && this.cutAge >= CHOP) this.chop();
-    this.crowAge += dt;
-    this.mapAge += dt;
-    this.warnAge += dt;
-    this.hintAge += dt;
+  update(dt: number): void {
     if (this.busy <= 0) return;
     this.busy -= dt;
     for (const b of this.bits) {
@@ -1096,32 +1251,204 @@ class ItemFx implements FxLayer {
       b.rot += b.vr * dt;
     }
     for (const w of this.words) {
-      if (w.i < 0) continue;
-      w.age += dt;
+      if (!w.art) continue;
       w.y += w.vy * dt;
-      if (w.age >= w.life) w.i = -1;
+      if ((w.age += dt) >= w.life) w.art = null;
     }
     for (const o of this.flashes) if (o.art && (o.age += dt) >= o.life) o.art = null;
   }
 
-  /** The blade reaches the slab. */
-  private chop(): void {
-    this.say(CUT, 0, -318, 1, 52, -0.4, -0.07);
-    for (let i = 0; i < 26; i++) {
-      const side = i % 2 ? 1 : -1;
-      this.toss(CRUMBS[i % 3]!, side * rnd(4, 26), rnd(-10, 30), side * rnd(1.5, 9), -rnd(4, 14), 0.5, rnd(0.8, 1.5), rnd(30, 52));
+  draw(g: G): void {
+    if (this.busy <= 0) return;
+    for (const o of this.flashes) {
+      if (!o.art) continue;
+      const u = o.age / o.life;
+      const k = o.k * (0.25 + 0.75 * out3(u)) * (u > 0.6 ? (1 - u) / 0.4 : 1);
+      if (k > 0.03) put(g, o.art(), o.x, o.y, calm.matches ? 0 : o.age * o.spin, k, k * o.flat);
     }
-    for (let i = 0; i < 6; i++) this.toss(puff, (i - 2.5) * 16, -4, (i - 2.5) * 1.6, -rnd(0.4, 1.6), 0, rnd(0.9, 1.3), rnd(20, 30), 0.03);
+    for (const b of this.bits) {
+      if (!b.art) continue;
+      const u = b.age / b.life;
+      const k = b.k * (u > 0.55 ? (1 - u) / 0.45 : 1);
+      if (k > 0.05) put(g, b.art(), b.x, b.y, b.rot, k);
+    }
+    for (const w of this.words) {
+      if (!w.art) continue;
+      const left = w.life - w.age;
+      put(g, w.art(), w.x, w.y, w.tilt * (1 + Math.exp(-w.age / 7) * Math.cos(w.age * 0.9)), w.k * popIn(w.age) * (left < 6 ? Math.max(0.02, left / 6) : 1));
+    }
   }
 
   clear(): void {
-    for (const b of this.bits) b.art = null;
-    for (const w of this.words) w.i = -1;
-    for (const o of this.flashes) o.art = null;
+    for (const list of [this.bits, this.words, this.flashes]) for (const o of list) o.art = null;
+    this.busy = 0;
+  }
+}
+
+/** A free entry, or else the one that would be gone first. */
+function freest<T extends { art: Art | null; age: number; life: number }>(list: readonly T[]): T {
+  let best = list[0]!;
+  for (const o of list) {
+    if (!o.art) return o;
+    if (o.life - o.age < best.life - best.age) best = o;
+  }
+  return best;
+}
+
+const FIGHTERS = 8;
+const CUT_LIFE = 46;
+const CROW_LIFE = 62;
+const MAP_LIFE = 84;
+const HINT_LIFE = 125;
+const HOP = 20;
+const DASH = [16, 13];
+const BEAMS = [C.pink, C.mung, C.sky, C.lilac] as const;
+
+class ItemFx implements FxLayer {
+  private pool = new Pools(90);
+
+  // Per fighter: ticks since the bomb last ticked, and since it jumped here from (hopX, hopY).
+  private tickAge = new Float64Array(FIGHTERS).fill(999);
+  private hopAge = new Float64Array(FIGHTERS).fill(999);
+  private hopX = new Float64Array(FIGHTERS);
+  private hopY = new Float64Array(FIGHTERS);
+
+  // One of each at a time; an age past the end means nothing to draw.
+  private cutAge = 999;
+  private crowAge = 999;
+  private crowBy = 0;
+  private crowX = 0;
+  private crowY = 0;
+  private mapAge = 999;
+  private mapTo = 0;
+  private warnAge = 999;
+  private warnDir = 1;
+  private warning = WARNINGS.wind;
+  private hintAge = 999; // negative while it waits for the new arena
+  private hintKind: number = MIX;
+  private hintWho = 0;
+  private hintText = '';
+  private hintDirty = false;
+  private hintArt: HTMLCanvasElement | null = null;
+  private hintU = 1; // pixels per unit the banner was painted with
+
+  // ---- events
+
+  add(ev: readonly Ev[], s: State): void {
+    for (const e of ev) this.one(e, s);
+  }
+
+  private one(e: Ev, s: State): void {
+    const { pool } = this;
+    switch (e.t) {
+      case 'cut':
+        this.cutAge = 0;
+        break;
+      case 'join':
+        pool.say(JOIN, 0, -112, 0.86, 40, -0.6, -0.06);
+        pool.flash(hoop, 0, 4, 1.7, 0, 0.3, 18);
+        for (let i = 0; i < 10; i++) {
+          const side = i % 2 ? 1 : -1;
+          pool.toss(i < 6 ? puff : CRUMBS[i % 3]!, side * 8, -4, side * rnd(1.5, 6), -rnd(1, 7), i < 6 ? 0.04 : 0.4, rnd(0.9, 1.3), rnd(22, 34));
+        }
+        break;
+      case 'map':
+        this.mapAge = slides(s) ? 0 : 999;
+        this.mapTo = e.to;
+        break;
+      case 'arrive':
+        // Nothing of the old arena may still be flying around here.
+        pool.clear();
+        this.cutAge = this.crowAge = 999;
+        break;
+      case 'swap': {
+        const [a, b] = [s.fighters[s.swapA]!, s.fighters[s.swapB]!];
+        for (const f of [a, b]) if (isUp(f)) pool.flash(swirl, f.x, f.y - 44 * scaleOf(f), 1.15, 0.24, 1, 26);
+        pool.say(SWAP, (a.x + b.x) / 2, Math.min(a.y, b.y) - 280, 0.86, 46, -0.5, 0.05);
+        break;
+      }
+      case 'warn':
+        this.warnAge = 0;
+        this.warnDir = e.dir;
+        this.warning = WARNINGS[e.what];
+        break;
+      case 'crow':
+        this.crowAge = 0;
+        this.crowBy = e.who;
+        this.crowX = e.x;
+        this.crowY = e.y;
+        pool.say(CROW, e.x, e.y - 278, 0.84, CROW_LIFE, -0.25, -0.05);
+        for (let i = 0; i < 9; i++) pool.toss(PLUMES[i % 3]!, e.x + rnd(-60, 60), e.y - rnd(90, 190), rnd(-3.4, 3.4), -rnd(1, 4), 0.09, rnd(0.8, 1.2), rnd(44, 66), rnd(-0.1, 0.1));
+        break;
+      case 'reflect':
+        pool.flash(star, e.x, e.y, 1.7, 0.05, 1, 16);
+        pool.flash(hoop, e.x, e.y, 1.1, 0, 1, 14);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + rnd(-0.3, 0.3);
+          pool.toss(shard, e.x, e.y, Math.cos(a) * 5.4, Math.sin(a) * 5.4 - 1.4, 0.2, rnd(0.7, 1.1), rnd(18, 28), rnd(-0.3, 0.3));
+        }
+        break;
+      case 'tick':
+        this.tickAge[e.who] = 0;
+        break;
+      case 'pass': {
+        const f = s.fighters[e.who];
+        if (!f) break;
+        const from = s.fighters[f.last >= 0 && f.last !== e.who ? f.last : (e.who + 1) % s.fighters.length] ?? f;
+        this.hopAge[e.who] = 0;
+        this.hopX[e.who] = from.x;
+        this.hopY[e.who] = from.y - 100 * scaleOf(from);
+        pool.say(PASS, (from.x + f.x) / 2, Math.min(from.y, f.y) - 220, 1.1, 52, -0.5, 0.08);
+        break;
+      }
+      case 'pick': {
+        const text = hintFor(e.kind, e.who, s);
+        if (!text) break;
+        this.hintAge = e.kind === TICKET && !slides(s) ? -0.7 * MAP_TICKS : 0;
+        this.hintKind = e.kind;
+        this.hintWho = e.who;
+        this.hintText = text;
+        this.hintDirty = true;
+        break;
+      }
+      case 'ko':
+        this.tickAge[e.who] = this.hopAge[e.who] = 999;
+        break;
+    }
+  }
+
+  // ---- time
+
+  update(dt: number, _s: State): void {
+    for (let i = 0; i < FIGHTERS; i++) {
+      this.tickAge[i]! += dt;
+      this.hopAge[i]! += dt;
+    }
+    const cut = this.cutAge;
+    this.cutAge += dt;
+    if (cut < CHOP && this.cutAge >= CHOP) this.chop();
+    this.crowAge += dt;
+    this.mapAge += dt;
+    this.warnAge += dt;
+    this.hintAge += dt;
+    this.pool.update(dt);
+  }
+
+  /** The blade reaches the slab. */
+  private chop(): void {
+    this.pool.say(CUT, 0, -318, 1, 52, -0.4, -0.07);
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.pool.toss(CRUMBS[i % 3]!, side * rnd(4, 26), rnd(-10, 30), side * rnd(1.5, 9), -rnd(4, 14), 0.5, rnd(0.8, 1.5), rnd(30, 52));
+    }
+    for (let i = 0; i < 6; i++) this.pool.toss(puff, (i - 2.5) * 16, -4, (i - 2.5) * 1.6, -rnd(0.4, 1.6), 0, rnd(0.9, 1.3), rnd(20, 30), 0.03);
+  }
+
+  clear(): void {
+    this.pool.clear();
     this.tickAge.fill(999);
     this.hopAge.fill(999);
     this.cutAge = this.crowAge = this.mapAge = this.warnAge = this.hintAge = 999;
-    this.busy = 0;
   }
 
   // ---- behind the fighters
@@ -1168,27 +1495,7 @@ class ItemFx implements FxLayer {
     if (this.crowAge < CROW_LIFE) this.drawRings(g, s);
     if (s.swapT > 0) this.drawSouls(g, s, t);
     if (this.cutAge < CUT_LIFE) this.drawCut(g);
-    if (this.busy > 0) this.drawPools(g);
-  }
-
-  private drawPools(g: G): void {
-    for (const o of this.flashes) {
-      if (!o.art) continue;
-      const u = o.age / o.life;
-      const k = o.k * (0.25 + 0.75 * out3(u)) * (u > 0.6 ? (1 - u) / 0.4 : 1);
-      if (k > 0.03) put(g, o.art(), o.x, o.y, calm.matches ? 0 : o.age * o.spin, k, k * o.flat);
-    }
-    for (const b of this.bits) {
-      if (!b.art) continue;
-      const u = b.age / b.life;
-      const k = b.k * (u > 0.55 ? (1 - u) / 0.45 : 1);
-      if (k > 0.05) put(g, b.art(), b.x, b.y, b.rot, k);
-    }
-    for (const w of this.words) {
-      if (w.i < 0) continue;
-      const left = w.life - w.age;
-      word(g, w.i, w.x, w.y, w.tilt * (1 + Math.exp(-w.age / 7) * Math.cos(w.age * 0.9)), w.k * popIn(w.age) * (left < 6 ? Math.max(0.02, left / 6) : 1));
-    }
+    this.pool.draw(g);
   }
 
   private drawBomb(g: G, f: Fighter, i: number, k: number, t: number): void {
@@ -1245,7 +1552,7 @@ class ItemFx implements FxLayer {
     const sec = Math.min(9, Math.ceil(f.bombT / 60));
     const c = Math.cos(rot);
     const n = Math.sin(rot);
-    word(g, DIGIT + sec, x + n * 27 * size, y - c * 27 * size, rot, size * (1 + kick));
+    put(g, DIGITS[sec]!(), x + n * 27 * size, y - c * 27 * size, rot, size * (1 + kick));
     if (beat < 12) {
       // Red tick marks around the bells.
       const u = beat / 12;
@@ -1295,19 +1602,19 @@ class ItemFx implements FxLayer {
     const a = s.fighters[s.swapA];
     const b = s.fighters[s.swapB];
     if (!a || !b || a === b) return;
-    // The players have already traded characters: their souls fly after them.
+    // The players have already traded characters: their souls fly after them and slip in.
     const u = smooth(clamp01((SWAP_TICKS - s.swapT) / 40));
+    const slip = clamp01(1 - s.swapT / 12);
     for (let who = 0; who < 2; who++) {
       const own = who ? a : b;
       const host = who ? b : a;
       if (!isUp(own) || !isUp(host)) continue;
       const y0 = own.y - (142 + (own.bombT > 0 ? 62 : 0)) * scaleOf(own);
-      const y1 = host.y - (142 + (host.bombT > 0 ? 62 : 0)) * scaleOf(host);
-      const arc = Math.sin(u * Math.PI) * (who ? -46 : 74);
+      const y1 = host.y - (142 + (host.bombT > 0 ? 62 : 0) - slip * 78) * scaleOf(host);
+      const arc = Math.sin(u * Math.PI) * (who ? -46 : 38);
       const x = own.x + (host.x - own.x) * u;
       const y = y0 + (y1 - y0) * u - arc + Math.sin(t * 4 + who * 2) * 3.5;
-      const k = Math.min(1.04, s.swapT / 10);
-      soul(g, who ? s.swapB : s.swapA, x, y, k);
+      soul(g, who ? s.swapB : s.swapA, x, y, 1.04 - slip * 0.84);
     }
   }
 
@@ -1337,12 +1644,12 @@ class ItemFx implements FxLayer {
     if (this.mapAge < MAP_LIFE) this.drawMap(g, w, h, u);
     if (this.warnAge < EVENT_WARNING) this.drawWarning(g, w, h, u, t);
     // Small screens get a banner that is relatively larger, so it stays readable.
-    if (this.hintAge < HINT_LIFE) this.drawHint(g, w, h, Math.max(u * 1.1, 0.58 * Math.min(devicePixelRatio || 1, 2)));
+    if (this.hintAge >= 0 && this.hintAge < HINT_LIFE) this.drawHint(g, w, h, Math.max(u * 1.1, 0.58 * Math.min(devicePixelRatio || 1, 2)));
   }
 
   private drawMap(g: G, w: number, h: number, u: number): void {
     const a = this.mapAge;
-    const theme = THEMES[this.mapTo % THEMES.length]!;
+    const theme = THEMES[this.mapTo]!;
     const still = calm.matches;
     const lead = still ? w * 2 : -40 * u + (w + 420 * u) * (1 - Math.pow(1 - clamp01(a / 44), 1.6));
     const y = h * 0.335;
@@ -1376,8 +1683,8 @@ class ItemFx implements FxLayer {
     const since = still ? a : a - 19;
     if (since > 0 && open > 0.05) {
       const k = u * popIn(since) * open;
-      const name = letters[PLACE + this.mapTo] ??= bakeWord(PLACE + this.mapTo);
-      put(g, PLACES[this.mapTo]!(), w / 2 - (name.w / 2 + 26) * u, y, still ? 0 : Math.sin(a * 0.12) * 0.12, k * 1.25);
+      const name = PLACE_NAMES[this.mapTo]!();
+      put(g, PLACE_ART[this.mapTo]!(), w / 2 - (name.w / 2 + 26) * u, y, still ? 0 : Math.sin(a * 0.12) * 0.12, k * 1.25);
       put(g, name, w / 2 + 26 * u, y, 0, k);
     }
     if (!still && lead < w + 300 * u) put(g, train(), lead, y + 40 * u + Math.abs(Math.sin(a * 0.7)) * -4 * u, 0, u * 1.15);
@@ -1386,6 +1693,7 @@ class ItemFx implements FxLayer {
   private drawWarning(g: G, w: number, h: number, u: number, t: number): void {
     const a = this.warnAge;
     const dir = this.warnDir;
+    const { sign, text, glow, down, quiet } = this.warning;
     const slide = popIn(a * 0.6) * smooth(clamp01((EVENT_WARNING - a) / 10)) * clamp01(a / 5);
     const edge = dir > 0 ? 0 : w;
     const x = edge + dir * (-160 + 304 * slide) * u;
@@ -1395,14 +1703,19 @@ class ItemFx implements FxLayer {
     // Glow on the edge the trouble comes from.
     const was = g.globalAlpha;
     g.globalAlpha = was * (0.34 + beat * 0.16) * Math.min(1, slide);
-    fill(g, this.warnBull ? C.red : C.blue, (p) => p.ellipse(edge, y, (64 + beat * 10) * u, h * 0.4, 0, 0, TAU));
+    fill(g, glow, (p) => p.ellipse(edge, y, (64 + beat * 10) * u, h * 0.4, 0, 0, TAU));
     g.globalAlpha = was;
-    const wag = this.warnBull ? beat * 0.07 : Math.sin(t * 9) * (still ? 0 : 0.06);
-    put(g, (this.warnBull ? buffaloSign : windSock)(), x, y, wag, dir * u * (1.32 + beat * 0.05), u * (1.32 + beat * 0.05));
-    word(g, this.warnBull ? BUFFALO : WIND, x + dir * 8 * u, y + 138 * u, -0.05 * dir, u * 1.02);
+    const wag = still ? 0 : sign === windSock ? Math.sin(t * 9) * 0.06 : down || quiet ? Math.sin(t * 4) * 0.13 : beat * 0.07;
+    const k = u * (1.32 + beat * 0.05);
+    put(g, sign(), x, y, wag, dir * k, k);
+    // Long words keep clear of the edge.
+    const label = text();
+    put(g, label, x + dir * Math.max(8, label.w * 0.51 - 138) * u, y + 138 * u, -0.05 * dir, u * 1.02);
+    if (quiet) return;
     for (let i = 0; i < 3; i++) {
-      const on = still ? 1 : 0.62 + 0.5 * clamp01(Math.sin(a * 0.3 - i * 0.9));
-      put(g, chevron(), x + dir * (142 + i * 44) * u, y, 0, dir * u * on * 1.5, u * on * 1.5);
+      const on = (still ? 1 : 0.62 + 0.5 * clamp01(Math.sin(a * 0.3 - i * 0.9))) * u * 1.5;
+      if (down) put(g, chevron(), x + dir * 152 * u, y + (i - 1) * 44 * u, Math.PI / 2, on);
+      else put(g, chevron(), x + dir * (142 + i * 44) * u, y, 0, dir * on, on);
     }
   }
 
@@ -1556,7 +1869,7 @@ function drawShrink(g: G, f: Fighter, k: number): void {
     put(g, SPARKS[i % 3]!(), f.x + Math.cos(an) * r, f.y - 44 * k + Math.sin(an) * r * 0.85, a * 0.08, Math.sin(v * Math.PI) * (u > 0.8 ? (1 - u) * 5 : 1) * 0.95 + 0.01);
   }
   const left = 56 - a;
-  word(g, TINY, f.x, f.y - 116 * k - 12 - a * 0.3, -0.06, popIn(a) * (left < 6 ? Math.max(0.02, left / 6) : 1));
+  put(g, TINY(), f.x, f.y - 116 * k - 12 - a * 0.3, -0.06, popIn(a) * (left < 6 ? Math.max(0.02, left / 6) : 1));
 }
 
 function drawSlow(g: G, f: Fighter, k: number, t: number): void {
@@ -1665,11 +1978,14 @@ function drawRibbon(g: G, s: State, t: number): void {
   const a = s.fighters[s.swapA];
   const b = s.fighters[s.swapB];
   if (!a || !b || !isUp(a) || !isUp(b)) return;
-  const was = g.globalAlpha;
-  if (fading(s.swapT)) g.globalAlpha = was * 0.3;
+  // Shoots across, then runs out behind the souls.
+  const age = SWAP_TICKS - s.swapT;
+  const from = smooth(clamp01((age - 34) / 18));
+  const to = clamp01((age + 1) / 9);
+  if (to - from < 0.02) return;
   g.beginPath();
   for (let i = 0; i <= 26; i++) {
-    const u = i / 26;
+    const u = from + (to - from) * (i / 26);
     g.lineTo(a.x + (b.x - a.x) * u, ribbonY(a, b, u, t));
   }
   strand(g, C.lilac, 9);
@@ -1679,7 +1995,6 @@ function drawRibbon(g: G, s: State, t: number): void {
   g.lineDashOffset = -t * 90;
   g.stroke();
   g.setLineDash(NONE);
-  g.globalAlpha = was;
 }
 
 function drawOil(g: G, s: State, t: number): void {

@@ -3,7 +3,7 @@
 
 import type { RoomTrouble } from '../net/types.ts';
 import type { Choice } from './choice.ts';
-import { dice, DIRS, h, say, still, TINT } from './dom.ts';
+import { dieFace, DIRS, h, say, still, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
 
 export type Remedy = 'again' | 'own' | 'home' | 'reload';
@@ -53,7 +53,7 @@ export function createTrouble(kit: Kit, pick: Choice, fix: (way: Remedy) => void
   const text = h('p', '', '', { id: 'stop-text' });
   const me = kit.pic('li', 'sad');
   const face = h('div', 'podium top', [me.el]);
-  const waiting = h('div', 'dice-wait', [dice(1), dice(3), dice(4)], { 'aria-hidden': 'true' });
+  const waiting = h('div', 'dice-wait', [dieFace(1), dieFace(3), dieFace(4)], { 'aria-hidden': 'true' });
   const cancel = kit.button('', 'Thôi, quay lại', () => fix('home'));
   const buttons = (Object.keys(LABELS) as Remedy[]).map((way) => ({ way, el: kit.button('', LABELS[way], () => fix(way)) }));
   const stack = h('div', 'stack', [...buttons.map((b) => b.el), cancel]);
@@ -74,7 +74,7 @@ export function createTrouble(kit: Kit, pick: Choice, fix: (way: Remedy) => void
   });
 
   const banner = h('p', 'banner', 'Mất kết nối, đang nối lại…');
-  banner.prepend(dice(1));
+  banner.prepend(dieFace(1));
   banner.hidden = true;
   const toasts = h('div', 'toasts');
   const notes = h('div', 'notes', [banner, toasts], { role: 'status' });

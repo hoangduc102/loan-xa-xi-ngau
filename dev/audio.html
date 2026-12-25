@@ -26,15 +26,21 @@
 
 <script type="module">
   import { createAudio, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, GAME_LEVEL, MUSIC_LEVEL } from '/src/audio.ts';
-  import { ITEM_NAMES } from '/src/game/data.ts';
+  import { CHAR_IDS as CHARS, ITEM_NAMES, SHOTS } from '/src/game/data.ts';
+  import { MAPS } from '/src/game/maps.ts';
 
-  const CHARS = ['li', 'na', 'meo', 'vit', 'mon', 'bot', 'ma', 'mi'];
   const audio = createAudio();
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
   // ---- everything the game can ask for, as the events it would send
   let pan = 0;
-  const state = (...chars) => ({ map: 0, partyT: 0, dragT: 0, shots: [], fighters: chars.map((char) => ({ char, bombT: 330, danceT: 0 })) });
+  const state = (...chars) => ({
+    tick: 1, map: 0, mapFrom: 0, mapK: 1, partyT: 0, dragT: 0, darkT: 0, shots: [],
+    fighters: chars.map((char) => ({ char, bombT: 330, danceT: 0, act: 0, move: 0, weapon: 0, boss: 0, emote: 1 })),
+  });
+  /** A state whose first fighter is in the middle of something. */
+  const busy = (char, more) => { const s = state(char, 'na'); Object.assign(s.fighters[0], more); return s; };
+  const armed = (weapon) => busy('li', { act: 1, move: 8, weapon });
   const at = (o) => ({ x: pan, y: 0, who: 0, ...o });
   const hit = (k) => at({ t: 'hit', k, dx: 1, dy: 0, by: 1, to: 0 });
   const GROUPS = {
@@ -44,38 +50,65 @@
     'Hòm': { crateland: [at({ t: 'crateland' })], crate: [at({ t: 'crate' })], poof: [at({ t: 'poof' })], },
     'Nhặt đồ': Object.fromEntries(ITEM_NAMES.map((n, kind) => [n, [at({ t: 'pick', kind })]]).filter((_, kind) => kind !== 4)),
     'Đồ và sự kiện': {
-      ...Object.fromEntries(['cut', 'join', 'map', 'swap', 'unswap'].map((t) => [t, [{ t }]])),
-      ...Object.fromEntries(['tick', 'pass', 'crow', 'reflect'].map((t) => [t, [at({ t })]])),
+      ...Object.fromEntries(['cut', 'join', 'map', 'arrive', 'swap'].map((t) => [t, [{ t }]])),
+      ...Object.fromEntries(['tick', 'pass', 'crow', 'reflect', 'counter', 'morph', 'charm', 'freeze', 'thaw', 'switch', 'heal'].map((t) => [t, [at({ t })]])),
       'trâu tới': [{ t: 'warn', what: 'buffalo', dir: 1 }], 'gió tới': [{ t: 'warn', what: 'wind', dir: 1 }],
-      ...Object.fromEntries(['firework', 'mine', 'meteor', 'bigbread'].map((kind) => [`nổ ${kind}`, [at({ t: 'burst', r: 1, kind })]])),
+      'quà tới': [{ t: 'warn', what: 'gifts', dir: 1 }], 'cúp điện': [{ t: 'warn', what: 'dark', dir: 1 }],
     },
+    'Nổ': Object.fromEntries(Object.keys(SHOTS).filter((kind) => SHOTS[kind].blast).map((kind) => [`nổ ${kind}`, [at({ t: 'burst', r: 1, kind })]])),
     'Trận': { go: [{ t: 'go' }], over: [{ t: 'over' }], 'ko + over': [at({ t: 'ko', by: 1 }), { t: 'over' }] },
   };
+
+  // The same events, but what they sound like depends on who does it and with what.
+  const SPECIAL = {
+    'vung chảo': [armed(1), [at({ t: 'swing', heavy: false })]], 'chảo trúng': [armed(1), [{ ...hit(8), by: 0, to: 1 }]], 'chảo đỡ đạn': [armed(1), [at({ t: 'reflect' })]],
+    'cần câu': [armed(2), [at({ t: 'swing', heavy: false })]], 'súng nước': [armed(3), [at({ t: 'shoot' })]],
+    'lưỡi hoang': [busy('hoang', { act: 1 }), [at({ t: 'swing', heavy: false })]], 'lưỡi coc': [busy('coc', { act: 1 }), [at({ t: 'swing', heavy: false })]],
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((emote) => [`emote ${emote}`, [busy('li', { emote }), [at({ t: 'emote' })]]])),
+  };
+  /** Sounds that no event asks for: the mixer watches the state. */
+  const WATCHED = ['lights', 'strike', 'megasnap', 'wave', 'splash'];
+  const GRAINS = ['steam', 'roll', 'flock', 'hooves', 'rain', 'blaze', 'gush', 'gale', 'whirl', 'moto', 'gas', 'nag'];
 
   // ---- pads
   const pads = document.getElementById('pads');
   const pad = (label, onclick) => el('button', { textContent: label, onclick: (e) => { audio.unlock(); onclick(e); } });
   for (const [title, group] of Object.entries(GROUPS)) {
-    pads.append(el('h2', { textContent: title }), ...Object.entries(group).map(([n]) => pad(n, () => audio.events(GROUPS[title][n].map((e) => ('x' in e ? { ...e, x: pan } : e)), state('li')))));
+    pads.append(el('h2', { textContent: title }), ...Object.entries(group).map(([n]) => pad(n, () => audio.events(panned(GROUPS[title][n]), state('li')))));
   }
+  const panned = (ev) => ev.map((e) => ('x' in e ? { ...e, x: pan } : e));
+  pads.append(el('h2', { textContent: 'Vũ khí, lưỡi, biểu cảm' }), ...Object.entries(SPECIAL).map(([n, [s, ev]]) => pad(n, () => audio.events(panned(ev), s))));
   pads.append(el('h2', { textContent: 'Giọng: trúng nặng' }), ...CHARS.map((c) => pad(c, () => audio.events([{ ...hit(14), x: pan }], state(c)))));
   pads.append(el('h2', { textContent: 'Giọng: KO' }), ...CHARS.map((c) => pad(c, () => audio.events([at({ t: 'ko', by: 1 })], state(c)))));
+  pads.append(el('h2', { textContent: 'Giọng: bắn' }), ...CHARS.map((c) => pad(c, () => audio.events([at({ t: 'shoot' })], state(c)))));
   for (const t of ['skill', 'ult']) pads.append(el('h2', { textContent: t }), ...CHARS.map((char) => pad(char, () => audio.events([at({ t, char })], state(char)))));
   pads.append(el('h2', { textContent: 'Nút bấm' }), ...['move', 'click', 'start'].map((k) => pad(k, () => audio.ui(k))));
-  pads.append(el('h2', { textContent: 'Nhạc' }), ...['menu', 'fight', 'none'].map((m) => pad(m, () => audio.music(m))));
+  pads.append(el('h2', { textContent: 'Nhạc (fight: chọn sân ở dưới)' }), ...['menu', 'fight', 'none'].map((m) => pad(m, () => audio.music(m))));
 
   // A pretend match, followed every frame like the game does.
   const live = state('li', 'na');
   const flags = {
     'cát xét': (on) => { live.partyT = on ? 600 : 0; }, 'đĩa xước': (on) => { live.dragT = on ? 360 : 0; }, 'bắt nhảy': (on) => { live.fighters[1].danceT = on ? 130 : 0; },
-    ...Object.fromEntries(['beam', 'bigluffa', 'duck', 'buffalo'].map((kind) => [kind, (on) => { live.shots = on ? [{ kind, age: 1, x: pan }] : []; }])),
+    'trùm': (on) => { live.fighters[1].boss = on ? 1 : 0; }, 'mất điện': (on) => { live.darkT = on ? 540 : 0; if (on) audio.events(GROUPS['Đồ và sự kiện']['cúp điện'], live); },
+    // [how many, ticks between them], as the characters cast them
+    ...Object.fromEntries(Object.entries({
+      beam: [1, 0], bigluffa: [1, 0], duck: [5, 9], buffalo: [1, 0], raincloud: [1, 0], dragon: [1, 0], flood: [2, 46], storm: [1, 0], twister: [1, 0],
+      scooter: [14, 9], stink: [1, 0], stinkbomb: [1, 0], shout: [2, 0], thunder: [6, 17], megaclaw: [3, 34], carp: [16, 8],
+    }).map(([kind, [n, gap]]) => [kind, (on) => { live.shots = on ? Array.from({ length: n }, (_, i) => ({ id: ++ids, kind, age: -1 - i * gap, x: pan })) : []; }])),
   };
-  pads.append(el('h2', { textContent: 'Trong trận (bấm fight trước)' }), ...['ngày', 'chiều', 'đêm'].map((n, i) => pad(`map ${n}`, () => { live.map = i; })), ...Object.entries(flags).map(([n, set]) => {
+  let ids = 0;
+  pads.append(el('h2', { textContent: 'Trong trận (bấm fight trước)' }), ...MAPS.map(({ name }, i) => pad(name, () => { live.map = live.mapFrom = i; })), ...Object.entries(flags).map(([n, set]) => {
     const b = pad(n, () => { const on = b.ariaPressed !== 'true'; b.ariaPressed = String(on); set(on); });
     b.ariaPressed = 'false';
     return b;
   }));
-  (function frame() { audio.follow(live); requestAnimationFrame(frame); })();
+  setInterval(() => {
+    live.tick++;
+    live.shots.forEach((o) => {
+      if (++o.age > SHOTS[o.kind].life + 40) Object.assign(o, { age: -live.shots.length * 9, id: ++ids }); // and again
+    });
+    audio.follow(live);
+  }, 1000 / 60);
 
   const slider = el('input', { type: 'range', min: -1000, max: 1000, value: 0, oninput: () => { pan = +slider.value; } });
   const mute = el('button', { textContent: 'Tiếng', ariaPressed: String(audio.on), onclick: () => { audio.unlock(); mute.ariaPressed = String(audio.toggle()); } });
@@ -84,14 +117,19 @@
 
   // ---- offline measuring
   const SR = 48000;
-  /** Renders `fill(mixerOrCtx)` and returns the channels. */
+  const RUN_IN = 0.512; // a compressor that has just been made holds everything down for a moment
+  /** Renders what `fill(ctx, kit, dest)` starts, without the run-in. */
   async function render(sec, fill, { master = true, level = GAME_LEVEL } = {}) {
-    const ctx = new OfflineAudioContext(2, Math.ceil(sec * SR), SR);
+    const ctx = new OfflineAudioContext(2, Math.ceil((sec + RUN_IN) * SR), SR);
     const kit = buildKit(ctx);
     const dest = new GainNode(ctx, { gain: level });
     dest.connect(master ? buildMaster(ctx, ctx.destination) : ctx.destination);
-    fill(ctx, kit, dest);
-    return ctx.startRendering();
+    ctx.suspend(RUN_IN).then(() => { fill(ctx, kit, dest); ctx.resume(); });
+    const all = await ctx.startRendering();
+    const skip = Math.round(RUN_IN * SR);
+    const out = new AudioBuffer({ numberOfChannels: 2, length: all.length - skip, sampleRate: SR });
+    for (const c of [0, 1]) out.copyToChannel(all.getChannelData(c).subarray(skip), c);
+    return out;
   }
   /** K-weighted copy: how loud it feels, rather than how big the numbers are. */
   async function weighted(buf) {
@@ -135,7 +173,10 @@
     for (const c of CHARS) list.push([`skill ${c}`, (m) => m.play('skill', 0, { char: c })]);
     list.push(['ult', (m) => m.play('ult')]);
     for (const c of CHARS) list.push([`shout ${c}`, (m) => m.play('shout', 0, { char: c })]);
-    for (const k of ['steam', 'roll', 'flock', 'hooves']) list.push([`lớp ${k}`, (m) => m.play(k)]);
+    for (const [n, [s, ev]] of Object.entries(SPECIAL)) list.push([n, (m) => m.events(ev, s)]);
+    for (const c of CHARS) list.push([`shoot ${c}`, (m) => m.play('shoot', 0, { char: c })]);
+    for (const k of WATCHED) list.push([k, (m) => m.play(k)]);
+    for (const k of GRAINS) list.push([`lớp ${k}`, (m) => m.play(k)]);
     list.push(['tick gấp', (m) => m.play('tick', 0, { left: 0.1 })]);
     for (const k of ['move', 'click', 'start']) list.push([`ui ${k}`, (m) => m.play(k)]);
     return list;
@@ -152,10 +193,10 @@
   }
   async function song(name, rounds = 1, opt) {
     const s = SONGS[name], n = songSteps(s) * rounds;
-    return render(n * stepTime(s) + 1.5, (ctx, kit, dest) => { for (let i = 0; i < n; i++) playStep(ctx, kit, dest, s, i, 0.02 + i * stepTime(s)); }, { level: MUSIC_LEVEL, ...opt });
+    return render(n * stepTime(s) + 1.5, (ctx, kit, dest) => { for (let i = 0; i < n; i++) playStep(ctx, kit, dest, s, i, ctx.currentTime + 0.02 + i * stepTime(s)); }, { level: MUSIC_LEVEL, ...opt });
   }
 
-  window.lab = { audio, live, catalogue, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, render, metrics, measureAll, song, state, hit, at, CHARS };
+  window.lab = { audio, live, catalogue, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, render, metrics, measureAll, song, state, busy, armed, SPECIAL, GROUPS, WATCHED, GRAINS, hit, at, CHARS };
 
   document.getElementById('measure').onclick = async () => {
     const status = document.getElementById('status');

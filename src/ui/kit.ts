@@ -3,17 +3,19 @@
 import { CHAR_IDS, CHARS } from '../game/data.ts';
 import type { CharId } from '../game/types.ts';
 import type { Mood } from '../render/contracts.ts';
-import { DIRS, h, icon, ICONS, say, still, TINT } from './dom.ts';
+import { dieFace, DIRS, h, icon, ICONS, say, still, TINT } from './dom.ts';
 import type { UiActions } from './ui.ts';
 
 const KEYS = [
   ['Di chuyển', 'A', 'D'], ['Nhảy', 'W'], ['Rơi', 'S'], ['Đánh', 'J'], ['Chiêu', 'K'], ['Né', 'L'], ['Kỹ năng', 'U'], ['Tuyệt chiêu', 'I'],
+  ['Biểu cảm', '1', '6'],
 ] as const;
 
 export interface Pic {
   el: HTMLCanvasElement;
   char: CharId;
   mood: Mood;
+  hat: number;
 }
 
 export interface Radios {
@@ -49,7 +51,7 @@ export function createKit(a: UiActions, sound: boolean) {
     const g = p.el.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, p.el.width, p.el.height);
-    a.portrait(p.el, p.char, p.mood, kit.now);
+    a.portrait(p.el, p.char, p.mood, kit.now, p.hat);
   };
   const sizes = new ResizeObserver((list) => {
     for (const e of list) {
@@ -63,15 +65,16 @@ export function createKit(a: UiActions, sound: boolean) {
     }
   });
   const pic = (char: CharId = 'li', mood: Mood = 'idle'): Pic => {
-    const p: Pic = { el: h('canvas', 'pic', [], { 'aria-hidden': 'true' }), char, mood };
+    const p: Pic = { el: h('canvas', 'pic', [], { 'aria-hidden': 'true' }), char, mood, hat: 0 };
     pics.set(p.el, p);
     sizes.observe(p.el);
     return p;
   };
-  const show = (p: Pic, char: CharId, mood: Mood) => {
-    if (p.char === char && p.mood === mood) return;
+  const show = (p: Pic, char: CharId, mood: Mood, hat = p.hat) => {
+    if (p.char === char && p.mood === mood && p.hat === hat) return;
     p.char = char;
     p.mood = mood;
+    p.hat = hat;
     paint(p);
   };
 
@@ -126,7 +129,8 @@ export function createKit(a: UiActions, sound: boolean) {
     });
   };
 
-  const radios = (id: string, label: string, names: readonly string[], run: (i: number) => void): Radios => {
+  /** `face` puts dots of a dice in front of each choice, `die` makes the choice a whole dice. */
+  const radios = (id: string, label: string, names: readonly string[], run: (i: number) => void, look: { dots?: boolean; dice?: readonly number[] } = {}): Radios => {
     let on = 0;
     const pick = (i: number) => {
       set(i);
@@ -134,12 +138,15 @@ export function createKit(a: UiActions, sound: boolean) {
       run(i);
     };
     const items = names.map((name, i) => {
-      const el = h('button', 'level', [], { type: 'button', role: 'radio' });
-      say(el, name);
+      const el = look.dice
+        ? h('button', 'mode', [dieFace(look.dice[i]!)], { type: 'button', role: 'radio', 'aria-label': name, title: name })
+        : h('button', 'level', [
+          ...(look.dots ? [h('span', 'dots', Array.from({ length: i + 1 }, () => h('i')), { 'aria-hidden': 'true' })] : []), h('span', '', name),
+        ], { type: 'button', role: 'radio' });
       el.addEventListener('click', () => pick(i));
       return el;
     });
-    const group = h('div', 'levels', items, { role: 'radiogroup', 'aria-labelledby': id });
+    const group = h('div', look.dice ? 'modes' : 'levels', items, { role: 'radiogroup', 'aria-labelledby': id });
     arrows(group, (dx, dy) => {
       let i = on;
       do i = (i + dx + dy + items.length) % items.length; while (items[i]!.disabled && i !== on);
@@ -168,7 +175,10 @@ export function createKit(a: UiActions, sound: boolean) {
     };
   };
 
-  /** The eight portraits, `cols` to a line for the arrow keys. */
+  /**
+   * The characters as the squares of a lô tô ticket, `cols` to a line for the arrow keys. A bottle
+   * cap marks the chosen one, the way people mark called numbers. The last square picks at random.
+   */
   const chars = (cls: string, cols: number, run: (id: CharId) => void): CharPicker => {
     let on: CharId = 'li';
     let cheer = -1; // the newly picked character celebrates until this time
@@ -178,12 +188,22 @@ export function createKit(a: UiActions, sound: boolean) {
       a.click();
       run(id);
     };
-    const tiles = CHAR_IDS.map((id) => {
+    const tiles = CHAR_IDS.map((id, i) => {
       const p = pic(id);
-      const el = h('button', 'tile', [p.el], { type: 'button', role: 'radio', 'aria-label': `${CHARS[id].name}, ${CHARS[id].kind}`, title: CHARS[id].name });
+      const el = h('button', 'tile', [h('span', 'no', String(i + 1).padStart(2, '0')), p.el, h('i', 'cap')], {
+        type: 'button', role: 'radio', 'aria-label': `${CHARS[id].name}, ${CHARS[id].kind}`, title: CHARS[id].name,
+      });
       el.style.setProperty('--tint', TINT[id]);
       el.addEventListener('click', () => pick(id));
       return { id, p, el };
+    });
+    const any = h('button', 'tile any', [dieFace(5)], { type: 'button', 'aria-label': 'Bốc đại một đứa', title: 'Bốc đại một đứa', tabindex: '-1' });
+    any.addEventListener('click', () => {
+      const others = CHAR_IDS.filter((id) => id !== on);
+      any.classList.remove('rolling');
+      void any.offsetWidth; // restarts the roll
+      any.classList.add('rolling');
+      pick(others[Math.floor(Math.random() * others.length)]!);
     });
     function set(id: CharId): void {
       on = id;
@@ -194,14 +214,14 @@ export function createKit(a: UiActions, sound: boolean) {
     }
     const move = (dx: number, dy: number) => {
       const i = CHAR_IDS.indexOf(on);
-      const rows = tiles.length / cols;
-      const next = rows === 1
-        ? (i + dx + dy + cols) % cols
-        : ((Math.floor(i / cols) + dy + rows) % rows) * cols + ((i % cols) + dx + cols) % cols;
+      const n = tiles.length;
+      let next = i + dx + dy * cols;
+      if (next < 0 || next >= n) next = dy ? (i + dy * cols + cols * Math.ceil(n / cols)) % (cols * Math.ceil(n / cols)) : (next + n) % n;
+      next = Math.min(next, n - 1); // the last line is one short
       tiles[next]!.el.focus();
       pick(tiles[next]!.id);
     };
-    const el = h('div', cls, tiles.map((t) => t.el), { role: 'radiogroup', 'aria-label': 'Chọn nhân vật' });
+    const el = h('div', cls, [...tiles.map((t) => t.el), any], { role: 'radiogroup', 'aria-label': 'Chọn nhân vật' });
     arrows(el, move);
     return {
       el, set, move,
@@ -242,5 +262,5 @@ export function createKit(a: UiActions, sound: boolean) {
     };
   };
 
-  return Object.assign(kit, { paint, pic, show, button, soundButton, guide, radios, chars, field });
+  return Object.assign(kit, { paint, pic, show, button, soundButton, guide, radios, chars, field, click: () => a.click() });
 }

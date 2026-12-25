@@ -8,10 +8,12 @@
 // Those only need a BaseAudioContext, so dev/audio.html can render and measure them offline.
 // createAudio() adds what needs a real AudioContext: unlock, mute, pause, music clock.
 
-import { BOMB_TICKS } from './game/data.ts';
+import { BOMB_TICKS, SHOTS, WEAPONS } from './game/data.ts';
+import { arena, moveOf } from './game/sim.ts';
 import {
-  BAND, BOMB, BUN, CHILI, HAMMER, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, OIL, ROOSTER, SPEAKER, TAPE,
-  TEA, TICKET, VINYL, type CharId, type Ev, type ShotKind, type State,
+  ATTACK, BALLOON, BAND, BOMB, BUN, CHARM, CHILI, CRACKER, ENERGY, GUN, HAMMER, ICECREAM, KNIFE, LEMON, LIXI, MAGNET, MARBLES,
+  MASK, MIRROR, MIX, MORPH, OIL, PAN, ROD, ROOSTER, SPEAKER, SWITCH, TAPE, TEA, TICKET, VINYL,
+  type CharId, type Ev, type Fighter, type ShotKind, type State,
 } from './game/types.ts';
 
 export interface GameAudio {
@@ -99,7 +101,7 @@ interface Shape {
   at?: number; // start, seconds after the voice
   lp?: Curve; // low-pass
   bands?: readonly (readonly [f: Curve, q: number, g: number])[]; // parallel band-passes: vowels
-  am?: readonly [hz: number, depth: number]; // tremolo, depth 0..1
+  am?: readonly [hz: Curve, depth: number]; // tremolo, depth 0..1
 }
 interface Tone extends Shape {
   f: Curve;
@@ -339,17 +341,99 @@ function quack(v: Voice, at: number, p: number, g: number, d = 0.17): void {
   });
 }
 /** A sung or shouted syllable: pitch glide and two vowel formants. */
-function vowel(v: Voice, at: number, d: number, g: number, f: Curve, f1: Curve, f2: Curve, w: Tone['w'] = 'reed'): void {
-  v.tone({ at, w, g, d, a: 0.012, hold: d * 0.5, f, bands: [[f1, 3, 1], [f2, 6, 1.2]] });
+function vowel(v: Voice, at: number, d: number, g: number, f: Curve, f1: Curve, f2: Curve, more: Partial<Tone> = {}): void {
+  v.tone({ at, w: 'reed', g, d, a: 0.012, hold: d * 0.5, f, bands: [[f1, 3, 1], [f2, 6, 1.2]], ...more });
+}
+
+// Wet things.
+function bubble(v: Voice, at: number, f: number, g: number): void {
+  v.tone({ at, f: [[0, f], [0.07, f * 1.9]], g, a: 0.01, d: 0.085 });
+}
+function gulp(v: Voice, at: number, g: number): void {
+  v.tone({ at, f: [[0, 400], [0.05, 165], [0.11, 470]], g, a: 0.008, hold: 0.06, d: 0.13 });
+  v.noise({ at, type: 'lowpass', f: 700, g: g * 0.5, d: 0.04 });
+}
+function slurp(v: Voice, at: number, d: number, g: number): void {
+  v.noise({ at, f: [[0, 480], [d, 1700]], q: 5, g: g * 3, a: 0.03, hold: d * 0.6, d, am: [[[0, 27], [d, 16]], 0.9] });
+  v.tone({ at, f: [[0, 210], [d, 430]], g: g * 0.35, a: 0.03, hold: d * 0.6, d, am: [[[0, 27], [d, 16]], 0.85] });
+}
+/** Lips flapping, slower and slower. */
+function raspberry(v: Voice, at: number, d: number, p: number, g: number): void {
+  const flap: Curve = [[0, 36], [d, 15]];
+  v.tone({
+    at, w: 'sawtooth', g: g * 1.5, d, a: 0.012, hold: d * 0.6, rough: 450, am: [flap, 0.85],
+    f: [[0, p], [d * 0.25, p * 1.35], [d, p * 0.7]],
+    bands: [[[[0, 430], [d, 260]], 1.6, 1.3], [[[0, 1100], [d, 650]], 2.5, 0.8]],
+  });
+  v.noise({ at, f: [[0, 950], [d, 480]], q: 1, g: g * 0.5, d, a: 0.02, hold: d * 0.5, am: [flap, 0.9] });
+}
+
+// Hard things.
+function glass(v: Voice, at: number, f: number, g: number, d = 0.16): void {
+  v.tone({ at, f, g, d });
+  v.tone({ at, f: f * 1.51, g: g * 0.45, d: d * 0.6 });
+}
+/** A bamboo bar, as on a đàn t'rưng. */
+function tok(v: Voice, at: number, f: number, g: number, d = 0.14): void {
+  v.tone({ at, f, g, d });
+  v.tone({ at, w: 'triangle', f: f * 3.9, g: g * 0.22, d: 0.03 });
+}
+/** Bamboo blades cutting the air: `hz` is how often one passes, `f` the note they hum. */
+function whirr(v: Voice, at: number, d: number, hz: Curve, f: Curve, g: number): void {
+  v.tone({ at, w: 'triangle', lp: 2200, f, g: g * 0.6, a: 0.03, hold: d * 0.6, d, am: [hz, 0.8] });
+  v.noise({ at, f: 1500, q: 1.1, g: g * 0.8, a: 0.03, hold: d * 0.55, d, am: [hz, 0.95] });
+}
+/** Scooter horn: two reeds, a little out of tune with the world. */
+function honk(v: Voice, at: number, d: number, g: number, end = 1): void {
+  for (const f of [440, 556]) v.tone({ at, w: 'reed', lp: 2600, f: [[0, f * 0.95], [0.015, f], [d, f * end]], g, a: 0.005, hold: d * 0.7, d });
 }
 
 // ---------------------------------------------------------------- character voices
 
-/** Characters who still borrow somebody else's voice. */
-const STAND_IN: Partial<Record<CharId, CharId>> = { ngo: 'na', coc: 'mon', rong: 'meo', cua: 'mon', roi: 'li', ship: 'li', phin: 'bot', chuon: 'vit', hoang: 'ma' };
+const OLD: Partial<Tone> = { fm: [6.5, 60], rough: 110 }; // the quaver of a grandmother
+
+function croak(v: Voice, at: number, d: number, p: number, g: number): void {
+  v.tone({
+    at, w: 'sawtooth', g, d, a: 0.012, hold: d * 0.55, am: [[[0, 60], [d, 40]], 0.9],
+    f: [[0, 150 * p], [d * 0.4, 205 * p], [d, 165 * p]],
+    bands: [[[[0, 460], [d * 0.5, 1050], [d, 600]], 4, 1.6], [[[0, 1300], [d * 0.5, 2200], [d, 1400]], 5, 0.8]],
+  });
+}
+/** A roar from a very small dragon. */
+function squeal(v: Voice, at: number, d: number, g: number, f: Curve): void {
+  v.tone({
+    at, w: 'sawtooth', g, d, a: 0.02, hold: d * 0.5, rough: 130, am: [31, 0.55], f,
+    bands: [[[[0, 480], [d * 0.4, 1050], [d, 560]], 3, 1], [[[0, 1700], [d * 0.4, 2300], [d, 1500]], 5, 0.8]],
+  });
+}
+function hic(v: Voice, at: number, p: number, g: number): void {
+  v.tone({ at, w: 'triangle', lp: 3200, f: [[0, 430 * p], [0.05, 1250 * p], [0.075, 900 * p]], g, a: 0.004, hold: 0.03, d: 0.085 });
+  v.noise({ at, f: 1500, q: 2, g: g * 0.7, d: 0.025 });
+}
+/** The joker's "hề hề hề": n times through the nose, climbing. */
+function hehe(v: Voice, at: number, n: number, p: number, g: number): void {
+  for (let i = 0; i < n; i++) {
+    const f = p * (1 + i * 0.07);
+    const t = at + i * 0.105;
+    v.noise({ at: t, f: 1700, q: 1, g: g * 0.35, a: 0.006, d: 0.035 });
+    vowel(v, t + 0.018, 0.085, g, [[0, f * 1.14], [0.085, f * 0.92]], 540, 1950);
+  }
+}
+function tsk(v: Voice, at: number, g: number): void {
+  v.noise({ at, f: [[0, 4600], [0.03, 2600]], q: 2.2, g: g * 1.8, d: 0.035 });
+  v.tone({ at, f: [[0, 1900], [0.02, 1100]], g: g * 0.4, d: 0.025 });
+}
+function snort(v: Voice, at: number, g: number): void {
+  v.noise({ at, f: [[0, 700], [0.1, 1900]], q: 2, g: g * 2, a: 0.02, hold: 0.04, d: 0.12, am: [43, 0.85] });
+}
+/** Two fingers in the mouth. */
+function whistle(v: Voice, at: number, d: number, f: Curve, g: number): void {
+  v.tone({ at, f, g, a: 0.012, hold: d * 0.6, d, fm: [27, 35] });
+  v.noise({ at, f, q: 9, g: g * 0.9, a: 0.012, hold: d * 0.5, d });
+}
 
 /** Hit hard, or knocked out (longer and more dramatic). */
-const YELPS: Partial<Record<CharId, (v: Voice, ko: boolean) => void>> = {
+const YELPS: Record<CharId, (v: Voice, ko: boolean) => void> = {
   // Boy: "u-i!", two vowels.
   li(v, ko) {
     const d = ko ? 0.72 : 0.32;
@@ -425,10 +509,124 @@ const YELPS: Partial<Record<CharId, (v: Voice, ko: boolean) => void>> = {
     const at = n * 0.021;
     v.tone({ at, f: ko ? [[0, 2300], [0.05, 2700], [0.34, 900]] : [[0, 1500], [0.06, 2500]], g: 0.55, d: ko ? 0.34 : 0.1, hold: 0.03 });
   },
+  // Grandmother: "úi da!", or "trời ơi là trời!" with all the tones.
+  ngo(v, ko) {
+    if (!ko) {
+      vowel(v, 0, 0.14, 1.6, [[0, 320], [0.13, 480]], [[0, 430], [0.13, 350]], [[0, 850], [0.13, 2300]], OLD);
+      vowel(v, 0.15, 0.22, 1.7, [[0, 390], [0.22, 300]], [[0, 520], [0.05, 860], [0.22, 780]], 1500, OLD);
+      return;
+    }
+    vowel(v, 0, 0.17, 1.5, [[0, 310], [0.17, 215]], [[0, 580], [0.17, 390]], [[0, 1300], [0.17, 2200]], OLD);
+    vowel(v, 0.19, 0.2, 1.6, [[0, 410], [0.2, 425]], [[0, 580], [0.2, 380]], [[0, 1300], [0.2, 2250]], OLD);
+    vowel(v, 0.41, 0.12, 1.5, [[0, 270], [0.12, 230]], 850, 1450, OLD);
+    vowel(v, 0.55, 0.5, 1.7, [[0, 340], [0.15, 290], [0.5, 165]], [[0, 580], [0.5, 380]], [[0, 1300], [0.5, 2200]], { fm: [6, [[0, 40], [0.5, 150]]], rough: 110 });
+  },
+  // Toad: "ộp ẹp", or all the air leaving at once.
+  coc(v, ko) {
+    if (!ko) {
+      croak(v, 0, 0.13, 1.05, 1.5);
+      croak(v, 0.14, 0.19, 1.45, 1.7);
+      return;
+    }
+    v.tone({
+      w: 'sawtooth', g: 1.8, d: 0.85, a: 0.015, hold: 0.45, am: [[[0, 52], [0.85, 7]], 0.92], f: [[0, 260], [0.12, 320], [0.85, 95]],
+      bands: [[[[0, 600], [0.12, 1100], [0.85, 380]], 3.5, 1.5], [[[0, 1500], [0.12, 2200], [0.85, 900]], 5, 0.8]],
+    });
+    pop(v, 0.86, 240, 0.9);
+  },
+  // Baby dragon: a roar that breaks, then the hiccups.
+  rong(v, ko) {
+    if (!ko) {
+      squeal(v, 0, 0.25, 1.4, [[0, 420], [0.09, 800], [0.25, 560]]);
+      hic(v, 0.27, 1, 0.6);
+      return;
+    }
+    squeal(v, 0, 0.58, 1.4, [[0, 560], [0.12, 930], [0.3, 760], [0.58, 270]]);
+    hic(v, 0.62, 1, 0.65);
+    hic(v, 0.78, 0.8, 0.5);
+    v.noise({ at: 0.86, f: [[0, 900], [0.2, 350]], q: 0.8, g: 0.7, a: 0.02, d: 0.22 }); // a puff of smoke
+  },
+  // Crab: no throat, only claws and bubbles.
+  cua(v, ko) {
+    const n = ko ? 8 : 3;
+    let at = 0;
+    for (let i = 0; i < n; i++) {
+      clack(v, at, i % 2 ? 1750 : 2300, 0.85 - i * 0.04);
+      at += ko ? 0.028 + i * 0.012 : 0.04;
+    }
+    if (!ko) {
+      for (let i = 0; i < 3; i++) bubble(v, 0.12 + i * 0.06, 420 + i * 130, 0.7);
+      return;
+    }
+    for (let i = 0; i < 6; i++) bubble(v, 0.2 + i * 0.09, 760 - i * 90, 0.6);
+    pop(v, 0.82, 230, 1);
+  },
+  // Water puppet: two bits of wood and a nose.
+  roi(v, ko) {
+    clack(v, 0, 1250, 0.8);
+    clack(v, 0.05, 930, 0.8);
+    if (!ko) {
+      vowel(v, 0.07, 0.24, 1.7, [[0, 330], [0.1, 540], [0.24, 430]], [[0, 900], [0.24, 420]], [[0, 1450], [0.24, 2350]]);
+      return;
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = 1 - i * 0.2;
+      const d = i === 2 ? 0.42 : 0.15;
+      vowel(v, 0.08 + i * 0.17, d, 1.6, [[0, 480 * p], [0.05, 520 * p], [d, 330 * p]], [[0, 560], [d, 380]], [[0, 950], [d, 2100]]);
+    }
+    for (let i = 0; i < 7; i++) clack(v, 0.3 + i * 0.075 + Math.random() * 0.02, 1500 - i * 130, 0.55 - i * 0.05); // he comes apart
+  },
+  // Delivery man: "bíp bíp!", or brakes, and a horn that dies.
+  ship(v, ko) {
+    if (!ko) {
+      honk(v, 0, 0.09, 0.42);
+      honk(v, 0.125, 0.17, 0.46, 1.12);
+      return;
+    }
+    v.tone({ w: 'triangle', lp: 2600, f: [[0, 1250], [0.12, 1420], [0.4, 980]], g: 0.4, a: 0.015, hold: 0.25, d: 0.42, rough: 260 });
+    v.noise({ f: [[0, 2300], [0.4, 1500]], q: 3, g: 0.8, a: 0.015, hold: 0.2, d: 0.42 });
+    honk(v, 0.4, 0.5, 0.46, 0.5);
+    lids(v, 0.72, 0.22, 0.3);
+  },
+  // Iced coffee: ice against glass, a gulp, and down to the last drop.
+  phin(v, ko) {
+    glass(v, 0, 2900, 0.42);
+    glass(v, 0.055, 3500, 0.38);
+    if (!ko) {
+      gulp(v, 0.1, 0.8);
+      return;
+    }
+    glass(v, 0.13, 2500, 0.4);
+    slurp(v, 0.18, 0.5, 1);
+    for (const [i, at] of [0.68, 0.76, 0.82, 0.86].entries()) glass(v, at, 2700 - i * 260, 0.4 - i * 0.06, 0.2);
+  },
+  // Bamboo dragonfly: tock, and the blades stumble.
+  chuon(v, ko) {
+    tok(v, 0, 660, 0.75);
+    if (!ko) {
+      whirr(v, 0.03, 0.32, [[0, 24], [0.32, 46]], [[0, 320], [0.12, 520], [0.32, 440]], 1);
+      return;
+    }
+    whirr(v, 0.03, 0.82, [[0, 46], [0.82, 6]], [[0, 540], [0.82, 165]], 1);
+    for (const [i, at] of [0.5, 0.68, 0.8, 0.88].entries()) tok(v, at, 590 - i * 90, 0.6 - i * 0.08);
+  },
+  // Minh Hoàng: "bleh!", tongue out, or everything at once.
+  hoang(v, ko) {
+    const d = ko ? 0.6 : 0.36;
+    v.tone({
+      w: 'sawtooth', g: 1.5, d, a: 0.01, hold: d * 0.55, rough: 160, am: [[[0, 14], [d, 30]], 0.6],
+      f: ko ? [[0, 190], [0.12, 290], [d, 105]] : [[0, 180], [0.09, 265], [d, 165]],
+      bands: [[[[0, 280], [0.06, 720], [d, 600]], 3, 1.4], [[[0, 850], [0.07, 1800], [d, 1450]], 5, 1.1]],
+    });
+    v.noise({ at: 0.06, f: 1300, q: 1.2, g: 0.5, a: 0.02, hold: d * 0.4, d: d - 0.06, am: [[[0, 16], [d, 30]], 0.9] });
+    if (!ko) return;
+    gulp(v, 0.6, 0.85);
+    raspberry(v, 0.74, 0.32, 105, 1);
+  },
 };
 
 /** Battle cries over the 0.7 s freeze of an ultimate. */
-const SHOUTS: Partial<Record<CharId, (v: Voice) => void>> = {
+const SHOUTS: Record<CharId, (v: Voice) => void> = {
   li(v) { // "u-i, u-i, u-iiii!"
     for (const [i, at] of [0, 0.17, 0.34].entries()) {
       const d = i === 2 ? 0.55 : 0.16;
@@ -479,10 +677,76 @@ const SHOUTS: Partial<Record<CharId, (v: Voice) => void>> = {
     crackle(v, 0.2, 0.13, 5, 3000, 1.8);
     v.tone({ at: 0.36, f: [[0, 1500], [0.14, 2100], [0.5, 2500]], g: 0.4, a: 0.01, hold: 0.32, d: 0.52, fm: [15, 130] });
   },
+  ngo(v) { // "về ăn cơm!", heard three villages away
+    vowel(v, 0, 0.21, 1.7, [[0, 350], [0.21, 255]], 460, [[0, 1900], [0.05, 2300], [0.21, 2250]], OLD);
+    vowel(v, 0.24, 0.13, 1.7, [[0, 380], [0.13, 390]], [[0, 880], [0.13, 420]], [[0, 1500], [0.13, 1750]], OLD);
+    v.noise({ at: 0.39, f: 1700, q: 1.5, g: 0.9, d: 0.025 });
+    vowel(v, 0.4, 0.6, 1.8, [[0, 400], [0.12, 455], [0.6, 440]], [[0, 640], [0.4, 600], [0.6, 300]], [[0, 1300], [0.4, 1250], [0.6, 950]], { hold: 0.42, fm: [6.2, [[0, 20], [0.5, 95]]], rough: 90 });
+  },
+  coc(v) { // the throat fills up: "ộp, ộp, ộộộp"
+    croak(v, 0, 0.15, 0.9, 1.4);
+    croak(v, 0.19, 0.16, 1.1, 1.5);
+    v.tone({
+      at: 0.4, w: 'sawtooth', g: 1.8, d: 0.6, a: 0.03, hold: 0.42, am: [[[0, 34], [0.6, 66]], 0.9], f: [[0, 170], [0.4, 330], [0.6, 250]],
+      bands: [[[[0, 420], [0.4, 1150], [0.6, 700]], 3.5, 1.6], [[[0, 1200], [0.4, 2300], [0.6, 1500]], 5, 0.8]],
+    });
+  },
+  rong(v) { // hic, hic, and at last a real roar (nearly)
+    hic(v, 0, 0.9, 0.6);
+    hic(v, 0.15, 1.1, 0.65);
+    squeal(v, 0.3, 0.68, 1.5, [[0, 340], [0.2, 900], [0.42, 820], [0.68, 460]]);
+    v.tone({ at: 0.3, w: 'sawtooth', lp: 500, f: [[0, 85], [0.3, 170], [0.65, 95]], g: 0.5, a: 0.06, hold: 0.35, d: 0.66, rough: 200 });
+  },
+  cua(v) { // castanets, faster and faster, SNAP
+    let at = 0;
+    for (let i = 0; i < 11; i++) {
+      clack(v, at, i % 2 ? 1750 : 2300, 0.55 + i * 0.03);
+      at += 0.085 * 0.87 ** i;
+    }
+    snap(v, 0.56, 1);
+    for (let i = 0; i < 5; i++) bubble(v, 0.66 + i * 0.06, 380 + i * 120, 0.6);
+  },
+  roi(v) { // clappers, "hề hề hề hề hêêê"
+    for (const [i, at] of [0, 0.09, 0.13].entries()) clack(v, at, i === 1 ? 930 : 1300, 0.8);
+    hehe(v, 0.18, 4, 300, 1.6);
+    vowel(v, 0.62, 0.36, 1.7, [[0, 400], [0.08, 470], [0.36, 360]], 540, 1950, { fm: [9, [[0, 20], [0.36, 110]]] });
+  },
+  ship(v) { // two fingers, then the horn
+    whistle(v, 0, 0.13, [[0, 1500], [0.06, 2350], [0.13, 2300]], 0.4);
+    whistle(v, 0.17, 0.34, [[0, 1500], [0.09, 2450], [0.2, 2300], [0.34, 1250]], 0.42);
+    honk(v, 0.56, 0.09, 0.42);
+    honk(v, 0.69, 0.3, 0.46);
+  },
+  phin(v) { // drip, drip, faster, the pot boils over, "khà!"
+    let at = 0;
+    for (let i = 0; i < 9; i++) {
+      bubble(v, at, 300 + i * 65, 0.55);
+      at += 0.11 * 0.86 ** i;
+    }
+    v.noise({ f: [[0, 700], [0.6, 2600]], q: 1.4, g: 0.7, a: 0.45, hold: 0.08, d: 0.62 });
+    glass(v, 0.58, 2900, 0.42, 0.25);
+    glass(v, 0.64, 3500, 0.4, 0.3);
+    v.noise({ at: 0.7, type: 'highpass', f: 300, g: 1.6, a: 0.02, hold: 0.08, d: 0.34, bands: [[[[0, 950], [0.34, 750]], 4, 1.2], [1500, 5, 1]] });
+  },
+  chuon(v) { // wound up, let go
+    for (let i = 0; i < 8; i++) clack(v, i * 0.034, 1100 + i * 110, 0.5);
+    whirr(v, 0.29, 0.7, [[0, 14], [0.5, 62], [0.7, 56]], [[0, 250], [0.5, 660], [0.7, 600]], 1.1);
+    for (const [i, n] of [5, 8, 10].entries()) tok(v, 0.7 + i * 0.06, degree(n), 0.55);
+  },
+  hoang(v) { // sniff, swallow, "BLÈÈÈÈ"
+    snort(v, 0, 0.8);
+    gulp(v, 0.14, 0.85);
+    v.tone({
+      at: 0.28, w: 'sawtooth', g: 1.6, d: 0.72, a: 0.012, hold: 0.45, rough: 180, am: [[[0, 12], [0.2, 27], [0.72, 21]], 0.65],
+      f: [[0, 170], [0.14, 310], [0.45, 290], [0.72, 170]],
+      bands: [[[[0, 280], [0.08, 760], [0.72, 640]], 3, 1.4], [[[0, 850], [0.1, 1850], [0.72, 1450]], 5, 1.1]],
+    });
+    v.noise({ at: 0.36, f: 1300, q: 1.2, g: 0.6, a: 0.03, hold: 0.3, d: 0.62, am: [24, 0.9] });
+  },
 };
 
 /** The colour each character adds to the flourish of its skill. */
-const SKILLS: Partial<Record<CharId, (v: Voice) => void>> = {
+const SKILLS: Record<CharId, (v: Voice) => void> = {
   li(v) { v.noise({ f: [[0, 700], [0.35, 1500]], q: 2, g: 2.6, a: 0.04, hold: 0.2, d: 0.42, am: [15, 0.9] }); }, // slippers spinning
   na(v) { for (const [i, n] of [10, 12, 14].entries()) bell(v, 0.05 + i * 0.05, degree(n), 0.4, 0.4); },
   meo(v) { for (let i = 0; i < 4; i++) v.noise({ at: i * 0.06, f: [[0, 1600], [0.05, 4200]], q: 2, g: 2.2, a: 0.01, d: 0.06 }); },
@@ -497,7 +761,55 @@ const SKILLS: Partial<Record<CharId, (v: Voice) => void>> = {
   },
   ma(v) { v.tone({ w: 'triangle', lp: 1500, f: [[0, 620], [0.14, 210], [0.34, 420]], g: 0.48, a: 0.01, hold: 0.15, d: 0.36, fm: [17, 190] }); },
   mi(v) { crackle(v, 0, 0.3, 9, 4200, 2.4); },
+  ngo(v) { // "chậc chậc chậc", hừm
+    for (let i = 0; i < 3; i++) tsk(v, i * 0.095, 1.2);
+    vowel(v, 0.29, 0.2, 1.8, [[0, 320], [0.2, 225]], 330, 1150, OLD);
+  },
+  coc(v) { // calls the rain, and here are the first drops
+    for (let i = 0; i < 4; i++) croak(v, i * 0.07, 0.065, i % 2 ? 1.5 : 1.15, 1.9);
+    for (const [i, at] of [0.24, 0.33, 0.39].entries()) bubble(v, at, 900 - i * 170, 0.5);
+  },
+  rong(v) { // a flame, a hiccup
+    v.noise({ type: 'lowpass', f: [[0, 500], [0.12, 2600], [0.32, 500]], g: 1.3, a: 0.04, hold: 0.08, d: 0.34, am: [23, 0.6] });
+    hic(v, 0.3, 1.1, 0.6);
+  },
+  cua(v) { // a new shell: tap, tap, solid
+    for (const [i, at] of [0, 0.055, 0.17].entries()) clack(v, at, i === 2 ? 1500 : 2300, 0.9);
+    v.tone({ at: 0.24, w: 'triangle', lp: 1500, f: [[0, 340], [0.06, 210]], g: 1.1, d: 0.13 });
+    bubble(v, 0.32, 520, 0.6);
+  },
+  roi(v) { // strings pulled tight
+    clack(v, 0, 1300, 0.8);
+    for (let i = 0; i < 3; i++) v.pluck({ at: 0.04 + i * 0.05, f: degree(8 + i * 2), g: 0.55, d: 0.2, bend: 0.8 });
+    hehe(v, 0.2, 2, 330, 1.7);
+  },
+  ship(v) { // vroom, vroom, phew
+    v.tone({ w: 'sawtooth', lp: 1100, f: [[0, 75], [0.1, 190], [0.17, 110], [0.32, 250]], g: 0.95, a: 0.02, hold: 0.24, d: 0.36, am: [31, 0.4] });
+    whistle(v, 0.24, 0.17, [[0, 1700], [0.09, 2500], [0.17, 2300]], 0.36);
+  },
+  phin(v) { // the last drops through the straw
+    slurp(v, 0, 0.34, 1.1);
+    glass(v, 0.34, 3100, 0.42);
+  },
+  chuon(v) {
+    whirr(v, 0, 0.36, [[0, 26], [0.36, 58]], [[0, 330], [0.36, 590]], 1.1);
+    for (const [i, n] of [8, 10, 13].entries()) tok(v, 0.08 + i * 0.075, degree(n), 0.6);
+  },
+  hoang(v) { // digs in his nose, finds something, flicks it
+    snort(v, 0, 0.95);
+    snort(v, 0.14, 1.1);
+    pop(v, 0.29, 300, 1);
+    boing(v, 0.31, 260, 0.45, 0.16);
+  },
 };
+
+/** A pair of claws or beaks, or very big wood. */
+function snap(v: Voice, at: number, g: number): void {
+  clack(v, at, 760, g);
+  clack(v, at + 0.012, 1180, g * 0.8);
+  v.tone({ at, f: [[0, 290], [0.05, 95]], g, d: 0.16 });
+  v.noise({ at, f: 1500, q: 0.9, g: g * 0.9, d: 0.045 });
+}
 
 // ---------------------------------------------------------------- sound design
 
@@ -509,7 +821,8 @@ interface Params {
   late?: number; // seconds to wait
   shot?: ShotKind;
   left?: number; // bomb: 1 just picked up, 0 about to blow
-  wind?: boolean;
+  what?: Extract<Ev, { t: 'warn' }>['what'];
+  n?: number; // emote
 }
 
 const PICKS: Record<number, (v: Voice) => void> = {
@@ -611,7 +924,115 @@ const PICKS: Record<number, (v: Voice) => void> = {
       at += 0.085 * 0.82 ** i;
     }
   },
+  [PAN](v) { // out of the kitchen, still hot
+    clang(v, 0, 0.55, 0.45);
+    v.noise({ at: 0.12, type: 'highpass', f: 3400, g: 0.3, a: 0.03, hold: 0.12, d: 0.4, am: [37, 0.6] });
+  },
+  [ROD](v) { // wound up, line in the water
+    for (let i = 0; i < 9; i++) clack(v, i * 0.028, 1900 + (i % 2) * 400, 0.55);
+    pop(v, 0.32, 270, 1.1);
+    v.noise({ at: 0.33, f: [[0, 1800], [0.14, 700]], q: 1.4, g: 0.7, d: 0.15 });
+  },
+  [GUN](v) { // pump, pump, squirt
+    for (let i = 0; i < 2; i++) {
+      v.noise({ at: i * 0.14, f: [[0, 500 + i * 200], [0.09, 1300 + i * 400]], q: 2.5, g: 1, a: 0.02, d: 0.1 });
+      clack(v, i * 0.14 + 0.09, 800, 0.6);
+    }
+    squirt(v, 0.32, 1.1);
+  },
+  [BALLOON](v) { // squeaky rubber, filling up
+    for (let i = 0; i < 3; i++) {
+      const p = 1 + i * 0.3;
+      v.noise({ at: i * 0.13, f: [[0, 900 * p], [0.1, 1700 * p]], q: 1.4, g: 0.7, a: 0.03, d: 0.12 });
+      v.tone({ at: 0.03 + i * 0.13, w: 'triangle', lp: 3000, f: [[0, 520 * p], [0.05, 760 * p], [0.09, 680 * p]], g: 0.45, a: 0.01, hold: 0.05, d: 0.1, rough: 150 });
+    }
+    v.tone({ at: 0.4, f: [[0, 420], [0.25, 1150]], g: 0.4, a: 0.03, hold: 0.1, d: 0.27 });
+  },
+  [ICECREAM](v) { // the bell of the ice cream man, a bite, brrr
+    bell(v, 0, 1760, 0.42, 0.35);
+    bell(v, 0.12, 2217, 0.42, 0.4);
+    crackle(v, 0.24, 0.09, 4, 2600, 1.5);
+    v.tone({ at: 0.36, w: 'triangle', lp: 2600, f: [[0, 620], [0.24, 480]], g: 0.4, a: 0.02, hold: 0.12, d: 0.26, am: [21, 0.8] });
+  },
+  [CHARM](v) { // wooden fish, small bell
+    for (let i = 0; i < 3; i++) v.tone({ at: i * 0.11, f: [[0, 560], [0.05, 430]], g: 0.8, d: 0.1 });
+    bell(v, 0.33, 1319, 0.5, 0.75);
+  },
+  [CRACKER](v) { // fuse, three small bangs
+    v.noise({ type: 'highpass', f: 3600, g: 0.26, a: 0.02, hold: 0.18, d: 0.32, am: [35, 0.7] });
+    for (let i = 0; i < 3; i++) crack(v, 0.28 + i * 0.07, 1.2);
+  },
+  [ENERGY](v) { // tsk, pshhh, and all the lights come on
+    clack(v, 0, 1700, 0.8);
+    v.noise({ at: 0.02, type: 'highpass', f: [[0, 5200], [0.24, 3000]], g: 0.42, a: 0.005, hold: 0.04, d: 0.28 });
+    v.tone({ at: 0.14, w: 'triangle', lp: 3200, f: [[0, 220], [0.3, 880]], g: 0.5, a: 0.03, hold: 0.18, d: 0.33, am: [24, 0.5] });
+    for (let i = 0; i < 3; i++) bell(v, 0.34 + i * 0.045, degree(10 + i * 2), 0.32, 0.3);
+  },
+  [SWITCH](v) { for (let i = 0; i < 4; i++) slap(v, i * 0.085, i % 2 ? 0.8 : 1.1, 0.9); }, // lẹp xẹp, lẹp xẹp
+  [MORPH](v) { // a mirror that is not sure about you
+    for (let i = 0; i < 5; i++) bell(v, i * 0.045, degree(8 + i * 2), 0.32, 0.3);
+    v.tone({ at: 0.1, f: [[0, 700], [0.35, 1150]], g: 0.3, a: 0.05, hold: 0.15, d: 0.38, fm: [11, 260] });
+  },
 };
+
+/** Cast iron. A little wobble keeps it funny. */
+function clang(v: Voice, at: number, g: number, d: number): void {
+  for (const [i, f] of [523, 1244, 1963, 2870].entries()) {
+    v.tone({ at, w: i ? 'sine' : 'triangle', f, g: g * [1, 0.75, 0.5, 0.22][i]!, d: d * (1 - i * 0.17), fm: [11, 28] });
+  }
+  v.noise({ at, f: 2200, q: 1.2, g, d: 0.03 });
+}
+function squirt(v: Voice, at: number, g: number): void {
+  v.noise({ at, f: [[0, 1300], [0.04, 3200], [0.13, 1500]], q: 2.2, g, a: 0.008, hold: 0.03, d: 0.14 });
+  v.tone({ at, f: [[0, 620], [0.05, 1350], [0.1, 1000]], g: g * 0.28, a: 0.006, d: 0.11 });
+}
+/** One firecracker: dry and short, many come in a row. */
+function crack(v: Voice, at: number, g: number): void {
+  v.tone({ at, f: [[0, 520], [0.02, 190]], g: g * 0.8, d: 0.045 });
+  v.noise({ at, f: 2300, q: 0.8, g, d: 0.03 });
+}
+/** A plastic slipper on a floor. */
+function slap(v: Voice, at: number, p: number, g: number): void {
+  v.noise({ at, f: 1150 * p, q: 1.6, g: g * 1.3, d: 0.05 });
+  v.tone({ at, f: [[0, 300 * p], [0.03, 170 * p]], g: g * 0.7, d: 0.06 });
+}
+
+/** Explosions of the newer shots. */
+const BURSTS: Partial<Record<ShotKind, (v: Voice) => void>> = {
+  dropegg(v) { // splat, shell
+    v.tone({ f: [[0, 420], [0.06, 120], [0.13, 210]], g: 1, d: 0.18 });
+    v.noise({ f: [[0, 2000], [0.14, 420]], q: 1.1, g: 1.1, d: 0.18 });
+    crackle(v, 0.04, 0.16, 5, 3000, 1);
+  },
+  parcel(v) { // cardboard, wrapping, and something inside that squeaks
+    v.tone({ f: [[0, 260], [0.07, 78], [0.3, 55]], g: 1, d: 0.32 });
+    v.noise({ type: 'lowpass', f: [[0, 2600], [0.2, 300]], g: 0.9, d: 0.24 });
+    for (let i = 0; i < 4; i++) v.noise({ at: 0.1 + i * 0.05, f: 2600 + Math.random() * 1500, q: 1, g: 0.6 - i * 0.1, a: 0.01, d: 0.05 });
+    v.tone({ at: 0.2, w: 'triangle', lp: 4000, f: [[0, 950], [0.05, 1500], [0.13, 1050]], g: 0.4, a: 0.008, hold: 0.05, d: 0.14 });
+  },
+  dummy(v) { // planks everywhere, one spring
+    v.tone({ f: [[0, 240], [0.06, 85], [0.24, 60]], g: 1, d: 0.26 });
+    v.noise({ type: 'lowpass', f: [[0, 2800], [0.15, 500]], g: 0.8, d: 0.18 });
+    for (let i = 0; i < 7; i++) clack(v, 0.05 + i * 0.05 + Math.random() * 0.025, 700 + Math.random() * 900, 0.75 - i * 0.07);
+    boing(v, 0.08, 240, 0.5, 0.4);
+  },
+  stinkbomb(v) { // the whole stage has to look away
+    v.tone({ f: [[0, 160], [0.12, 58], [0.6, 40]], g: 0.9, d: 0.7 });
+    raspberry(v, 0.02, 0.85, 92, 1.5);
+    v.noise({ at: 0.05, type: 'lowpass', f: [[0, 1800], [0.6, 260]], g: 0.6, a: 0.04, d: 0.75 });
+    for (let i = 0; i < 4; i++) bubble(v, 0.62 + i * 0.09, 260 + i * 70, 0.45);
+  },
+};
+
+/** Speech bubbles: a pop, then one small phrase for each. [degree, seconds, glide] */
+const EMOTES: readonly (readonly (readonly [n: number, d: number, to: number])[])[] = [
+  [[8, 0.07, 1.12], [10, 0.12, 1.12]], // up: cheerful
+  [[7, 0.07, 0.94], [5, 0.15, 0.8]], // down: grumpy
+  [[10, 0.05, 1], [10, 0.05, 1], [12, 0.1, 1]], // knocking: look here
+  [[5, 0.09, 1.5], [10, 0.13, 0.75]], // a sigh with a hump
+  [[12, 0.05, 1.2], [10, 0.05, 1.2], [8, 0.05, 1.2], [10, 0.09, 1.2]], // giggle
+  [[3, 0.2, 2.2]], // huh?
+];
 
 /** A tape running at full speed: chirps rising (dir 1) or falling (-1), and a clunk to stop. */
 function rewind(v: Voice, dir: number): void {
@@ -623,7 +1044,10 @@ function rewind(v: Voice, dir: number): void {
 }
 
 /** Small characters shoot with a higher "thoop". */
-const SHOOT_PITCH: Partial<Record<CharId, number>> = { li: 0.9, na: 1.35, meo: 1.1, vit: 0.8, mon: 0.6, bot: 0.7, ma: 1.2, mi: 1.5 };
+const SHOOT_PITCH: Record<CharId, number> = {
+  li: 0.9, na: 1.35, meo: 1.1, vit: 0.8, mon: 0.6, bot: 0.7, ma: 1.2, mi: 1.5,
+  ngo: 0.95, coc: 0.62, rong: 1.25, cua: 0.75, roi: 1.05, ship: 0.85, phin: 1.3, chuon: 1.6, hoang: 0.68,
+};
 
 const SOUNDS = {
   hit(v, { k = 0 }) {
@@ -645,9 +1069,9 @@ const SOUNDS = {
       v.noise({ at: 0.01, type: 'lowpass', f: [[0, 2200], [0.3, 250]], g: 0.4 * u, d: 0.32 });
     }
   },
-  yelp(v, { char = 'li' }) { (YELPS[char] ?? YELPS[STAND_IN[char]!]!)(v, false); },
-  shout(v, { char = 'li' }) { (SHOUTS[char] ?? SHOUTS[STAND_IN[char]!]!)(v); },
-  wail(v, { char = 'li' }) { (YELPS[char] ?? YELPS[STAND_IN[char]!]!)(v, true); },
+  yelp(v, { char = 'li' }) { YELPS[char](v, false); },
+  shout(v, { char = 'li' }) { SHOUTS[char](v); },
+  wail(v, { char = 'li' }) { YELPS[char](v, true); },
   swing(v, { heavy }) {
     if (heavy) {
       v.noise({ f: [[0, 260], [0.1, 950], [0.24, 320]], q: 1.5, g: 1, a: 0.05, d: 0.25 });
@@ -722,7 +1146,7 @@ const SOUNDS = {
     v.noise({ f: [[0, 1900], [0.08, 500]], q: 1.3, g: 0.9, d: 0.1 });
   },
   shoot(v, { char = 'li' }) {
-    const p = SHOOT_PITCH[char] ?? 1;
+    const p = SHOOT_PITCH[char];
     v.tone({ f: [[0, 820 * p], [0.11, 290 * p]], g: 0.65, d: 0.14 });
     v.noise({ f: [[0, 1500 * p], [0.1, 600 * p]], q: 1.2, g: 0.6, d: 0.1 });
   },
@@ -767,7 +1191,7 @@ const SOUNDS = {
   skill(v, { char = 'li' }) {
     v.noise({ f: [[0, 600], [0.16, 2800]], q: 1.8, g: 0.7, a: 0.06, d: 0.2 });
     for (const [i, n] of [5, 8].entries()) v.pluck({ at: i * 0.06, f: degree(n), g: 0.5, d: 0.35 });
-    (SKILLS[char] ?? SKILLS[STAND_IN[char]!]!)(v);
+    SKILLS[char](v);
   },
   ult(v) { // everything holds its breath for 0.7 s, then lets go
     v.noise({ f: [[0, 260], [0.66, 4200]], q: 1.6, g: 1, a: 0.5, hold: 0.12, d: 0.72 });
@@ -778,6 +1202,11 @@ const SOUNDS = {
     xeng(v, 0.7, 0.6, 0.6);
   },
   burst(v, { shot }) {
+    const own = shot && BURSTS[shot];
+    if (own) {
+      own(v);
+      return;
+    }
     if (shot === 'firework' || shot === 'mine') {
       const big = shot === 'firework';
       v.tone({ f: [[0, big ? 190 : 300], [0.07, big ? 75 : 120]], g: 0.9, d: big ? 0.28 : 0.16 });
@@ -823,8 +1252,26 @@ const SOUNDS = {
     for (let i = 0; i < 8; i++) bell(v, 0.05 + i * 0.075, degree(5 + i + (i % 2) * 2), 0.26, 0.45);
   },
   swap(v) { rewind(v, 1); },
-  warn(v, { wind }) {
-    if (wind) {
+  warn(v, { what }) {
+    if (what === 'gifts') { // the ice cream van, but it brings crates
+      for (const [i, n] of [5, 7, 8, 10, 8, 10, 12].entries()) {
+        const at = i * 0.11 + (i > 3 ? 0.08 : 0);
+        bell(v, at, degree(n), 0.42, 0.4);
+        v.pluck({ at, f: degree(n - 5), g: 0.45, d: 0.3 });
+      }
+      for (let i = 0; i < 9; i++) xeng(v, i * 0.105, i % 2 ? 0.14 : 0.24, 0.06);
+      return;
+    }
+    if (what === 'dark') { // the fuse goes, everything runs down
+      clack(v, 0, 420, 1);
+      v.noise({ f: 1300, q: 1, g: 0.9, d: 0.04 });
+      v.tone({ at: 0.03, w: 'sawtooth', lp: [[0, 1500], [1, 260]], f: [[0, 240], [0.15, 225], [1, 52]], g: 1, a: 0.015, hold: 0.45, d: 1.1 });
+      v.tone({ at: 0.03, w: 'triangle', f: [[0, 960], [0.15, 900], [1, 190]], g: 0.28, a: 0.015, hold: 0.3, d: 0.95 });
+      v.tone({ at: 1.08, f: [[0, 130], [0.08, 60]], g: 1, d: 0.2 });
+      clack(v, 1.08, 330, 0.7);
+      return;
+    }
+    if (what === 'wind') {
       v.noise({ f: [[0, 260], [0.9, 950], [1.6, 500]], q: 2.2, g: 2, a: 0.8, hold: 0.25, d: 1.65, am: [2.7, 0.4] });
       v.tone({ at: 0.3, f: [[0, 480], [0.6, 830], [1.2, 560]], g: 0.14, a: 0.4, hold: 0.2, d: 1.25, fm: [4, 60] });
       return;
@@ -852,6 +1299,98 @@ const SOUNDS = {
     bell(v, 0.03, 3520, 0.3, 0.3);
     v.tone({ f: [[0, 700], [0.08, 1700]], g: 0.3, d: 0.1 });
   },
+  counter(v) { // caught, and here is the answer
+    snap(v, 0, 0.55);
+    bell(v, 0.02, 2349, 0.42, 0.45);
+    bell(v, 0.05, 3136, 0.25, 0.35);
+    v.noise({ at: 0.05, f: [[0, 700], [0.14, 3000]], q: 1.8, g: 0.8, a: 0.05, d: 0.17 });
+  },
+  morph(v) { // abracadabra, poof
+    v.noise({ f: [[0, 1500], [0.3, 320]], q: 0.8, g: 1.3, a: 0.012, d: 0.34 });
+    v.tone({ f: [[0, 260], [0.14, 760], [0.24, 420], [0.38, 980]], g: 0.45, a: 0.01, hold: 0.25, d: 0.4, fm: [17, 160] });
+    for (let i = 0; i < 6; i++) bell(v, 0.16 + i * 0.05, degree(10 + i + (i % 2) * 2), 0.26, 0.3);
+  },
+  charm(v) { // a temple bell, and back up you go
+    bell(v, 0, 587, 0.7, 1.1);
+    v.noise({ f: [[0, 500], [0.45, 3200]], q: 2, g: 0.6, a: 0.2, hold: 0.1, d: 0.5 });
+    for (const [i, n] of [5, 7, 8, 10, 12, 15].entries()) bell(v, 0.12 + i * 0.06, degree(n), 0.32, 0.4);
+  },
+  freeze(v) {
+    v.noise({ type: 'highpass', f: [[0, 2500], [0.2, 6500]], g: 0.4, a: 0.05, hold: 0.06, d: 0.26 });
+    for (let i = 0; i < 6; i++) glass(v, i * 0.035, 3700 - i * 300, 0.3, 0.22);
+    v.tone({ at: 0.2, w: 'triangle', lp: 1600, f: [[0, 520], [0.05, 340]], g: 0.8, d: 0.12 }); // solid
+  },
+  thaw(v) {
+    v.noise({ f: 1900, q: 1, g: 1, d: 0.04 });
+    crackle(v, 0.01, 0.22, 8, 2700, 1.6);
+    for (let i = 0; i < 5; i++) glass(v, 0.05 + i * 0.045 + Math.random() * 0.02, 2300 + Math.random() * 1600, 0.3, 0.12);
+  },
+  emote(v, { n = 1 }) {
+    pop(v, 0, 360 + n * 45, 0.55);
+    let at = 0.05;
+    for (const [deg, d, to] of EMOTES[(n - 1) % EMOTES.length]!) {
+      const f = degree(deg);
+      v.tone({ at, w: 'triangle', lp: 3000, f: [[0, f], [d, f * to]], g: 0.5, a: 0.006, hold: d * 0.5, d });
+      at += d + 0.02;
+    }
+  },
+  switch(v) { // passing each other in mid-air
+    v.tone({ f: [[0, 300], [0.24, 1150]], g: 0.45, a: 0.015, hold: 0.14, d: 0.26 });
+    v.tone({ f: [[0, 1150], [0.24, 300]], g: 0.45, a: 0.015, hold: 0.14, d: 0.26 });
+    v.noise({ f: [[0, 700], [0.12, 2600], [0.24, 700]], q: 1.6, g: 0.7, a: 0.05, d: 0.26 });
+    pop(v, 0.26, 330, 0.8);
+    pop(v, 0.31, 440, 0.8);
+  },
+  heal(v) {
+    for (const [i, n] of [5, 7, 8, 10].entries()) v.pluck({ at: i * 0.055, f: degree(n), g: 0.5, d: 0.35 });
+    bell(v, 0.22, degree(15), 0.24, 0.45);
+    v.tone({ f: [[0, 330], [0.3, 660]], g: 0.3, a: 0.06, hold: 0.12, d: 0.34 });
+  },
+  arrive(v) { // out of the sky into another world
+    v.noise({ f: [[0, 4200], [0.42, 480]], q: 1.7, g: 1.1, a: 0.07, hold: 0.14, d: 0.5 });
+    v.tone({ f: [[0, 1150], [0.42, 210]], g: 0.32, a: 0.05, hold: 0.2, d: 0.45 });
+    tung(v, 0.42, 0.9);
+    xeng(v, 0.42, 0.4, 0.4);
+  },
+  lights(v) { // the power is back: relay, hum, "ting"
+    clack(v, 0, 520, 0.9);
+    v.tone({ at: 0.02, w: 'sawtooth', lp: [[0, 260], [0.4, 1300]], f: [[0, 55], [0.4, 220]], g: 0.85, a: 0.12, hold: 0.25, d: 0.55 });
+    v.tone({ at: 0.02, w: 'triangle', f: [[0, 220], [0.4, 880]], g: 0.24, a: 0.1, hold: 0.22, d: 0.5 });
+    for (const [i, n] of [10, 12, 15].entries()) bell(v, 0.42 + i * 0.05, degree(n), 0.32, 0.4);
+  },
+  cracker(v) { crack(v, 0, 1); },
+  clang(v) { clang(v, 0, 0.7, 0.55); },
+  squirt(v) { squirt(v, 0, 1); },
+  reel(v) { // the line flies out, the reel sings
+    v.noise({ f: [[0, 900], [0.07, 3000], [0.14, 1700]], q: 2.2, g: 0.9, a: 0.02, d: 0.15 });
+    for (let i = 0; i < 8; i++) clack(v, 0.1 + i * 0.024, 2100 + (i % 2) * 350, 0.45 - i * 0.03);
+  },
+  lick(v) { // a tongue, there and back
+    v.tone({ f: [[0, 280], [0.06, 820], [0.13, 430]], g: 0.55, a: 0.01, hold: 0.05, d: 0.14 });
+    v.noise({ f: [[0, 700], [0.06, 2100], [0.13, 1000]], q: 3, g: 1, a: 0.015, d: 0.14 });
+    bubble(v, 0.12, 480, 0.3);
+  },
+  // Shots that make a noise at one moment of their life, see CUES.
+  strike(v) { // thunder, not too close
+    v.noise({ f: [[0, 2600], [0.06, 1100]], q: 0.7, g: 1.2, d: 0.09 });
+    v.tone({ f: [[0, 150], [0.1, 58], [0.6, 40]], g: 1, d: 0.62 });
+    v.noise({ at: 0.03, type: 'lowpass', f: [[0, 1900], [0.2, 520], [0.75, 130]], g: 1.1, a: 0.01, d: 0.8, am: [9, 0.45] });
+  },
+  megasnap(v) {
+    snap(v, 0, 1);
+    v.tone({ f: [[0, 130], [0.1, 55]], g: 1, d: 0.3 });
+    clack(v, 0.09, 620, 0.5);
+    bubble(v, 0.17, 320, 0.4);
+  },
+  wave(v) { // a voice you can see
+    v.noise({ f: [[0, 380], [0.18, 1500], [0.6, 420]], q: 2, g: 1.6, a: 0.07, hold: 0.1, d: 0.62 });
+    vowel(v, 0, 0.55, 1.3, [[0, 300], [0.1, 400], [0.55, 260]], [[0, 460], [0.55, 420]], [[0, 2200], [0.55, 1500]], { fm: [[[0, 7], [0.5, 13]], 90], rough: 100 });
+    v.tone({ f: [[0, 150], [0.12, 62]], g: 0.9, d: 0.3 });
+  },
+  splash(v) {
+    v.noise({ f: [[0, 700], [0.05, 2300], [0.16, 800]], q: 1.2, g: 0.9, a: 0.01, d: 0.18 });
+    bubble(v, 0.02, 300 + Math.random() * 160, 0.6);
+  },
   // Grains repeated for as long as a long attack lasts, see LAYERS.
   steam(v) {
     v.noise({ type: 'highpass', f: 2200, g: 0.32, a: 0.12, hold: 0.12, d: 0.42 });
@@ -872,6 +1411,40 @@ const SOUNDS = {
       v.tone({ at, f: [[0, 190 - i * 20], [0.06, 72]], g: 0.9, d: 0.12 });
       v.noise({ at, f: 900, q: 1, g: 0.6, d: 0.035 });
     }
+  },
+  rain(v) {
+    v.noise({ f: 3800, q: 0.7, g: 0.34, a: 0.1, hold: 0.1, d: 0.36 });
+    for (let i = 0; i < 2; i++) bubble(v, Math.random() * 0.2, 700 + Math.random() * 600, 0.28);
+  },
+  blaze(v) {
+    v.noise({ type: 'lowpass', f: 800 + Math.random() * 400, g: 1.1, a: 0.1, hold: 0.12, d: 0.42, am: [15, 0.55] });
+    v.tone({ w: 'sawtooth', lp: 420, f: 62 + Math.random() * 12, g: 0.8, a: 0.1, hold: 0.1, d: 0.4, rough: 260 });
+    crackle(v, 0.02, 0.2, 2, 2400, 0.7);
+  },
+  gush(v) { // hot coffee, a street full of it
+    v.noise({ f: [[0, 420], [0.18, 780], [0.4, 460]], q: 1, g: 1.3, a: 0.1, hold: 0.12, d: 0.42 });
+    for (let i = 0; i < 2; i++) bubble(v, i * 0.12 + Math.random() * 0.07, 240 + Math.random() * 260, 0.5);
+  },
+  gale(v) {
+    v.noise({ f: [[0, 520], [0.25, 1050], [0.5, 560]], q: 1.8, g: 1.4, a: 0.14, hold: 0.12, d: 0.52, am: [21, 0.55] });
+    v.tone({ w: 'triangle', lp: 1400, f: [[0, 210], [0.25, 290], [0.5, 220]], g: 0.35, a: 0.12, hold: 0.12, d: 0.5, am: [21, 0.8] });
+  },
+  whirl(v) {
+    v.noise({ f: [[0, 750], [0.17, 1350], [0.34, 800]], q: 2.2, g: 1.1, a: 0.08, hold: 0.08, d: 0.36, am: [17, 0.6] });
+  },
+  moto(v) { // rush hour
+    const f = 78 + Math.random() * 40;
+    v.tone({ w: 'sawtooth', lp: 750, f: [[0, f], [0.26, f * 1.25]], g: 1, a: 0.05, hold: 0.12, d: 0.3, am: [27, 0.7] });
+    if (Math.random() < 0.38) honk(v, 0.02, 0.1, 0.24, 1);
+  },
+  gas(v) {
+    v.noise({ type: 'highpass', f: 2800, g: 0.2, a: 0.12, hold: 0.12, d: 0.44 });
+    if (Math.random() < 0.6) raspberry(v, Math.random() * 0.1, 0.13, 100 + Math.random() * 60, 0.55);
+  },
+  nag(v) { // one syllable of a very long lecture
+    const f = 260 + Math.random() * 190;
+    const to = f * (0.75 + Math.random() * 0.5);
+    vowel(v, 0, 0.115, 1.6, [[0, f], [0.115, to]], 380 + Math.random() * 480, 1000 + Math.random() * 1200, { rough: 110 });
   },
   move(v) {
     clack(v, 0, 1050, 0.6);
@@ -900,17 +1473,39 @@ const LEVELS: Record<SoundName, readonly [number, number]> = {
   skill: [0.4, 2], ult: [0.4, 3], shout: [0.4, 3], burst: [0.46, 3], tick: [0.42, 2], pass: [0.28, 2], cut: [0.46, 3],
   join: [0.37, 2], map: [0.34, 3], swap: [0.4, 3], warn: [0.34, 3], crow: [0.4, 3], reflect: [0.32, 2],
   steam: [0.26, 1], roll: [0.26, 1], flock: [0.36, 1], hooves: [0.42, 1],
+  counter: [0.44, 3], morph: [0.4, 2], charm: [0.4, 3], freeze: [0.4, 2], thaw: [0.4, 2], emote: [0.3, 1], switch: [0.4, 2],
+  heal: [0.34, 1], arrive: [0.42, 3], lights: [0.38, 3], cracker: [0.34, 0], clang: [0.36, 2], squirt: [0.34, 0], reel: [0.42, 1],
+  lick: [0.36, 0], strike: [0.42, 3], megasnap: [0.5, 3], wave: [0.36, 3], splash: [0.34, 1],
+  rain: [0.26, 1], blaze: [0.3, 1], gush: [0.28, 1], gale: [0.28, 1], whirl: [0.26, 0], moto: [0.28, 1], gas: [0.28, 0], nag: [0.24, 1],
 };
 
 /** Attacks that last: while one is on stage its grain is repeated every so many seconds. */
 const LAYERS: readonly (readonly [ShotKind, SoundName, number])[] = [
   ['beam', 'steam', 0.2], ['bigluffa', 'roll', 0.17], ['duck', 'flock', 0.11], ['buffalo', 'hooves', 0.33],
+  ['raincloud', 'rain', 0.2], ['dragon', 'blaze', 0.2], ['flood', 'gush', 0.22], ['storm', 'gale', 0.24], ['twister', 'whirl', 0.2],
+  ['scooter', 'moto', 0.16], ['stink', 'gas', 0.24], ['stinkbomb', 'gas', 0.2], ['shout', 'nag', 0.13],
 ];
+
+/** Shots that strike at a known age, in ticks: no event tells us, so we watch them. */
+const CUES: readonly (readonly [ShotKind, number, SoundName])[] = [
+  ['thunder', SHOTS.thunder.arm!, 'strike'], ['megaclaw', SHOTS.megaclaw.arm!, 'megasnap'], ['shout', 0, 'wave'], ['carp', 0, 'splash'],
+];
+const CUE_LATE = 10; // a strike older than this has been missed: stay silent
 
 // ---------------------------------------------------------------- mixer
 
 const MAX_VOICES = 24;
 const HARD_HIT = 11; // knockback from which the victim cries out
+const NEW_MATCH = 90; // the clock never runs back this many ticks within one match, not even online
+
+/** Swinging the pan (1), the rod (2) or the water pistol (3) right now? */
+const wields = (f: Fighter | undefined, weapon: number): boolean => !!f && f.act === ATTACK && moveOf(f) === WEAPONS[weapon];
+/** The two whose jab is a tongue. */
+const licks = (f: Fighter | undefined): boolean => {
+  if (!f || f.act !== ATTACK || (f.char !== 'hoang' && f.char !== 'coc')) return false;
+  const { pose } = moveOf(f);
+  return pose === 'aim' || pose === 'cross';
+};
 
 export class Mixer {
   readonly voices: Voice[] = [];
@@ -919,6 +1514,10 @@ export class Mixer {
   private readonly dest: AudioNode;
   private readonly last = new Map<string, number>();
   private readonly due = LAYERS.map(() => 0);
+  private readonly cued = new Int32Array(32); // shots that had their cue, a ring
+  private cuedAt = 0;
+  private tick = 0;
+  private dark = false;
 
   constructor(ctx: BaseAudioContext, kit: Kit, dest: AudioNode) {
     this.ctx = ctx;
@@ -934,13 +1533,26 @@ export class Mixer {
         case 'hit':
           if (!top || e.k > top.k) top = e;
           if (e.k >= HARD_HIT) this.play('yelp', e.x, { char: char(e.to) }, e.to, 0.35);
+          if (wields(s.fighters[e.by], 1)) this.play('clang', e.x, {}, e.by);
           break;
         case 'ko':
           this.play('ko', e.x);
           this.play('wail', e.x, { char: char(e.who) }, e.who);
           break;
-        case 'swing': this.play('swing', e.x, { heavy: e.heavy }, e.who); break;
-        case 'shoot': this.play('shoot', e.x, { char: char(e.who) }, e.who); break;
+        case 'swing': {
+          const f = s.fighters[e.who];
+          if (wields(f, 3)) break; // the squirt says it all
+          if (wields(f, 2)) this.play('reel', e.x, {}, e.who);
+          else if (licks(f)) this.play('lick', e.x, {}, e.who);
+          else this.play('swing', e.x, { heavy: e.heavy }, e.who);
+          break;
+        }
+        case 'shoot':
+          if (wields(s.fighters[e.who], 3)) this.play('squirt', e.x, {}, e.who);
+          else this.play('shoot', e.x, { char: char(e.who) }, e.who);
+          break;
+        case 'reflect': this.play(wields(s.fighters[e.who], 1) ? 'clang' : 'reflect', e.x, {}, e.who); break;
+        case 'emote': this.play('emote', e.x, { n: s.fighters[e.who]?.emote || 1 }, e.who); break;
         case 'pick': this.play('pick', e.x, { kind: e.kind }); break;
         case 'go': this.play('go'); break;
         // The last KO falls in the same tick: let the whistle finish first.
@@ -950,20 +1562,37 @@ export class Mixer {
           this.play('ult', e.x);
           this.play('shout', e.x, { char: e.char }, e.who);
           break;
-        case 'burst': this.play('burst', e.x, { shot: e.kind }); break;
+        case 'burst':
+          if (e.kind === 'cracker') this.play('cracker', e.x);
+          else this.play('burst', e.x, { shot: e.kind });
+          break;
         case 'tick': this.play('tick', e.x, { left: (s.fighters[e.who]?.bombT ?? 0) / BOMB_TICKS }, e.who); break;
-        case 'warn': this.play('warn', -700 * e.dir, { wind: e.what === 'wind' }); break;
-        case 'map': case 'cut': case 'join': case 'swap': this.play(e.t); break;
-        case 'counter': case 'morph': case 'charm': case 'freeze': case 'thaw': case 'emote': case 'switch': case 'heal': case 'arrive': break; // sounds to come
+        case 'warn': this.play('warn', e.what === 'buffalo' || e.what === 'wind' ? -700 * e.dir : 0, { what: e.what }); break;
+        case 'map': case 'cut': case 'join': case 'swap': case 'arrive': this.play(e.t); break;
         default: this.play(e.t, e.x, {}, 'who' in e ? e.who : 0);
       }
     }
     if (top) this.play('hit', top.x, { k: top.k });
   }
 
-  /** Called every frame: keeps the rumble of long attacks going. */
+  /** Called every frame: what no event announces. Rumble of long attacks, late strikes, the light coming back. */
   layers(s: State): void {
     const t = this.ctx.currentTime;
+    const same = s.tick > this.tick - NEW_MATCH;
+    this.tick = s.tick;
+    if (!same) this.cued.fill(0);
+    if (this.dark && same && s.darkT <= 0) this.play('lights');
+    this.dark = s.darkT > 0;
+
+    for (let n = 0; n < s.shots.length; n++) {
+      const o = s.shots[n]!;
+      for (let i = 0; i < CUES.length; i++) {
+        const [kind, age, name] = CUES[i]!;
+        if (o.kind !== kind || o.age < age || o.age > age + CUE_LATE || this.cued.includes(o.id)) continue;
+        this.cued[this.cuedAt++ % this.cued.length] = o.id;
+        this.play(name, o.x);
+      }
+    }
     for (let i = 0; i < LAYERS.length; i++) {
       if (t < this.due[i]!) continue;
       const [kind, name, every] = LAYERS[i]!;
@@ -1034,7 +1663,7 @@ export function buildMaster(ctx: BaseAudioContext, dest: AudioNode): GainNode {
 
 // ---------------------------------------------------------------- music
 
-type Lead = 'string' | 'flute' | 'bau' | 'box' | 'horn';
+type Lead = 'string' | 'flute' | 'bau' | 'box' | 'horn' | 'moon' | 'piano' | 'bamboo' | 'tuba';
 export interface Part {
   lead: string; // scale degrees in eighths, 0-9 a-f, '.' rests
   chords: string; // one letter per bar, see Song.harmony
@@ -1044,6 +1673,7 @@ export interface Part {
 export interface Song {
   bpm: number;
   scale: readonly number[]; // semitones above D
+  shift?: number; // the whole song this many semitones up or down
   groove: readonly number[]; // delay of each sixteenth of a beat, in sixteenths
   harmony: Readonly<Record<string, readonly [root: number, fifth: number, a: number, b: number]>>; // degrees
   lead: Lead;
@@ -1053,7 +1683,7 @@ export interface Song {
   comp: string; // eighths: chord hits
   parts: Part[]; // four bars of 4/4 each
 }
-export type SongName = 'menu' | 'fight' | 'sunset' | 'night' | 'party';
+export type SongName = 'menu' | 'fight' | 'sunset' | 'night' | 'party' | 'market' | 'roofs' | 'terraces' | 'cave' | 'boss';
 
 const DRUM_A = 'T..cT.c.t.T.c.c. T..cT.c.T.T.c... T..cT.c.t.T.c.c. T.T.c.ccT.T.x...';
 const DRUM_B = 'T.....c.T.....c. T.....c.T..tT.c. T.....c.T.....c. T.c.T.c.T.T.cccc';
@@ -1064,6 +1694,17 @@ const MOON_A = 'k.h.c.h.k.khc.h. k.h.c.h.k.k.c.hh k.h.c.h.k.khc.h. k.h.c.hhk.k.c
 const MOON_B = 'k..hk..hk.h.c.h. k..hk..hk.h.c.hh k..hk..hk.h.c.h. k.k.c.k.t.t.t.x.';
 const QUAY_A = 'K.h.S.h.K.h.S.hh K.h.S.h.K.hhS.h. K.h.S.h.K.h.S.hh K.h.S.h.K.S.e...';
 const QUAY_B = 'K.h.K.h.K.h.K.h. K.h.K.h.K.h.K.hh K.h.S.h.K.h.S.h. S.S.S.S.SSSSe...';
+
+const BOAT_A = 'k.w.c.b.k.kbc.w. k.w.c.b.k.kbc.ww k.w.c.b.k.kbc.w. k.w.c.bbt.t.c.ww';
+const BOAT_B = 'k.p.c.p.kpp.c.p. k.p.c.p.kpp.c.ww k.p.c.p.kpp.c.p. t.p.c.p.t.t.wwx.';
+const DUSK_A = 'k.hhs.hk..khs.hh k.hhs.hk..khs.h. k.hhs.hk..khs.hh k.hhs.hkk.h.s.ss';
+const DUSK_B = 'k..hs..hk.k.s.h. k..hs..hk.k.s.hh k..hs..hk.k.s.h. k.k.s.k.t.t.s.x.';
+const HILL_A = 'T.w.t.wwT.w.t.w. T.w.t.wwT.t.t.ww T.w.t.wwT.w.t.w. T.w.t.wwT.t.T.x.';
+const HILL_B = 'T..tw.t.T..tw.t. T..tw.t.T.t.w.ww T..tw.t.T..tw.t. T.T.w.t.T.T.x.ww';
+const FROST_A = 'k.i.s.i.k.kis.i. k.i.s.i.k.kis.ii k.i.s.i.k.kis.i. k.i.s.i.k.k.sii.';
+const FROST_B = 'k..is..ik.i.s.i. k..is..ik.i.s.ii k..is..ik.i.s.i. k.k.s.i.t.t.s.x.';
+const WAR_A = 'T.tcT.t.T.tcT.cc T.tcT.t.T.tcTTx. T.tcT.t.T.tcT.cc T.T.T.T.TTTTx...';
+const WAR_B = 'T.....t.T...t.t. T.....t.T.T.t.cc T.....t.T...t.t. TTc.TTc.T.T.x.cc';
 
 const BAC: Song['harmony'] = { D: [0, 3, 3, 5], E: [1, 4, 2, 4], G: [2, 5, 4, 5], A: [3, 6, 3, 6] };
 
@@ -1134,6 +1775,76 @@ export const SONGS: Record<SongName, Song> = {
       { lead: 'a.8.7.8. 5.7.8... 9.8.6.8. 7.6.5...', chords: 'DBED', drum: QUAY_B, by: 'box' },
     ],
   },
+  // Floating market: đàn kìm on a boat, a wooden song lang, somebody's engine, everybody bargaining.
+  market: {
+    bpm: 112, scale: [0, 2, 4, 7, 9], shift: -2, groove: [0, 0.22, 0.3, 0.26],
+    harmony: { D: [0, 3, 3, 5], B: [4, 7, 5, 7], E: [1, 4, 4, 6], A: [3, 6, 3, 6] },
+    lead: 'moon', mix: [0.5, 0.36, 0.14, 0.6], bass: 'r..f.r.o', long: false, comp: '..h..h.h',
+    parts: [
+      { lead: '3.5.7.65 4.5.4... 4.6.5.43 3.4.3...', chords: 'DBEA', drum: BOAT_A },
+      { lead: '3.5.7.65 7.8.7... 6.76.54. 5.....34', chords: 'DBED', drum: BOAT_A },
+      { lead: '7...8.7. 5...3... 6...7.6. 4..3....', chords: 'BDEA', drum: BOAT_B, by: 'flute' },
+      { lead: '55.7.5.. 44.5.4.. 66.7.64. 3.34.56.', chords: 'DBEA', drum: BOAT_B },
+      { lead: '9...8.7. 8..7.5.. 6.7.6.4. 5......5', chords: 'BDED', drum: BOAT_A, by: 'bau' },
+      { lead: '8.7.5.7. 6.5.4.5. 4.5.6.4. 5.5.5...', chords: 'DBED', drum: BOAT_A },
+    ],
+  },
+  // Rooftops at dusk: laundry, antennas, fingers snapping. The minor sixth keeps it cool.
+  roofs: {
+    bpm: 108, scale: [0, 3, 5, 7, 9], shift: 2, groove: [0, 0.34, 0.06, 0.34],
+    harmony: { D: [0, 3, 4, 6], G: [2, 5, 4, 6], F: [1, 3, 3, 5], A: [3, 5, 5, 7] },
+    lead: 'piano', mix: [0.5, 0.42, 0.13, 0.62], bass: 'r..rf..o', long: false, comp: '...h..h.',
+    parts: [
+      { lead: '..8.7.6. 7..6.5.. ..5.6.7. 5.......', chords: 'DGDG', drum: DUSK_A },
+      { lead: '..8.9.8. 7..6.5.3 ..5.6.5. 3.......', chords: 'DGFA', drum: DUSK_A },
+      { lead: 'a.....9. 8...7... 6.....7. 5.......', chords: 'DGFA', drum: DUSK_B, by: 'bau' },
+      { lead: '5.5.6.55 ..7.6.5. 5.5.6.78 ..7.6...', chords: 'DGDG', drum: DUSK_A, by: 'string' },
+      { lead: '8..8..7. 9..8..7. 6..6..5. 7..6..5.', chords: 'DGFA', drum: DUSK_B },
+      { lead: '3.5.6.5. 7.6.5.6. 8.7.6.7. 5...3...', chords: 'DGFA', drum: DUSK_A, by: 'flute' },
+    ],
+  },
+  // Rice terraces: a flute calls across the valley, a bamboo xylophone answers. Open fifths, no third.
+  terraces: {
+    bpm: 124, scale: [0, 2, 5, 7, 10], shift: 3, groove: [0, 0.1, 0, 0.1],
+    harmony: { D: [0, 3, 3, 5], C: [4, 7, 5, 7], G: [2, 5, 3, 5], A: [3, 6, 4, 6] },
+    lead: 'flute', mix: [0.5, 0.36, 0.15, 0.58], bass: 'r.r.f.ro', long: false, comp: '.h.h..h.',
+    parts: [
+      { lead: '5.8.a.8. 9.8.7... 7.8.7.6. 5......5', chords: 'DCGD', drum: HILL_A },
+      { lead: '5.8.a.b. a.9.8... 7.8.9.7. 8.......', chords: 'DCGA', drum: HILL_A },
+      { lead: '58785878 47574757 25752575 3.5.8.a.', chords: 'DCGA', drum: HILL_B, by: 'bamboo' },
+      { lead: 'b...a.8. a...8.7. 9.8.7.6. 5......5', chords: 'GDCD', drum: HILL_B },
+      { lead: '7.7.8.7. 5.3.5... 4.5.7.5. 6.5.3...', chords: 'GDCA', drum: HILL_A, by: 'string' },
+      { lead: '9.9.8.7. 8.7.5... 6.6.7.8. a.......', chords: 'CGAD', drum: HILL_B },
+    ],
+  },
+  // Ice cream cave: a music box somebody left in the freezer. Major seventh, always about to melt.
+  cave: {
+    bpm: 114, scale: [0, 2, 4, 7, 11], shift: -3, groove: [0, 0.06, 0, 0.06],
+    harmony: { D: [0, 3, 4, 7], F: [2, 4, 3, 6], E: [1, 3, 3, 5], A: [3, 6, 4, 6] },
+    lead: 'box', mix: [0.5, 0.38, 0.14, 0.6], bass: 'r..r.rf.', long: false, comp: '.h.hh.h.',
+    parts: [
+      { lead: '7..8..9. 8..7.... 6..7..8. 6..4....', chords: 'DFEA', drum: FROST_A },
+      { lead: '7..8..9. a..9.8.. 6..8..6. 5.......', chords: 'DFED', drum: FROST_A },
+      { lead: '7.....6. 4...3... 5.6.7.6. 3.......', chords: 'DFEA', drum: FROST_B, by: 'flute' },
+      { lead: '5.7.8.7. 4.7.8.7. 3.6.8.6. 4.6.8.9.', chords: 'DFEA', drum: FROST_A },
+      { lead: 'a..9..8. 9..8..7. 8..7..6. 7..6..4.', chords: 'DFEA', drum: FROST_B },
+      { lead: '5.4.5.7. 8.7.4... 6.5.6.8. 4...6...', chords: 'DFEA', drum: FROST_A, by: 'piano' },
+    ],
+  },
+  // Somebody enormous. War drums, the tuba tiptoes in his boots, half a tone above home hurts.
+  boss: {
+    bpm: 134, scale: [0, 1, 5, 7, 8], groove: [0, 0.06, 0, 0.06],
+    harmony: { D: [0, 3, 3, 5], E: [1, 4, 2, 4], G: [2, 5, 4, 5], B: [4, 5, 5, 7], A: [3, 6, 5, 6] },
+    lead: 'tuba', mix: [0.5, 0.36, 0.13, 0.62], bass: 'rrfrrrof', long: false, comp: '..h..h.h',
+    parts: [
+      { lead: '5.5.6.5. 4.3.5... 6.6.7.6. 5.4.3...', chords: 'DDED', drum: WAR_A },
+      { lead: '5.5.6.5. 7.6.5... 9.8.7.6. 8.......', chords: 'DDEA', drum: WAR_A },
+      { lead: '50535053 61646164 50535053 3.4.5.68', chords: 'DEDA', drum: WAR_B, by: 'string' },
+      { lead: 'a...9... 7...6... 8...7.6. 5..6..8.', chords: 'GEDA', drum: WAR_B, by: 'bau' },
+      { lead: '5..5..55 6..6..66 5..5..55 8.7.6.4.', chords: 'DEDA', drum: WAR_A },
+      { lead: '7.8.9.8. 7.6.4.6. 5.6.7.6. 5.......', chords: 'GEBD', drum: WAR_A, by: 'horn' },
+    ],
+  },
 };
 
 for (const song of Object.values(SONGS)) {
@@ -1168,6 +1879,25 @@ const LEADS: Record<Lead, (v: Voice, f: number, d: number, gap: number, from: nu
     v.tone({ w: 'reed', lp: [[0, 2600], [d * 0.8, 1100]], f: [[0, f * 0.94], [0.03, f]], g: 0.75, a: 0.006, hold: d * 0.25, d: d * 0.85 });
     v.pluck({ f: f * 2, g: 0.2, d: 0.2 });
   },
+  // Moon lute: short round notes, long ones are struck again.
+  moon(v, f, d, gap) {
+    const again = gap > 2 ? d * 0.42 : 0;
+    for (const at of again ? [0, again] : [0]) {
+      v.pluck({ at, f, g: at ? 0.55 : 0.95, d: Math.min(d - at, 0.42), bend: !at && gap > 1 && Math.random() < 0.25 ? 0.891 : undefined });
+      v.tone({ at, w: 'triangle', lp: 1500, f, g: at ? 0.16 : 0.28, d: Math.min(d - at, 0.26) });
+    }
+  },
+  // Electric piano, slightly seasick.
+  piano(v, f, d) {
+    v.tone({ f, g: 0.5, a: 0.004, d: d + 0.2, am: [4.8, 0.3] });
+    v.tone({ f: f * 2, g: 0.13, d: d * 0.6 });
+    v.tone({ f: f * 7, g: 0.05, d: 0.07 });
+  },
+  bamboo(v, f, d) { tok(v, 0, f, 0.62, Math.min(d, 0.24)); },
+  tuba(v, f, d) {
+    v.tone({ w: 'reed', lp: [[0, 1500], [d * 0.8, 500]], f: [[0, f * 0.47], [0.04, f * 0.5]], g: 1, a: 0.01, hold: d * 0.3, d: d * 0.85, rough: 25 });
+    v.tone({ w: 'triangle', f: f * 0.5, g: 0.3, a: 0.01, hold: d * 0.2, d: d * 0.7 });
+  },
 };
 
 const DRUMS: Record<string, (v: Voice) => void> = {
@@ -1179,6 +1909,15 @@ const DRUMS: Record<string, (v: Voice) => void> = {
   b: (v) => v.noise({ f: 5200, q: 1.2, g: 0.16, a: 0.03, d: 0.09 }), // brush
   h: (v) => v.noise({ type: 'highpass', f: 6500, g: 0.09, d: 0.035 }), // hat
   k: (v) => v.tone({ f: [[0, 130], [0.05, 58]], g: 0.55, d: 0.16 }), // soft kick
+  s: (v) => { // fingers snapping
+    v.noise({ f: 2100, q: 2.6, g: 0.5, d: 0.055 });
+    v.tone({ f: [[0, 1500], [0.02, 1150]], g: 0.08, d: 0.03 });
+  },
+  p: (v) => { // the engine of a sampan
+    v.tone({ f: [[0, 135], [0.04, 82]], g: 0.26, d: 0.07 });
+    v.noise({ f: 700, q: 1.2, g: 0.16, d: 0.03 });
+  },
+  i: (v) => glass(v, 0, 4200, 0.05, 0.07), // ice
   K: kick,
   S(v) { // kick and claps
     kick(v);
@@ -1208,7 +1947,7 @@ export function playStep(
   const [lead, bass, comp, drum] = song.mix;
   const t = time + song.groove[step % 4]! * len;
   const [root, fifth, a, b] = song.harmony[part.chords[at >> 4]!]!;
-  const note = (n: number, base = 62) => degree(n, base, song.scale);
+  const note = (n: number, base = 62) => degree(n, base + (song.shift ?? 0), song.scale);
   const voice = (g: number, pan?: number) => {
     const v = new Voice(ctx, kit, dest, t, g * (0.88 + Math.random() * 0.12), pan);
     v.pitch = pitch;
@@ -1298,7 +2037,7 @@ function buildRig(): Rig {
   return { ctx, kit, master, game, tune, fx: new Mixer(ctx, kit, game), menu: new Mixer(ctx, kit, bus()) };
 }
 
-const MAP_SONGS: readonly SongName[] = ['fight', 'sunset', 'night']; // by State.map
+const MAP_SONGS: readonly SongName[] = ['fight', 'sunset', 'night', 'market', 'roofs', 'terraces', 'cave']; // by arena
 const PARTY_MIN = 6000; // ms
 
 export function createAudio(): GameAudio {
@@ -1313,7 +2052,7 @@ export function createAudio(): GameAudio {
   // The song that is, with its own fader so that songs can cross-fade.
   let deck: { name: SongName; fader: GainNode } | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
-  const place: Record<SongName, number> = { menu: 0, fight: 0, sunset: 0, night: 0, party: 0 }; // sixteenth reached
+  const place = Object.fromEntries(Object.keys(SONGS).map((name) => [name, 0])) as Record<SongName, number>; // sixteenth reached
   let next = 0; // when the next sixteenth is due
   let tempo = 1;
   let pitch = 1;
@@ -1433,6 +2172,7 @@ export function createAudio(): GameAudio {
         else if (has(ev, 'ult')) duck(0.25, 0.7);
         else if (has(ev, 'ko')) duck(0.35, 0.9);
         else if (has(ev, 'crow')) duck(0.35, 1);
+        else if (ev.some((e) => e.t === 'warn' && e.what === 'dark')) duck(0.1, 1.3); // the band is plugged in too
       } catch (e) {
         console.warn('sound', e); // a missing sound must not stop the match
       }
@@ -1448,7 +2188,7 @@ export function createAudio(): GameAudio {
     music(m) {
       if (m === mode) return;
       mode = m;
-      want = m === 'none' ? null : m;
+      want = m === 'menu' ? m : null; // in a fight the arena decides: see follow
       drag = rush = false;
       tempo = pitch = 1;
       partyUntil = 0;
@@ -1463,9 +2203,15 @@ export function createAudio(): GameAudio {
       if (mode !== 'fight') return;
       const now = performance.now();
       let party = s.partyT > 0;
-      for (let i = 0; i < s.fighters.length; i++) if (s.fighters[i]!.danceT > 0) party = true;
+      let boss = false;
+      for (let i = 0; i < s.fighters.length; i++) {
+        if (s.fighters[i]!.danceT > 0) party = true;
+        if (s.fighters[i]!.boss > 0) boss = true;
+      }
       if (party && want !== 'party') partyUntil = now + PARTY_MIN;
-      want = party || now < partyUntil ? 'party' : MAP_SONGS[s.map] ?? 'fight';
+      const first = !want;
+      want = party || now < partyUntil ? 'party' : boss ? 'boss' : MAP_SONGS[arena(s)] ?? 'fight';
+      if (first) sync();
       drag = s.dragT > 0;
       rush = s.partyT > 0;
       if (rig && on && !paused && rig.ctx.state === 'running') rig.fx.layers(s);

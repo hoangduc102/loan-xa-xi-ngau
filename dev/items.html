@@ -4,7 +4,7 @@
 <title>Vật phẩm mới</title>
 <body style="margin:0;background:#d9f1f8;font:14px sans-serif;color:#4A2A57">
 <script type="module">
-// Contact sheets: /dev/items.html?only=items|icons|status|events|screen|bench&k=1 (default: all but bench)
+// Contact sheets: /dev/items.html?only=items|icons|weapons|crates|status|events|screen|bench&k=1&kinds=21,22 (default: all but bench)
 import '@fontsource/coiny/latin-400.css';
 import '@fontsource/coiny/vietnamese-400.css';
 import '@fontsource/mali/latin-700.css';
@@ -14,10 +14,12 @@ import {
   BAND_TICKS, BOMB_TICKS, DANCE_TICKS, DRAG_TICKS, ITEM_NAMES, MAGNET_TICKS, MIRROR_TICKS, MIX_TICKS, OIL_TICKS, PARTY_TICKS,
   SPLIT_TICKS, SWAP_TICKS, TINY_TICKS, WIND_TICKS,
 } from '../src/game/data.ts';
-import { drawItem, drawHammer } from '../src/render/props.ts';
+import { drawCrate, drawItem } from '../src/render/props.ts';
+import { WEAPON_ICONS, drawWeapon } from '../src/render/weapons.ts';
 import { drawFighter } from '../src/render/fighter.ts';
 import { drawNewItem, newItemIcon, warmItems } from '../src/render/items-new.ts';
 import { createItemFx } from '../src/render/item-fx.ts';
+import { createWorld } from '../src/render/three/world.ts';
 
 const query = new URLSearchParams(location.search);
 const only = query.get('only');
@@ -56,7 +58,7 @@ function sheet(title, cells, cols, cw, ch, k, bg = '#d9f1f8') {
   });
 }
 
-const KINDS = Array.from({ length: 16 }, (_, i) => i + 5);
+const KINDS = query.get('kinds')?.split(',').map(Number) ?? Array.from({ length: 26 }, (_, i) => i + 5);
 const fresh = (a = 'meo', b = 'vit', map = 0) => {
   const s = createState([{ char: a, team: 0 }, { char: b, team: 1 }], 1, map);
   s.phase = 1;
@@ -71,7 +73,7 @@ function slabs(g, s) {
   g.fillStyle = '#FFDD6B';
   for (const p of s.plats) if (p.h) g.fillRect(p.x0, p.y + 34, p.x1 - p.x0, 30);
 }
-const look = { t: 0.4, sub: 0, won: false, hat: 0, weapon: (g, k, t) => drawHammer(g, t) };
+const look = { t: 0.4, sub: 0, won: false, hat: 0, weapon: drawWeapon };
 
 /** World scene: state, fighters and both fx layers. */
 function scene(g, s, fx, t, x, y, zoom, w, h) {
@@ -97,14 +99,15 @@ function drawAll() {
   const fx = createItemFx();
 
   if (show('items')) {
-    const cell = (kind, more = {}) => (g) => {
+    const cell = (kind, more = {}, t = 0.62) => (g) => {
       g.fillStyle = '#8FD06A';
       g.fillRect(15, 100, 90, 6);
       const it = { id: 1, kind, x: 60, y: 100, vx: 0, vy: 0, on: 0, age: 100, ...more };
-      (kind < 5 ? drawItem : drawNewItem)(g, it, 0.62);
+      (kind < 5 ? drawItem : drawNewItem)(g, it, t);
     };
     sheet('Vật phẩm 2x', [
       ...KINDS.map((k) => [k + ' ' + ITEM_NAMES[k], cell(k)]),
+      ...(query.has('kinds') ? [0.9, 1.7, 2.4].flatMap((t) => KINDS.map((k) => ['t = ' + t, cell(k, {}, t)])) : []),
       ['cũ: trà sữa', cell(1)], ['cũ: bánh bao', cell(3)], ['mới bật ra', cell(9, { age: 5, on: -1, y: 70, vx: 1 })], ['sắp hết giờ', cell(12, { age: 610 })],
     ], 7, 120, 112, 2);
   }
@@ -112,17 +115,27 @@ function drawAll() {
   if (show('icons')) {
     sheet('Icon HUD 40 px', [['', (g) => KINDS.forEach((k, i) => {
       g.save();
-      g.translate(34 + i * 50, 32);
+      g.translate(34 + (i % 16) * 50, 32 + Math.floor(i / 16) * 50);
       newItemIcon(g, k, 40);
       g.restore();
-    })]], 1, 830, 62, 1 / K);
+    })]], 1, 830, 112, 1 / K);
     sheet('Icon 40 px trên nền tối, 26 px', [['', (g) => KINDS.forEach((k, i) => {
       g.save();
-      g.translate(34 + i * 50, 32);
+      g.translate(34 + (i % 16) * 50, 32 + Math.floor(i / 16) * 50);
       newItemIcon(g, k, i % 2 ? 26 : 40);
       g.restore();
-    })]], 1, 830, 62, 1 / K, '#6B4FA3');
+    })]], 1, 830, 112, 1 / K, '#6B4FA3');
   }
+
+  if (show('weapons')) {
+    sheet('Vũ khí trong tay', [0, 1, 2, 3].flatMap((k) => [['nghỉ', 0.35], ['vung', -1.2], ['đánh', k === 3 ? 1.47 : 2.07], ['quay trái', 0.35, -1]].map(([name, a, side = 1]) =>
+      [name, (g) => { g.translate(130, 130); g.scale(side, 1); g.rotate(a); drawWeapon(g, k, 0.3); }])), 4, 260, 210, 1);
+    const row = document.createElement('div');
+    row.innerHTML = [30, 48, 96].map((s) => WEAPON_ICONS.map((i) => `<svg viewBox="0 0 48 48" width="${s}" height="${s}" style="margin:6px">${i}</svg>`).join('')).join('');
+    document.body.append(row);
+  }
+
+  if (show('crates')) crates();
 
   const status = (set, t = 0.55, x = -130, y = -80, zoom = 1, chars = []) => (g, w, h) => {
     const s = fresh(...chars);
@@ -211,6 +224,43 @@ function drawAll() {
   }
 
   if (show('bench')) bench(fx);
+}
+
+/** The three kinds of crate, flat and in the real 3D world, falling, lying there and running. */
+function crates() {
+  const c = (kind, more = {}) => ({ id: 3 + kind, kind, x: 0, y: 0, vy: 0, on: 0, age: 200, ...more });
+  sheet('Thùng, bản phẳng', [0, 1, 2].flatMap((kind) => [
+    ['rơi', (g) => { g.translate(100, 190); drawCrate(g, c(kind, { on: -1 }), 0.7); }],
+    ['nằm', (g) => { g.translate(100, 190); drawCrate(g, c(kind), 1.05); }],
+    ...(kind === 2 ? [0, 1, 2, 3, 4, 5].map((i) => ['chạy ' + i, (g) => {
+      const o = c(kind, { id: 90 + i });
+      const dir = i < 4 ? 1 : -1;
+      g.save(); g.globalAlpha = 0;
+      for (let n = 0; n < 12 + i * 2; n++) { o.x += 5 * dir; drawCrate(g, o, 1 + n / 60); }
+      g.restore();
+      g.translate(100 - o.x, 190); drawCrate(g, o, 1 + (12 + i * 2) / 60);
+    }]) : []),
+  ]), 5, 200, 210, 1);
+  const s = fresh();
+  s.fighters = [];
+  s.crates = [0, 1, 2].flatMap((kind) => [c(kind, { x: -330 + kind * 130, y: 0, id: 10 + kind }), c(kind, { x: -330 + kind * 130, y: -150, on: -1, id: 20 + kind })]);
+  s.crates.push(c(2, { x: 120, y: 0, id: 30 }), c(2, { x: 330, y: 0, id: 31 }));
+  s.crates = s.crates.slice(0, 8);
+  const [W, H] = [1500, 640];
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  document.body.append('Thùng, bản 3D', canvas);
+  const world = createWorld(canvas);
+  world.resize(W, H, 1);
+  // The last two run away from the middle; the drawing buffer is copied at once because it is cleared afterwards.
+  for (let n = 0; n < 40; n++) {
+    s.crates[6].x += 4 * (n % 2); s.crates[7].x -= 4 * (n % 2);
+    world.render({ x: 0, y: -110, zoom: 1.6 }, s, 3 + n / 120);
+  }
+  const copy = document.createElement('canvas');
+  copy.width = W; copy.height = H;
+  copy.getContext('2d').drawImage(canvas, 0, 0);
+  canvas.replaceWith(copy);
 }
 
 /** Milliseconds of script per frame for each load. */

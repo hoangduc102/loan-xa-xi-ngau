@@ -1,4 +1,4 @@
-import { ATK, DODGE, DOWN, JUMP, LEFT, RIGHT, SKILL, SPC, ULT, UP } from './game/types.ts';
+import { ATK, DODGE, DOWN, EMOTE_SHIFT, JUMP, LEFT, RIGHT, SKILL, SPC, ULT, UP } from './game/types.ts';
 
 // Physical key codes, so the layout and Vietnamese input methods do not matter.
 const KEYS: Record<string, number> = {
@@ -21,6 +21,8 @@ export interface Input {
   active: boolean;
   /** Everything held on the touch controls right now. */
   touch(bits: number): void;
+  /** Says something: emote 1 to 6. */
+  emote(n: number): void;
 }
 
 export function createInput(onKey: (code: string) => boolean): Input {
@@ -28,6 +30,8 @@ export function createInput(onKey: (code: string) => boolean): Input {
   let tapped = 0;
   let active = false;
   let thumbs = 0;
+  let saying = 0;
+  let ticks = 0; // a few ticks long, so that a lost packet does not swallow it
 
   const input: Input = {
     get active() { return active; },
@@ -44,7 +48,11 @@ export function createInput(onKey: (code: string) => boolean): Input {
       for (const code of down) held |= KEYS[code]!;
       // Opposite directions cancel out.
       if ((held & (LEFT | RIGHT)) === (LEFT | RIGHT)) held &= ~(LEFT | RIGHT);
-      return held;
+      return ticks-- > 0 ? held | (saying << EMOTE_SHIFT) : held;
+    },
+    emote(n) {
+      saying = n;
+      ticks = 4;
     },
     touch(bits) {
       if (active) tapped |= bits & ~thumbs; // a quick tap counts even between two ticks

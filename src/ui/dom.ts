@@ -1,5 +1,7 @@
-// Building blocks of the DOM screens: element helpers, icons and the sticker lettering.
+// Building blocks of the DOM screens: element helpers, icons, painted signs and dice.
 
+import '@fontsource/bungee/latin-400.css';
+import '@fontsource/bungee/vietnamese-400.css';
 import '@fontsource/coiny/latin-400.css';
 import '@fontsource/coiny/vietnamese-400.css';
 import '@fontsource/mali/latin-500.css';
@@ -42,12 +44,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-/**
- * Text for elements set in Coiny. Its V is drawn just like its U ("Uịt Nón"), so that one
- * letter is borrowed from Mali and fattened in CSS.
- */
+/** Sets a text only when it changed: most of this runs every frame. */
 export function say(e: HTMLElement, text: string): void {
-  e.replaceChildren(...text.split(/(V)/).filter(Boolean).map((part) => (part === 'V' ? h('span', 'v', part) : part)));
+  if (e.textContent !== text) e.textContent = text;
 }
 
 /** Trusted, constant markup only. */
@@ -76,123 +75,58 @@ export const ICONS = {
   sound: `<path d="M6 18.500h8.500L25 9v30L14.500 29.500H6Z" fill="${C.mung}" ${INK}/>
     <path class="on" d="M32 17.500c3.500 4 3.500 9 0 13M37.500 11.500c7 7 7 18 0 25" fill="none" ${INK}/>
     <path class="off" d="M32.500 18.500l11 11M43.500 18.500l-11 11" fill="none" ${INK}/>`,
+  charm: `<rect x="13" y="10" width="22" height="30" rx="4" fill="${C.red}" ${INK}/><path d="M19 20h10M19 28h10" fill="none" stroke="${C.mung}" stroke-width="4" stroke-linecap="round"/><path d="M18 10c0-7 12-7 12 0" fill="none" ${INK}/>`,
+  guard: `<path d="M24 5l16 6c0 16-5 26-16 32C13 37 8 27 8 11Z" fill="${C.orange}" ${INK}/><path d="M24 12v24M15 20h18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`,
+  lock: `<rect x="10" y="21" width="28" height="21" rx="5" fill="${C.mung}" ${INK}/><path d="M16 21v-6c0-10 16-10 16 0v6" fill="none" ${INK}/>`,
+  talk: `<path d="M7 9h34v23H25l-9 9v-9H7Z" fill="#fff" ${INK}/><path d="M16 18v4M32 18v4M17 26c4 3 10 3 14 0" fill="none" stroke="${C.ink}" stroke-width="3.6" stroke-linecap="round"/>`,
   cross: `<path d="M14 14l20 20M34 14l-20 20" fill="none" ${INK} style="stroke-width:7"/>`,
   pencil: `<path d="M8 40l3-11L32 8c2-2 5-2 7 0l1 1c2 2 2 5 0 7L19 37Z" fill="${C.mung}" ${INK}/><path d="M28 12l8 8" fill="none" ${INK}/>`,
 } as const;
 
-// ---------------------------------------------------------------- sticker lettering
+// ---------------------------------------------------------------- painted signs
 
-const NS = 'http://www.w3.org/2000/svg';
-
-function s(tag: string, attrs: Record<string, string | number>, kids: readonly Node[] = []): SVGElement {
-  const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, String(attrs[k]));
-  e.append(...kids);
-  return e;
+/** A headline the way sign painters do it: solid letters with a thick block shadow, one line per text. */
+export function sign(lines: readonly string[], cls = ''): HTMLElement {
+  return h('div', `sign ${cls}`, lines.map((text) => h('span', '', text)), { 'aria-hidden': 'true' });
 }
 
-const PIPS: Record<number, readonly (readonly [number, number])[]> = {
-  1: [[0, 0]],
-  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
-};
+/** Middle of each pip on a 3 x 3 grid, by face. */
+const PIPS: readonly (readonly number[])[] = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+/** On a real xí ngầu the 1 and the 4 are red. */
+const isRed = (face: number): boolean => face === 1 || face === 4;
 
-export interface Line {
-  text: string;
-  fill: string;
-  size?: number; // 1 = 100 units
-  dx?: number; // indent
-  mid?: boolean; // indent further if that is what it takes to sit under a long line
-}
+const dieBody = (x: number, y: number, a: number): string => `<rect x="${x}" y="${y + a * 0.13}" width="${a}" height="${a}" rx="${a * 0.2}" fill="#D9BE8E" stroke="${C.ink}" stroke-width="${a * 0.055}"/>
+  <rect x="${x}" y="${y}" width="${a}" height="${a}" rx="${a * 0.2}" fill="#FFFDF6" stroke="${C.ink}" stroke-width="${a * 0.055}"/>`;
 
-let ruler: CanvasRenderingContext2D | null = null;
-
-/** Player names may hold emoji and loose accents; those must not be torn apart. */
-const segments = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('vi') : null;
-const graphemes = (text: string): string[] =>
-  segments ? Array.from(segments.segment(text), (x) => x.segment) : Array.from(text.normalize('NFC'));
-
-/**
- * Chunky tilted letters as one die-cut sticker. The heavy-tone dot of Vietnamese letters
- * (ạ, ậ, ...) is a tiny dice; as on the real xí ngầu, faces 1 and 4 have red pips.
- */
-export function lettering(lines: readonly Line[], pitch = 100, lip: string = C.ink): SVGElement {
-  ruler ??= document.createElement('canvas').getContext('2d')!;
-  const measure = (t: string): number => {
-    let w = 0;
-    for (const part of t.split(/(V)/)) {
-      ruler!.font = part === 'V' ? '700 100px Mali' : '100px Coiny';
-      w += ruler!.measureText(part).width;
-    }
-    return w;
-  };
-  const TILT = [-6, 4, -3, 6, -5, 3, -4, 5];
-  const RISE = [0, -4, 3, -2, 4, -3, 2];
-  const passes = [0, 1, 2].map(() => [] as SVGElement[]); // lip, white border, ink and colour
-  const dice: SVGElement[] = []; // on top of everything, they may lean on the line below
-  let n = 0;
-  let right = 0;
-  let faces = 0;
-  let y = 0;
-  const widest = Math.max(...lines.map((l) => measure(l.text) * (l.size ?? 1)));
-  lines.forEach(({ text, fill, size = 1, dx = 0, mid }, row) => {
-    if (mid) dx = Math.max(dx, (widest - measure(text) * size) / 2);
-    if (row > 0) y += pitch * size;
-    let x1 = 0;
-    let before = '';
-    for (const letter of graphemes(text)) {
-      const x0 = x1;
-      before += letter;
-      x1 = measure(before);
-      const w = x1 - x0;
-      right = Math.max(right, dx + (x0 + w) * size);
-      if (letter === ' ') continue;
-      const parts = letter.normalize('NFD');
-      const dotted = parts.includes('\u0323');
-      const glyph = parts.replace('\u0323', '').normalize('NFC');
-      const at = `translate(${(dx + (x0 + w / 2) * size).toFixed(1)} ${y + RISE[n % 7]! * size}) rotate(${TILT[n % 8]}) scale(${size})`;
-      // The outer group places the letter, the inner one is free for the CSS pop.
-      const place = (kids: Node[]) => s('g', { transform: at, fill }, [s('g', { class: 'pop', style: `--i:${n}` }, kids)]);
-      passes.forEach((out, pass) => {
-        const word = (cls: string, extra = {}) => {
-          const e = s('text', { 'text-anchor': 'middle', class: cls, ...extra });
-          e.textContent = glyph;
-          return e;
-        };
-        if (glyph !== 'V') out.push(place([word('')]));
-        else out.push(place(pass === 2 ? [word('v'), word('v fat', { stroke: fill })] : [word('v')]));
-      });
-      if (dotted) {
-        const face = faces++ % 2 === 0 ? 1 : 4;
-        const die = (cls: string) => s('rect', { x: -17, y: -17, width: 34, height: 34, rx: 10, class: cls });
-        const [gap, r] = face === 1 ? [0, 6.5] : [7, 4];
-        dice.push(place([s('g', { transform: `translate(0 27) rotate(${face === 1 ? 16 : -12})` }, [
-          die('die-cut'), die('die'),
-          ...PIPS[face]!.map(([px, py]) => s('circle', { cx: px * gap, cy: py * gap, r, fill: C.red })),
-        ])]));
-      }
-      n++;
-    }
+/** One face of a xí ngầu, seen a little from above. */
+export function dieFace(face: number, cls = 'die'): Element {
+  const pips = PIPS[face]!.map((i) => {
+    const r = face === 1 ? 9.5 : 5.6;
+    return `<circle cx="${(24 + ((i % 3) - 1) * 12).toFixed(1)}" cy="${(22 + (Math.floor(i / 3) - 1) * 12).toFixed(1)}" r="${r}" fill="${isRed(face) ? '#E0362C' : C.ink}"/>`;
   });
-  const top = -92 * (lines[0]!.size ?? 1);
-  return s('svg', { class: 'letters', viewBox: `-22 ${top} ${Math.ceil(right + 44)} ${Math.ceil(y - top + 52)}`, 'aria-hidden': 'true' }, [
-    s('g', { class: 'lip', transform: 'translate(0 9)', stroke: lip }, passes[0]),
-    s('g', { class: 'cut' }, passes[1]),
-    s('g', { class: 'face' }, passes[2]),
-    s('g', { class: 'dice' }, dice),
-  ]);
+  return icon(dieBody(4, 2, 40) + pips.join(''), cls);
 }
 
-/** One dice as a sticker, for the waiting animation. Faces 1 and 4 have red pips. */
-export function dice(face: 1 | 3 | 4): Element {
-  const at = { 1: [[24, 24]], 3: [[15, 15], [24, 24], [33, 33]], 4: [[16, 16], [32, 16], [16, 32], [32, 32]] }[face];
-  const r = face === 1 ? 6.5 : 4;
-  return icon(`<rect x="6" y="6" width="36" height="36" rx="11" fill="#fff" stroke="#fff" stroke-width="12"/>
-    <rect x="6" y="6" width="36" height="36" rx="11" fill="${C.cream}" ${INK}/>
-    ${at.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${face === 3 ? C.ink : C.red}"/>`).join('')}`, 'dice-one');
+/** The name of the game: two painted words, then six dice for the six letters of "xí ngầu". */
+export function logo(): Element {
+  const t = document.createElement('template');
+  const word = (text: string, x: number, y: number, turn: number) => {
+    const at = (dx: number, fill: string, extra = '') => `<text x="${dx}" y="${dx}" fill="${fill}" ${extra}>${text}</text>`;
+    const block = [9, 7.5, 6, 4.5, 3, 1.5].map((d) => at(d, C.ink, `stroke="${C.ink}" stroke-width="7"`)).join('');
+    return `<g transform="translate(${x} ${y}) rotate(${turn})">${block}${at(0, '#E0362C', `stroke="${C.ink}" stroke-width="7" paint-order="stroke"`)}</g>`;
+  };
+  const dice = [...'XÍNGẦU'].map((letter, i) => {
+    const [dy, turn] = [[4, -9], [-3, 6], [3, -5], [-2, 8], [5, -7], [-3, 9]][i]!;
+    const x = 8 + i * 76 + (i > 1 ? 14 : 0);
+    return `<g transform="translate(${x + 32} ${150 + dy!}) rotate(${turn})"><g class="roll" style="--i:${i}">${dieBody(-32, -32, 64)}
+      <text x="0" y="17" font-size="45" text-anchor="middle" fill="${i % 2 ? C.ink : '#E0362C'}">${letter}</text></g></g>`;
+  });
+  t.innerHTML = `<svg class="logo" viewBox="0 0 484 200" aria-hidden="true"><g font-family="Bungee" font-size="92" stroke-linejoin="round">${word('LOẠN', 6, 92, -2)}${word('XẠ', 330, 86, 3)}${dice.join('')}</g></svg>`;
+  return t.content.firstElementChild!;
 }
 
-/** Lettering is measured, so it waits for the fonts (or gives up and uses the fallback). */
+/** Fonts are measured by the canvas drawings, so they are asked for early. */
 export const fonts: Promise<unknown> = Promise.race([
-  Promise.all([document.fonts.load('100px Coiny', 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'), document.fonts.load('700 100px Mali', 'V')]),
+  Promise.all(['100px Coiny', '100px Bungee', '700 100px Mali'].map((f) => document.fonts.load(f, 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'))),
   new Promise((done) => setTimeout(done, 2500)),
-]).catch(() => undefined);
+]);

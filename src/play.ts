@@ -59,6 +59,8 @@ export class LocalPlay implements Play {
   readonly slipX = null;
   readonly slipY = null;
   speed = 1; // below 1: slow motion
+  /** Runs after every tick; the training room bends the rules with it. */
+  after: ((s: State) => void) | null = null;
   alpha = 1;
   /** One computer mind per fighter; the training room changes them on the fly. */
   brains: Brain[];
@@ -87,6 +89,7 @@ export class LocalPlay implements Play {
     const from = ev.length;
     step(s, inputs, ev);
     this.trail.settle(s, ev, from);
+    this.after?.(s);
   }
 
   frame(dt: number, read: () => number, ev: Ev[]): void {

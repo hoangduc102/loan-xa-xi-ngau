@@ -4,46 +4,28 @@
 import type { CharId, State } from '../game/types.ts';
 import type { Who } from '../net/types.ts';
 import { C, type Mood } from '../render/contracts.ts';
-import { TEAMS } from './dom.ts';
-import { inTeams, nameOf } from './hud.ts';
+import { inTeams, nameOf, sideOf } from './hud.ts';
 
-type Painter = (canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number) => void;
+type Painter = (canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, hat?: number) => void;
 type G = CanvasRenderingContext2D;
 
 const W = 1200;
 const H = 630;
 
-/** Chunky sticker lettering: white border, ink outline, flat fill. Shrinks to fit `max`. */
+/** Sign lettering with a block shadow. Shrinks to fit `max`. */
 function letters(g: G, text: string, x: number, y: number, size: number, fill: string, max: number): void {
-  g.font = `400 ${size}px Coiny`;
-  const wide = g.measureText(text).width; // close enough for the V as well
+  g.font = `400 ${size}px Bungee`;
+  const wide = g.measureText(text).width;
   if (wide > max) {
     size *= max / wide;
-    g.font = `400 ${size}px Coiny`;
+    g.font = `400 ${size}px Bungee`;
   }
   g.lineJoin = 'round';
-  // Coiny's V looks exactly like its U, so that letter comes from Mali, a little fattened.
-  const parts = text.split(/(V)/).filter(Boolean);
-  const font = (p: string) => { g.font = p === 'V' ? `700 ${size * 0.98}px Mali` : `400 ${size}px Coiny`; };
-  const widths = parts.map((p) => { font(p); return g.measureText(p).width; });
-  const align = g.textAlign;
-  g.textAlign = 'left';
-  const x0 = align === 'center' ? x - widths.reduce((a, b) => a + b, 0) / 2 : x;
-  for (const [color, line] of [[C.cream, 0.42], [C.ink, 0.17], [fill, 0]] as const) {
-    let at = x0;
-    parts.forEach((p, i) => {
-      font(p);
-      const fat = p === 'V' ? size * 0.05 : 0;
-      g.strokeStyle = g.fillStyle = color;
-      if (line || fat) {
-        g.lineWidth = size * line + fat;
-        g.strokeText(p, at, y);
-      }
-      if (!line) g.fillText(p, at, y);
-      at += widths[i]!;
-    });
-  }
-  g.textAlign = align;
+  g.strokeStyle = g.fillStyle = C.ink;
+  g.lineWidth = size * 0.1;
+  for (let d = Math.round(size * 0.1); d >= 0; d -= 1.5) g.strokeText(text, x + d, y + d);
+  g.fillStyle = fill;
+  g.fillText(text, x, y);
 }
 
 function rays(g: G): void {
@@ -79,10 +61,10 @@ function story(s: State, who: readonly Who[], me: number): readonly [string, str
   const teams = inTeams(s);
   if (s.winner < 0) return n > 2 ? ['Cả nhóm', 'hòa nhau!'] : ['Mình hòa với', `${nameOf(s, who, 1 - me)}!`];
   if (s.winner === my.team) {
-    return ['Mình vừa hạ', teams ? `${TEAMS[1 - my.team]!.name.toLowerCase()}!`
+    return ['Mình vừa hạ', teams ? `${sideOf(s, who, 1 - my.team)}!`
       : n > 2 ? (n === 3 ? 'cả hai!' : 'cả ba!') : `${nameOf(s, who, 1 - me)}!`];
   }
-  const winner = teams ? TEAMS[s.winner]!.name.toLowerCase() : nameOf(s, who, s.fighters.findIndex((f) => f.team === s.winner));
+  const winner = sideOf(s, who, s.winner);
   return ['Mình thua', `${winner} rồi!`];
 }
 
@@ -91,7 +73,7 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
   const my = s.fighters[me]!;
   const won = s.winner === my.team;
   const draw = s.winner < 0;
-  await Promise.all([document.fonts.load('100px Coiny', 'Mình vừa hạ!'), document.fonts.load('700 28px Mali', 'Đấu máy')]).catch(() => undefined);
+  await Promise.all([document.fonts.load('100px Bungee', 'Mình vừa hạ!'), document.fonts.load('700 28px Mali', 'Đấu máy')]).catch(() => undefined);
 
   const c = document.createElement('canvas');
   c.width = W;
@@ -99,11 +81,11 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
   const g = c.getContext('2d')!;
   rays(g);
 
-  const stand = (char: CharId, mood: Mood, x: number, h: number, flip: boolean) => {
+  const stand = (char: CharId, mood: Mood, x: number, h: number, flip: boolean, hat = 0) => {
     const p = document.createElement('canvas');
     p.width = Math.round(h * 1.1);
     p.height = h;
-    paint(p, char, mood, 0.26);
+    paint(p, char, mood, 0.26, hat);
     g.save();
     g.translate(x, 548 - h);
     if (flip) g.scale(-1, 1);
@@ -115,12 +97,12 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
   const [first, step, tall] = [[1050, 0, 250], [1100, 170, 215], [1122, 112, 170]][foes.length - 1]!;
   foes.forEach((f, i) => stand(f.char, won ? 'dizzy' : draw ? 'idle' : f.team === s.winner ? 'win' : 'sad', first! - i * step!, tall!, true));
   if (mate) stand(mate.char, won ? 'win' : draw ? 'idle' : 'sad', 112, 270, false);
-  stand(my.char, won ? 'win' : draw ? 'idle' : 'sad', mate ? 322 : 270, mate ? 440 : 470, false);
+  stand(my.char, won ? 'win' : draw ? 'idle' : 'sad', mate ? 322 : 270, mate ? 440 : 470, false, who[me]?.hat);
 
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
   const [head, name] = story(s, who, me);
-  letters(g, name, 760, 236, 104, won ? C.pink : draw ? C.mung : C.blue, 720);
+  letters(g, name, 760, 236, 104, won ? '#FF5A4D' : draw ? C.mung : C.blue, 720);
   letters(g, head, 760, 112, 70, won || !draw ? C.mung : C.cream, 700);
   letters(g, won ? 'Bạn làm được không?' : draw ? 'Ai vào phân định đây?' : 'Ai phục thù giúp với?', 690, 326, 44, C.cream, 560);
 
@@ -132,7 +114,7 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
 
   g.textAlign = 'left';
   const local = /^(localhost|127\.|\[::1\])/.test(location.host);
-  letters(g, local ? 'Loạn Xạ Xí Ngầu' : `Loạn Xạ Xí Ngầu  ${location.host}`, 40, 606, 38, C.pink, 1100);
+  letters(g, local ? 'Loạn Xạ Xí Ngầu' : `Loạn Xạ Xí Ngầu  ${location.host}`, 40, 606, 34, C.mung, 1100);
 
   return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error('no image'))), 'image/png'));
 }

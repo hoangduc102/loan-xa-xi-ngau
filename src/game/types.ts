@@ -239,6 +239,7 @@ export interface Slot {
   char: CharId;
   team: number;
   boss?: boolean; // giant, for the boss fight and the top of the tower
+  lives?: number; // instead of what the rules say
 }
 
 export interface Rules {

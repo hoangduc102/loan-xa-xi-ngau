@@ -1,28 +1,41 @@
-// The cards along the bottom of a match, for 2 to 4 fighters.
+// The cards of a match, for 2 to 4 fighters. Each one is the fighter's square from the lô tô
+// ticket, with the damage on a wooden lô tô number and the lives as dots of a dice.
 
-import { BUFF_TICKS, CHARS, ENERGY_FULL, ITEM_NAMES, LIVES, SKILL_COOLDOWN } from '../game/data.ts';
-import { BUN, CHILI, DEAD, HAMMER, OUT, OVER, STUN, type Fighter, type State } from '../game/types.ts';
+import { BUFF_TICKS, CHARS, ENERGY_FULL, GUARD_MAX, ITEM_NAMES, SKILL_COOLDOWN, WEAPON_USES } from '../game/data.ts';
+import { BUN, CHARM, CHILI, DEAD, GUN, HAMMER, OUT, OVER, PAN, ROD, STUN, type CharId, type Fighter, type State } from '../game/types.ts';
 import type { Who } from '../net/types.ts';
 import type { Mood } from '../render/contracts.ts';
-import { h, icon, ICONS, say, still, TINT } from './dom.ts';
+import { WEAPON_ICONS } from '../render/weapons.ts';
+import { h, icon, ICONS, say, still, TEAMS, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
 
 const INK_RGB = [0x4a, 0x2a, 0x57];
-const ORANGE_RGB = [0xdb, 0x62, 0x0c];
-const RED_RGB = [0xd6, 0x1f, 0x46];
+const ORANGE_RGB = [0xc4, 0x4f, 0x08];
+const RED_RGB = [0xd6, 0x1f, 0x2c];
 const heat = (d: number): string => {
   const [from, to, k] = d < 60 ? [INK_RGB, ORANGE_RGB, d / 60] : [ORANGE_RGB, RED_RGB, Math.min(1, (d - 60) / 60)];
   return `rgb(${from.map((v, i) => Math.round(v + (to[i]! - v) * k)).join(' ')})`;
 };
 
 const bump = (el: Element, big: number) => {
-  if (!still.matches) el.animate([{ transform: `scale(${big}) rotate(-4deg)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+  if (!still.matches) el.animate([{ transform: `scale(${big}) rotate(-6deg)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' });
 };
 
 /** True when somebody shares a side, so sides matter more than single fighters. */
 export const inTeams = (st: State): boolean => new Set(st.fighters.map((f) => f.team)).size < st.fighters.length;
 
-export const nameOf = (st: State, who: readonly Who[], i: number): string => who[i]?.name || CHARS[st.fighters[i]!.char].name;
+export const nameOf = (st: State, who: readonly Who[], i: number): string => {
+  const f = st.fighters[i]!;
+  return who[i]?.name || `${f.boss ? 'Trùm ' : ''}${CHARS[f.char].name}`;
+};
+
+/** What to call a side: the giant is a side of its own. */
+export function sideOf(st: State, who: readonly Who[], team: number): string {
+  const members = st.fighters.map((_, i) => i).filter((i) => st.fighters[i]!.team === team);
+  return members.length === 1 ? nameOf(st, who, members[0]!) : st.fighters.some((f) => f.boss) ? 'Cả đội' : TEAMS[team]?.name ?? 'Đội';
+}
+
+const WEAPON_KINDS = [HAMMER, PAN, ROD, GUN] as const;
 
 export function createHud(kit: Kit) {
   const cards = [0, 1, 2, 3].map(() => {
@@ -30,62 +43,91 @@ export function createHud(kit: Kit) {
     const name = h('span', 'hname');
     const tag = h('span', 'tag');
     const num = h('b');
-    const pct = h('div', 'pct', [num, h('small', '', '%')]);
-    const hearts = Array.from({ length: LIVES }, () => icon(ICONS.heart, 'heart'));
-    const lives = h('div', 'hearts', hearts, { role: 'img' });
-    const chip = (kind: typeof HAMMER | typeof CHILI | typeof BUN) => {
-      const value = kind === HAMMER ? h('span', 'count') : h('span', 'time', [h('i')]);
-      const el = h('div', 'chip', [icon(ICONS[kind]), value], { role: 'img', 'aria-label': ITEM_NAMES[kind]! });
+    const token = h('div', 'token', [num, h('small', '', '%')]);
+    const lives = h('div', 'dots lives', [], { role: 'img' });
+    const chip = (picture: string, label: string, timed: boolean) => {
+      const value = timed ? h('span', 'time', [h('i')]) : h('span', 'count');
+      const pic = h('span', 'chip-pic', [icon(picture)]);
+      const el = h('div', 'chip', [pic, value], { role: 'img', 'aria-label': label });
       el.hidden = true;
-      return { el, value, bar: value.firstElementChild as HTMLElement | null, last: 0 };
+      return { el, pic, value, bar: timed ? value.firstElementChild as HTMLElement : null, last: 0 };
     };
-    const hammer = chip(HAMMER);
-    const chili = chip(CHILI);
-    const bun = chip(BUN);
+    const weapon = chip(ICONS[HAMMER], ITEM_NAMES[HAMMER], false);
+    const chili = chip(ICONS[CHILI], ITEM_NAMES[CHILI], true);
+    const bun = chip(ICONS[BUN], ITEM_NAMES[BUN], true);
+    const guard = chip(ICONS.guard, 'Đỡ đòn', true);
+    const charm = chip(ICONS.charm, ITEM_NAMES[CHARM], false);
+    charm.value.remove();
     const juice = h('i');
     const call = h('span');
     const energy = h('div', 'energy', [juice, call]);
     const cool = h('i');
     const skill = h('div', 'cool', [cool, h('span', '', 'U')], { 'aria-hidden': 'true' });
     const el = h('div', 'card', [
-      h('div', 'power', [energy, skill]),
       h('div', 'face-tile', [p.el]),
-      h('div', 'mid', [h('div', 'line', [name, tag]), lives]),
-      pct,
-      h('div', 'chips', [hammer.el, chili.el, bun.el]),
+      token,
+      h('div', 'mid', [h('div', 'line', [name, tag]), lives, h('div', 'power', [energy, skill])]),
+      h('div', 'chips', [weapon.el, chili.el, bun.el, guard.el, charm.el]),
     ], { role: 'group' });
-    return { el, p, name, tag, num, pct, hearts, lives, hammer, chili, bun, juice, call, energy, cool, skill, dmg: -1, left: -1, power: -1, ready: -1 };
+    return {
+      el, p, name, tag, num, token, lives, weapon, chili, bun, guard, charm, juice, call, energy, cool, skill,
+      dmg: -1, left: -1, power: -1, ready: -1, kind: -1, char: '' as CharId | '', hat: 0,
+    };
   });
   type Card = (typeof cards)[number];
   const wings = [h('div', 'wing'), h('div', 'wing')] as const;
   const el = h('div', 'hud', wings);
 
-  const timer = (c: Card['chili'], ticks: number) => {
-    const v = Math.ceil((ticks / BUFF_TICKS) * 40); // 40 steps are smooth enough and save writes
+  let people: readonly Who[] = [];
+  let mineIs = -1;
+  let count = 0;
+
+  const timer = (c: Card['chili'], ticks: number, full: number) => {
+    const v = Math.ceil(Math.min(1, ticks / full) * 40); // 40 steps are smooth enough and save writes
     if (v === c.last) return;
     if ((v > 0) !== (c.last > 0)) c.el.hidden = v <= 0;
     c.last = v;
     c.bar!.style.transform = `scaleX(${v / 40})`;
   };
-  const update = (c: Card, f: Fighter, st: State) => {
+  const update = (c: Card, f: Fighter, i: number, st: State) => {
+    if (f.char !== c.char) {
+      // Also in the middle of a match: masks and mirrors change who is who.
+      c.char = f.char;
+      const name = nameOf(st, people, i);
+      say(c.name, name);
+      c.el.style.setProperty('--tint', TINT[f.char]);
+      c.el.setAttribute('aria-label', i === mineIs ? `Bạn: ${name}` : name);
+    }
     const dmg = Math.round(f.dmg);
     if (dmg !== c.dmg) {
       c.num.textContent = String(dmg);
-      c.pct.style.color = heat(dmg);
-      if (dmg > c.dmg && c.dmg >= 0) bump(c.pct, 1.32);
+      c.token.style.color = heat(dmg);
+      c.token.classList.toggle('long', dmg > 99);
+      if (dmg > c.dmg && c.dmg >= 0) bump(c.token, 1.28);
       c.dmg = dmg;
     }
     if (f.lives !== c.left) {
-      c.hearts.forEach((heart, i) => heart.classList.toggle('lost', i >= f.lives));
+      const most = Math.max(st.rules.lives + (f.boss ? 1 : 0), f.lives);
+      if (c.lives.childElementCount !== most) c.lives.replaceChildren(...Array.from({ length: most }, () => h('i')));
+      Array.from(c.lives.children).forEach((dot, k) => dot.classList.toggle('on', k < f.lives));
       c.lives.setAttribute('aria-label', `Còn ${f.lives} mạng`);
-      if (f.lives < c.left && c.hearts[f.lives]) bump(c.hearts[f.lives]!, 1.9);
+      if (f.lives < c.left && c.lives.children[f.lives]) bump(c.lives.children[f.lives]!, 2.2);
       c.el.classList.toggle('out', f.lives <= 0);
       c.left = f.lives;
     }
-    if (f.hammer !== c.hammer.last) {
-      c.hammer.last = f.hammer;
-      c.hammer.el.hidden = f.hammer <= 0;
-      c.hammer.value.textContent = String(f.hammer);
+    if (f.hammer !== c.weapon.last || (f.hammer > 0 && f.weapon !== c.kind)) {
+      c.weapon.last = f.hammer;
+      c.weapon.el.hidden = f.hammer <= 0;
+      c.weapon.value.textContent = String(f.hammer);
+      if (f.weapon !== c.kind) {
+        c.kind = f.weapon;
+        c.weapon.pic.replaceChildren(icon(WEAPON_ICONS[f.weapon] ?? ICONS[HAMMER]));
+        c.weapon.el.setAttribute('aria-label', `${ITEM_NAMES[WEAPON_KINDS[f.weapon]!]}, còn dùng được ${WEAPON_USES[f.weapon]} lần khi mới nhặt`);
+      }
+    }
+    if (f.charm !== c.charm.last) {
+      c.charm.last = f.charm;
+      c.charm.el.hidden = !f.charm;
     }
     const power = Math.floor((f.energy / ENERGY_FULL) * 60);
     if (power !== c.power) {
@@ -99,21 +141,23 @@ export function createHud(kit: Kit) {
       c.cool.style.transform = `scaleY(${ready / 20})`;
       c.skill.classList.toggle('full', ready >= 20);
     }
-    timer(c.chili, f.chiliT);
-    timer(c.bun, f.bunT);
+    timer(c.chili, f.chiliT, BUFF_TICKS);
+    timer(c.bun, f.bunT, BUFF_TICKS);
+    timer(c.guard, f.guardT, GUARD_MAX);
     const mood: Mood = st.phase === OVER ? (st.winner === f.team ? 'win' : 'sad')
       : f.act === DEAD || f.act === OUT ? 'sad'
       : f.act === STUN ? 'hurt' : 'idle';
-    if (mood !== c.p.mood) {
+    if (mood !== c.p.mood || f.char !== c.p.char) {
       kit.now = st.tick / 60;
-      kit.show(c.p, f.char, mood);
+      kit.show(c.p, f.char, mood, c.hat);
     }
   };
 
-  let count = 0;
   return {
     el,
     match(st: State, who: readonly Who[], me: number) {
+      people = who;
+      mineIs = me;
       count = Math.min(st.fighters.length, cards.length);
       const teams = inTeams(st);
       el.className = `hud ${count > 2 ? 'crowd' : 'duel'}${teams ? ' teams' : ''}`;
@@ -123,27 +167,25 @@ export function createHud(kit: Kit) {
         const f = st.fighters[i]!;
         const mine = i === me;
         const right = teams ? f.team !== 0 : i >= Math.ceil(count / 2);
-        const name = nameOf(st, who, i);
-        const role = mine ? 'Bạn' : who[i]?.human ? '' : 'Máy';
+        const role = mine ? 'Bạn' : who[i]?.human ? '' : f.boss ? 'Trùm' : 'Máy';
         sides[right ? 1 : 0].push(c.el);
-        c.el.className = `card${right ? ' right' : ''}${mine ? ' mine' : ''} team-${f.team}`;
-        c.el.setAttribute('aria-label', role ? `${role}: ${name}` : name);
-        c.el.style.setProperty('--tint', TINT[f.char]);
-        say(c.name, name);
+        c.el.className = `card${right ? ' right' : ''}${mine ? ' mine' : ''}${f.boss ? ' boss' : ''} team-${f.team}`;
         c.tag.textContent = role;
         c.tag.className = `tag ${mine ? 'you' : 'bot'}`;
         c.tag.hidden = !role;
         c.skill.hidden = !mine; // the others' cooldown is their own business
-        c.call.textContent = mine ? 'Tuyệt chiêu: bấm I' : 'Coi chừng tuyệt chiêu!';
+        c.call.textContent = mine ? 'Tuyệt chiêu: bấm I' : 'Coi chừng!';
         c.dmg = c.left = -1;
-        kit.show(c.p, f.char, 'idle');
-        update(c, f, st);
+        c.char = '';
+        c.hat = who[i]?.hat ?? 0;
+        kit.show(c.p, f.char, 'idle', c.hat);
+        update(c, f, i, st);
       }
       wings[0].replaceChildren(...sides[0]);
       wings[1].replaceChildren(...sides[1]);
     },
     update(st: State) {
-      for (let i = 0; i < count; i++) update(cards[i]!, st.fighters[i]!, st);
+      for (let i = 0; i < count; i++) update(cards[i]!, st.fighters[i]!, i, st);
     },
   };
 }

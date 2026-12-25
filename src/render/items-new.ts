@@ -1,10 +1,14 @@
-// Items 5-20. Same recipe as props.ts: each drawing is baked once and only stamped afterwards.
+// Items 5-30. Same recipe as props.ts: each drawing is baked once and only stamped afterwards.
 
+import { CHAR_IDS } from '../game/data.ts';
 import {
-  BAND, BOMB, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, OIL, ROOSTER, SPEAKER, TAPE, TICKET, VINYL, type Item,
+  BALLOON, BAND, BOMB, CHARM, CRACKER, ENERGY, GUN, ICECREAM, KNIFE, LEMON, LIXI, MAGNET, MARBLES, MASK, MIRROR, MIX, MORPH, OIL, PAN,
+  ROD, ROOSTER, SPEAKER, SWITCH, TAPE, TICKET, VINYL, type Item,
 } from '../game/types.ts';
-import { C, type Pen } from './contracts.ts';
+import { CHARS } from './chars/index.ts';
+import { C, type Pen, type Rig } from './contracts.ts';
 import { dots, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
+import { bait, bamboo, pan, pistol } from './weapons.ts';
 
 type G = CanvasRenderingContext2D;
 type Pt = readonly [number, number];
@@ -937,13 +941,568 @@ const marbles = icon((p) => {
   });
 });
 
+// ---------------------------------------------------------------- weapons, as they lie around
+
+const panItem = icon((p) => p.at(27, -63, -2.4, () => pan(p, 2.3, 2.8, -4), 0.94));
+
+const rod = icon((p) => {
+  p.at(-25, -9, 0.56, () => bamboo(p, 2.6), 0.78);
+  p.tube(C.ink, 2.6, [[20.5, -61], [31, -58], [30, -40]], 0);
+  p.at(30, -41, 0.06, () => bait(p, 2.8), 1.08);
+});
+
+const gun = icon((p) => p.at(-11, -14, -0.2, () => pistol(p, 2.8), 0.86));
+
+const drop = sprite(-9, -9, 9, 9, (p) => {
+  p.shape('#7FD0F2', (g) => {
+    g.moveTo(-7, 0);
+    g.quadraticCurveTo(0, -5, 3, -4);
+    g.arc(2, 0, 4, -1.3, 1.3);
+    g.quadraticCurveTo(-1, 5, -7, 0);
+    g.closePath();
+  }, 2.4);
+}, { border: 5 });
+
+// ---------------------------------------------------------------- treats and tricks
+
+/** Three market balloons trying to lift a brick, who did not ask for this. */
+const balloons = icon((p) => {
+  const strings: readonly Pt[] = [[-19, -29], [19, -28], [0, -31]];
+  for (const [x, y] of strings) p.tube(C.ink, 2.4, [[x, y], [x * 0.35, -20], [0, -13]], 0);
+  const one = (x: number, y: number, r: number, rot: number, color: string, light: string, ears = false) => p.at(x, y, rot, () => {
+    if (ears) {
+      for (const s of [-1, 1]) {
+        p.shape(color, (g) => {
+          g.moveTo(s * 3, -r + 1);
+          g.quadraticCurveTo(s * 10, -r - 9, s * 15, -r - 7);
+          g.quadraticCurveTo(s * 18, -r + 1, s * 15, -r * 0.4);
+          g.closePath();
+        });
+      }
+    }
+    p.shape(color, (g) => {
+      g.moveTo(-4, r + 6);
+      g.lineTo(0, r - 1);
+      g.lineTo(4, r + 6);
+      g.closePath();
+    }, 2.8);
+    p.shape(color, oval(0, 0, r * 0.95, r * 1.06));
+    p.detail((g) => {
+      line(g, light, 3.2, (h) => h.arc(0, 0, r * 0.62, Math.PI + 0.35, Math.PI + 1.15));
+      dots(g, light, [[-r * 0.1, -r * 0.68, 1.6]]);
+    });
+  });
+  one(-19, -45, 14.5, -0.24, C.red, '#FFB0BD');
+  one(19, -44, 14.5, 0.24, C.lilac, '#EFE2FF');
+  one(0, -49, 17, 0, C.mung, '#FFF3B8', true);
+  p.detail((g) => {
+    eyes(g, 0, -47, 6, 2.9);
+    blush(g, 0, -41.6, 10, '#FF9E6B', 2.6);
+    line(g, C.ink, 2, (h) => {
+      h.arc(-2.4, -43.4, 2.4, 0.1, Math.PI - 0.1);
+      h.moveTo(4.8, -43.2);
+      h.arc(2.4, -43.4, 2.4, 0.1, Math.PI - 0.1);
+    });
+  });
+  p.at(0, -5, -0.1, () => {
+    p.shape('#F08A5A', (g) => g.roundRect(-15, -8, 30, 16, 4));
+    p.detail((g) => {
+      line(g, '#FFBE98', 2.2, (h) => {
+        h.moveTo(-11, -4.6);
+        h.lineTo(3, -4.6);
+      });
+      dots(g, C.ink, [[-5, -0.2, 3.4], [5, -0.2, 3.4]]);
+      dots(g, '#fff', [[-5, -0.2, 2.3], [5, -0.2, 2.3]]);
+      dots(g, C.ink, [[-5, 0.8, 1.2], [5, 0.8, 1.2]]);
+      line(g, C.ink, 1.7, (h) => h.arc(0, 6, 2, Math.PI + 0.3, -0.3));
+    });
+  });
+});
+
+/** An ice lolly that is cold. */
+const lolly = icon((p) => {
+  p.shape('#F0C78F', (g) => g.roundRect(-5.5, -18, 11, 19, 5));
+  const ice = (g: G) => {
+    g.moveTo(-19, -18);
+    g.lineTo(-19, -47);
+    g.bezierCurveTo(-19, -72, 4, -70, 11, -63);
+    // Somebody had a bite.
+    g.quadraticCurveTo(8, -57, 13, -55);
+    g.quadraticCurveTo(12, -48, 19, -48);
+    g.lineTo(19, -18);
+    g.quadraticCurveTo(19, -11, 12, -11);
+    g.quadraticCurveTo(11, -3, 8, -11);
+    g.lineTo(-8, -11);
+    g.quadraticCurveTo(-11, 2, -13.4, -11);
+    g.quadraticCurveTo(-19, -12, -19, -18);
+    g.closePath();
+  };
+  p.shape('#8FD9F5', ice, 0);
+  p.detail((g) => {
+    clip(g, ice);
+    fill(g, C.cream, (h) => {
+      h.moveTo(-22, -76);
+      h.lineTo(22, -76);
+      h.lineTo(22, -48);
+      h.quadraticCurveTo(15, -44, 12, -49);
+      h.quadraticCurveTo(8, -54, 4, -50);
+      h.quadraticCurveTo(-1, -44, -5, -50);
+      h.quadraticCurveTo(-9, -55, -12, -48);
+      h.quadraticCurveTo(-15, -42, -22, -48);
+    });
+    line(g, '#D9F5FC', 3, (h) => {
+      h.moveTo(-14, -39);
+      h.lineTo(-14, -32);
+    });
+    dots(g, C.pink, [[-10, -58, 1.7], [-1, -62, 1.7], [4, -56, 1.6]]);
+    dots(g, C.pandan, [[-4, -56, 1.6], [6, -64, 1.6]]);
+  });
+  p.shape('transparent', ice);
+  p.detail((g) => {
+    dots(g, C.ink, [[-7, -38, 5], [7, -38, 5]]);
+    dots(g, '#fff', [[-7, -38, 3.6], [7, -38, 3.6]]);
+    dots(g, C.ink, [[-6, -37.4, 1.8], [6, -37.4, 1.8]]);
+    // Chattering teeth.
+    fill(g, C.ink, (h) => h.roundRect(-7, -32.4, 14, 6.6, 2.6));
+    fill(g, '#fff', (h) => h.fill(new Path2D('M-5.400-30.600L-3.600-29L-1.800-31L0-29L1.800-31L3.600-29L5.400-30.600L5.400-27.600L-5.400-27.600Z')));
+    blush(g, 0, -31.6, 13, '#FF8FB4', 3);
+  });
+  // Scarf.
+  p.tube(C.red, 9, [[14, -21], [25, -19], [27, -5]], 3.6);
+  p.shape(C.red, (g) => g.roundRect(-23, -25.4, 46, 10.6, 5));
+  p.detail((g) => line(g, '#FFD0D8', 2.8, (h) => {
+    for (const x of [-14, -4, 6]) {
+      h.moveTo(x + 1.6, -23);
+      h.lineTo(x - 1.6, -17.4);
+    }
+    h.moveTo(23, -9.4);
+    h.lineTo(30, -10.4);
+  }));
+});
+
+/** Brocade pouch with a spare life in it. */
+const charm = (up: number) => icon((p) => {
+  for (const s of [-1, 1]) {
+    p.at(s * 15, -25, s * (0.2 - up * 0.55), () => p.shape('#FFFDF6', (g) => {
+      g.moveTo(0, -5);
+      g.bezierCurveTo(s * 6, -18, s * 20, -18, s * 26, -13);
+      g.quadraticCurveTo(s * 25, -6, s * 21, -5);
+      g.quadraticCurveTo(s * 21, 1, s * 16, 2);
+      g.quadraticCurveTo(s * 15, 7, s * 9, 7);
+      g.quadraticCurveTo(s * 3, 8, 0, 6);
+      g.closePath();
+    }));
+    p.at(s * 15, -25, s * (0.2 - up * 0.55), () => p.detail((g) => line(g, C.sky, 2.4, (h) => {
+      h.moveTo(s * 12, -6);
+      h.lineTo(s * 18, -6.6);
+      h.moveTo(s * 9, 0);
+      h.lineTo(s * 14, -0.4);
+    })));
+  }
+  // Halo: this one is on your side.
+  p.shape('transparent', oval(0, -61, 13, 4.6), 9.4);
+  p.detail((g) => line(g, C.mung, 4.4, oval(0, -61, 13, 4.6)));
+  p.shape(C.red, (g) => {
+    g.moveTo(-7, -39);
+    g.quadraticCurveTo(-12, -46, -15, -48);
+    g.quadraticCurveTo(-9, -54, -5, -50);
+    g.quadraticCurveTo(0, -55, 5, -50);
+    g.quadraticCurveTo(9, -54, 15, -48);
+    g.quadraticCurveTo(12, -46, 7, -39);
+    g.closePath();
+  });
+  const bag = (g: G) => {
+    g.moveTo(-8, -41);
+    g.bezierCurveTo(-12, -35, -22, -31, -22, -16);
+    g.bezierCurveTo(-22, -3, -13, 0, 0, 0);
+    g.bezierCurveTo(13, 0, 22, -3, 22, -16);
+    g.bezierCurveTo(22, -31, 12, -35, 8, -41);
+    g.closePath();
+  };
+  p.shape(C.red, bag, 0);
+  p.detail((g) => {
+    clip(g, bag);
+    fill(g, '#D42F50', (h) => h.ellipse(0, 6, 30, 13, 0, 0, TAU));
+    line(g, C.mung, 2.4, (h) => {
+      for (const s of [-1, 0, 1]) {
+        h.moveTo(s * 13 + 8, 0);
+        h.arc(s * 13, 0, 8, 0, Math.PI, true);
+        h.moveTo(s * 13 + 3, 0);
+        h.arc(s * 13, 0, 3, 0, Math.PI, true);
+      }
+    });
+    line(g, '#FF93A2', 2.8, (h) => {
+      h.moveTo(-16.6, -18);
+      h.quadraticCurveTo(-16, -26, -10.6, -31);
+    });
+  });
+  p.shape('transparent', bag);
+  p.detail((g) => {
+    for (const s of [-1, 1]) line(g, C.ink, 2.5, (h) => h.arc(s * 6.6, -22.4, 3.3, 0.15, Math.PI - 0.15));
+    smile(g, 0, -17.4, 3);
+    blush(g, 0, -15.8, 11.4, '#FF9AA9', 2.8);
+    dots(g, C.mung, [[0, -28.6, 2.2]]);
+  });
+  // Gold cord with two tassels.
+  p.tube(C.mung, 5.2, [[-10, -41], [0, -38.6], [10, -41]], 3);
+  for (const s of [-1, 1]) {
+    p.tube(C.mung, 4.4, [[0, -39], [s * 11, -40], [s * 14, -30]], 2.8);
+    p.shape(C.mung, (g) => {
+      g.moveTo(s * 14 - 2, -31);
+      g.lineTo(s * 14 + 2, -31);
+      g.lineTo(s * 14 + 4, -22);
+      g.lineTo(s * 14 - 4, -22);
+      g.closePath();
+    }, 2.6);
+  }
+  p.shape(C.mung, oval(0, -39.4, 4.2), 2.8);
+});
+const charmUp = charm(1);
+const charmDown = charm(0);
+
+/** One big mouth and a tail of little ones. */
+const crackers = icon((p) => {
+  const stick = (color: string, w: number, h: number) => {
+    p.shape(color, (g) => g.roundRect(-w / 2, 0, w, h, 3), 3.4);
+    p.detail((g) => {
+      fill(g, C.mung, (q) => {
+        q.rect(-w / 2 + 1.6, 2.6, w - 3.2, 3);
+        q.rect(-w / 2 + 1.6, h - 5.6, w - 3.2, 3);
+      });
+    });
+  };
+  p.tube(C.brown, 5, [[0, -30], [0, -3]], 2.8);
+  ([[-12, 0.98, 15], [-23, 1.08, 18], [-34, 1.2, 21]] as const).forEach(([y, a, h], i) => {
+    p.at(-2, y, a, () => stick(i % 2 ? C.pink : C.red, 11, h));
+    p.at(2, y, -a, () => stick(i % 2 ? C.red : C.pink, 11, h));
+  });
+  p.shape(C.mung, oval(0, -2, 4.4), 3);
+  p.tube(C.brown, 5, [[3, -58], [6, -68], [15, -66]], 2.8);
+  const head = (g: G) => g.roundRect(-14, -60, 28, 33, 6);
+  p.shape(C.red, head, 0);
+  p.detail((g) => {
+    clip(g, head);
+    fill(g, C.mung, (h) => {
+      h.rect(-16, -57, 32, 4.6);
+      h.rect(-16, -33.6, 32, 4);
+    });
+    line(g, '#FF93A2', 2.6, (h) => {
+      h.moveTo(-9.6, -49);
+      h.lineTo(-9.6, -45);
+    });
+  });
+  p.shape('transparent', head);
+  p.detail((g) => {
+    shifty(g, 0, -46.4, 5, 3.5, 0.3);
+    line(g, C.ink, 2.6, (h) => {
+      h.moveTo(-10, -52);
+      h.lineTo(-2.4, -49.4);
+      h.moveTo(10, -52);
+      h.lineTo(2.4, -49.4);
+    });
+    fill(g, C.ink, (h) => {
+      h.moveTo(-7, -41.4);
+      h.quadraticCurveTo(0, -39, 7, -41.4);
+      h.quadraticCurveTo(5.6, -34.4, 0, -34.4);
+      h.quadraticCurveTo(-5.6, -34.4, -7, -41.4);
+    });
+    fill(g, '#fff', (h) => {
+      h.moveTo(-4.8, -39.6);
+      h.quadraticCurveTo(0, -38.2, 4.8, -39.6);
+      h.lineTo(4.2, -37.6);
+      h.lineTo(-4.2, -37.6);
+    });
+  });
+});
+
+const burst = (r: number, n: number, inner: number) => (g: G) => {
+  for (let i = 0; i < n * 2; i++) {
+    const a = (i / n) * Math.PI;
+    g.lineTo(Math.cos(a) * r * (i % 2 ? inner : 1), Math.sin(a) * r * (i % 2 ? inner : 1));
+  }
+  g.closePath();
+};
+const fizz = sprite(-17, -17, 17, 17, (p) => {
+  p.shape(C.orange, burst(12, 7, 0.52), 2.8);
+  p.shape('#FFF6C2', burst(6.4, 7, 0.6), 0);
+}, { border: 7 });
+
+/** Works out more than it is drunk. */
+const can = (flex: number) => icon((p) => {
+  const blue = '#4AA9EA';
+  for (const s of [-1, 1]) {
+    p.tube(blue, 11, [[s * 12, -30], [s * 25, -24 - flex * 2], [s * 31, -29 - flex * 3]]);
+    p.tube(blue, 10, [[s * 31, -28 - flex * 3], [s * (30 - flex * 5), -48 - flex * 3]]);
+    // Biceps.
+    p.shape(blue, oval(s * 21, -31 - flex * 3, 6.4, 4.6 + flex * 2.6, s * 0.1));
+    p.detail((g) => fill(g, blue, oval(s * 21, -26.6 - flex * 2, 7, 5.4)));
+    p.shape(blue, oval(s * (30 - flex * 5), -49 - flex * 3, 6.6, 6));
+    p.detail((g) => line(g, '#A8DBFA', 2.2, (h) => h.arc(s * 21, -31 - flex * 3, 3.4, 3.7, 5)));
+  }
+  p.shape('#C7D6E6', (g) => g.roundRect(-12, -7, 24, 8, 3));
+  p.shape('#E8F1F8', (g) => {
+    g.moveTo(-17, -51);
+    g.lineTo(-12, -58);
+    g.lineTo(12, -58);
+    g.lineTo(17, -51);
+    g.closePath();
+  });
+  p.shape(C.red, (g) => g.roundRect(-5, -62, 12, 5, 2.4), 3);
+  const body = (g: G) => g.roundRect(-17.5, -53, 35, 50, 6);
+  p.shape(blue, body, 0);
+  p.detail((g) => {
+    clip(g, body);
+    fill(g, '#2F83CC', (h) => h.rect(11, -56, 9, 56));
+    fill(g, '#E8F1F8', (h) => h.rect(-20, -56, 40, 5.4));
+    line(g, '#A8DBFA', 3, (h) => {
+      h.moveTo(-12.8, -44);
+      h.lineTo(-12.8, -14);
+    });
+    const bolt = new Path2D('M4-49L-9-31L-1.600-31L-5-20L10-37L2.400-37L8-49Z');
+    g.strokeStyle = C.ink;
+    g.lineWidth = 4.4;
+    g.stroke(bolt);
+    g.fillStyle = C.mung;
+    g.fill(bolt);
+  });
+  p.shape('transparent', body);
+  p.detail((g) => {
+    dots(g, C.ink, [[-6.4, -15.4, 2.7], [6.4, -15.4, 2.7]]);
+    dots(g, '#fff', [[-5.6, -16.2, 1], [7.2, -16.2, 1]]);
+    line(g, C.ink, 2.8, (h) => {
+      h.moveTo(-10.6, -21.4);
+      h.lineTo(-3.4, -18.8);
+      h.moveTo(10.6, -21.4);
+      h.lineTo(3.4, -18.8);
+    });
+    fill(g, C.ink, (h) => h.roundRect(-4.6, -11.8, 9.2, 5, 2.2));
+    fill(g, '#fff', (h) => h.rect(-3, -10.6, 6, 2.4));
+  });
+});
+const canUp = can(1);
+const canDown = can(0);
+
+/** Flip-flops on the wrong feet: the big toes point away from each other. */
+const slippers = icon((p) => {
+  const one = (s: number, tone: string, dark: string, light: string) => p.at(s * 15.5, -29, s * 0.24, () => {
+    const sole = (g: G) => {
+      g.moveTo(-s * 3, 24);
+      g.bezierCurveTo(-s * 14, 24, -s * 12, 9, -s * 8.4, 2);
+      g.bezierCurveTo(-s * 5.6, -5, -s * 15, -12, -s * 9.6, -19);
+      g.bezierCurveTo(-s * 4, -26, s * 5, -28, s * 10.4, -25);
+      g.bezierCurveTo(s * 18, -20, s * 13.4, -5, s * 10, 3);
+      g.bezierCurveTo(s * 7, 11, s * 9, 24, -s * 3, 24);
+      g.closePath();
+    };
+    p.at(0, 2.6, 0, () => p.shape(dark, sole));
+    p.shape(light, sole, 3.4);
+    // Strap.
+    const strap = (h: G) => {
+      h.moveTo(-s * 9.6, -1);
+      h.quadraticCurveTo(-s * 6, -13, s * 5.6, -17);
+      h.quadraticCurveTo(s * 10.6, -10, s * 9, 2);
+    };
+    p.detail((g) => {
+      line(g, C.ink, 8.8, strap);
+      line(g, tone, 4.8, strap);
+      dots(g, C.ink, [[s * 5.6, -17.4, 4]]);
+      dots(g, tone, [[s * 5.6, -17.4, 2.2]]);
+      // Cross-eyed about it.
+      dots(g, C.ink, [[-s * 1 - 4.2, 9, 4], [-s * 1 + 4.2, 9, 4]]);
+      dots(g, '#fff', [[-s * 1 - 4.2, 9, 2.8], [-s * 1 + 4.2, 9, 2.8]]);
+      dots(g, C.ink, [[-s * 1 - 3.2, 9.6, 1.5], [-s * 1 + 3.2, 9.6, 1.5]]);
+      line(g, C.ink, 1.9, (h) => {
+        h.moveTo(-s * 1 - 3.6, 16.6);
+        h.quadraticCurveTo(-s * 1 - 1.4, 14, -s * 1 + 0.2, 16.4);
+        h.quadraticCurveTo(-s * 1 + 1.8, 18.4, -s * 1 + 3.8, 16);
+      });
+    });
+  });
+  one(-1, C.blue, '#3B86C4', C.cream);
+  one(1, C.blue, '#3B86C4', C.cream);
+  // Two arrows: you there, me here.
+  for (const s of [-1, 1]) {
+    p.at(0, s < 0 ? -63 : -1, 0, () => {
+      p.shape(C.red, (g) => {
+        g.moveTo(-s * 13, -s * 1 - 2.8);
+        g.quadraticCurveTo(-s * 4, s * 3.4 - 2.8, s * 4, s * 2 - 2.8);
+        g.lineTo(s * 3.4, s * 2 - 7.6);
+        g.lineTo(s * 14, -s * 0.4);
+        g.lineTo(s * 4.6, s * 2 + 7);
+        g.lineTo(s * 4.2, s * 2 + 2.8);
+        g.quadraticCurveTo(-s * 5, s * 3.4 + 2.8, -s * 14, -s * 1 + 2.4);
+        g.closePath();
+      }, 3);
+    });
+  }
+});
+
+// ---------------------------------------------------------------- the changing mirror
+
+const GLASS_Y = -37;
+const glassPath = oval(0, GLASS_Y, 17.5);
+
+/** Fills everything a character draws with one colour. */
+const shadowPen = (g: G, color: string): Pen => ({
+  shape(_fill, path) {
+    g.beginPath();
+    path(g);
+    g.fillStyle = g.strokeStyle = color;
+    g.lineWidth = 4;
+    g.fill();
+    g.stroke();
+  },
+  tube(_color, width, pts) {
+    line(g, color, width + 3, (h) => {
+      h.moveTo(pts[0]![0], pts[0]![1]);
+      if (pts.length === 3) h.quadraticCurveTo(pts[1]![0], pts[1]![1], pts[2]![0], pts[2]![1]);
+      else for (let i = 1; i < pts.length; i++) h.lineTo(pts[i]![0], pts[i]![1]);
+    });
+  },
+  detail() {},
+  at(x, y, rot, draw, sx = 1, sy = sx) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.scale(sx, sy);
+    draw();
+    g.restore();
+  },
+});
+
+const STAND: Rig = {
+  head: [2, -58], headRot: 0, body: [0, -24], pf: [20, -25], pb: [-18, -25], ff: [10, -3], fb: [-10, -3],
+  mood: 'idle', t: 0.4, run: 0, air: false, vy: 0, pose: null, move: -1, wind: 0, hit: 0, charge: 0, armed: true,
+};
+
+/** Who will it be? The real cast, in shadow. */
+const guest = (p: Pen, n: number): void => p.detail((g) => {
+  clip(g, oval(0, GLASS_Y, 16));
+  g.save();
+  g.translate(-0.8, GLASS_Y + 27);
+  g.scale(0.42, 0.42);
+  CHARS[CHAR_IDS[n]!].draw(shadowPen(g, NIGHT), STAND);
+  g.restore();
+  const mark = (h: G) => {
+    h.moveTo(-4.4, GLASS_Y - 1);
+    h.bezierCurveTo(-4.4, GLASS_Y - 8, 5, GLASS_Y - 7.6, 4.8, GLASS_Y - 1.6);
+    h.bezierCurveTo(4.6, GLASS_Y + 2, 0.4, GLASS_Y + 2, 0.4, GLASS_Y + 6);
+  };
+  line(g, C.mung, 3.8, mark);
+  dots(g, C.mung, [[0.4, GLASS_Y + 11, 2.3]]);
+  line(g, '#fff', 3, (h) => h.arc(0, GLASS_Y, 13, Math.PI + 0.3, Math.PI + 1.05));
+});
+const guests = CHAR_IDS.map((_, n) => sprite(-18, GLASS_Y - 18, 18, GLASS_Y + 18, (p) => guest(p, n), { border: 0 }));
+
+const morph = (whole: boolean) => icon((p) => {
+  // Handle with a ribbon.
+  p.shape('#8E5FD0', (g) => {
+    g.moveTo(-5, -16);
+    g.lineTo(5, -16);
+    g.quadraticCurveTo(4, -8, 7, -4);
+    g.quadraticCurveTo(7, 2, 0, 2);
+    g.quadraticCurveTo(-7, 2, -7, -4);
+    g.quadraticCurveTo(-4, -8, -5, -16);
+    g.closePath();
+  });
+  p.detail((g) => dots(g, C.mung, [[0, -3.4, 2.2]]));
+  // Crown.
+  p.shape(C.mung, (g) => {
+    g.moveTo(-12, -57);
+    g.lineTo(-15, -70);
+    g.lineTo(-7, -65);
+    g.lineTo(0, -74);
+    g.lineTo(7, -65);
+    g.lineTo(15, -70);
+    g.lineTo(12, -57);
+    g.closePath();
+  });
+  // Scalloped gold frame.
+  p.shape(C.mung, (g) => {
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.PI / 2 - Math.PI / n;
+      const b = a + TAU / n;
+      if (!i) g.moveTo(Math.cos(a) * 23, GLASS_Y + Math.sin(a) * 23);
+      g.quadraticCurveTo(Math.cos((a + b) / 2) * 32, GLASS_Y + Math.sin((a + b) / 2) * 32, Math.cos(b) * 23, GLASS_Y + Math.sin(b) * 23);
+    }
+    g.closePath();
+  });
+  p.detail((g) => {
+    line(g, '#EFA83A', 2.4, (h) => h.arc(0, GLASS_Y, 23, 0.1, 1.5));
+    line(g, '#FFF6C2', 2.8, (h) => h.arc(0, GLASS_Y, 23.4, Math.PI + 0.1, Math.PI + 1));
+  });
+  p.shape('#FFD6F0', glassPath, 0);
+  p.detail((g) => {
+    clip(g, glassPath);
+    // Colours swirling under the glass.
+    for (let i = 0; i < 6; i++) {
+      g.save();
+      g.translate(0, GLASS_Y);
+      g.rotate((i / 6) * TAU);
+      fill(g, i % 3 === 0 ? '#BDEBFA' : i % 3 === 1 ? '#FFB6DC' : '#FFF0B0', (h) => {
+        h.moveTo(0, 0);
+        h.bezierCurveTo(8, -6, 17, -4, 16, 12);
+        h.lineTo(8, 20);
+        h.bezierCurveTo(11, 7, 8, 0, 0, 0);
+      });
+      g.restore();
+    }
+  });
+  if (whole) guest(p, 2);
+  p.shape('transparent', glassPath, 3.4);
+  p.shape(C.pink, (g) => {
+    g.moveTo(0, -53);
+    g.bezierCurveTo(-13, -60, -5, -69, 0, -63);
+    g.bezierCurveTo(5, -69, 13, -60, 0, -53);
+    g.closePath();
+  }, 3);
+  p.detail((g) => dots(g, '#fff', [[-3, -61.6, 1.4]]));
+  for (const s of [-1, 1]) {
+    p.shape(C.pink, (g) => {
+      g.moveTo(0, -12);
+      g.bezierCurveTo(s * 4, -20, s * 15, -20, s * 14, -12);
+      g.bezierCurveTo(s * 14, -5, s * 4, -6, 0, -12);
+      g.closePath();
+    }, 2.8);
+  }
+  p.shape(C.mung, oval(0, -12.4, 3.6), 2.6);
+});
+const morphArt = morph(true);
+const morphFrame = morph(false);
+
+const twinkle = sprite(-16, -16, 16, 16, (p) => p.shape('#FFFBE6', gleam(0, 0, 13, 0.16), 2.8), { border: 0 });
+
+/** Sunburst behind the rarest one. */
+const rays = sprite(-52, -52, 52, 52, (p) => p.detail((g) => {
+  const N = 16;
+  const colors = [C.mung, '#FFB6DC', C.sky, C.lilac];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU;
+    const r = i % 2 ? 43 : 50;
+    fill(g, colors[i % 4]!, (h) => {
+      h.moveTo(Math.cos(a - 0.17) * 24, Math.sin(a - 0.17) * 24);
+      h.lineTo(Math.cos(a - 0.11) * r, Math.sin(a - 0.11) * r);
+      h.lineTo(Math.cos(a) * (r + 2), Math.sin(a) * (r + 2));
+      h.lineTo(Math.cos(a + 0.11) * r, Math.sin(a + 0.11) * r);
+      h.lineTo(Math.cos(a + 0.17) * 24, Math.sin(a + 0.17) * 24);
+    });
+  }
+  dots(g, '#FFF3B8', [[0, 0, 36]]);
+  dots(g, '#FFFDF2', [[0, 0, 31]]);
+}), { border: 0 });
+
 // ---------------------------------------------------------------- drawing
 
 const FIRST = MIX;
 const ART: Record<number, () => Sprite> = {
   [MIX]: mix, [MASK]: mask, [BOMB]: bomb, [KNIFE]: knife, [TICKET]: ticket, [LIXI]: lixi, [BAND]: band, [LEMON]: lemon,
   [SPEAKER]: speaker, [OIL]: oil, [MAGNET]: magnet, [TAPE]: tape, [VINYL]: vinyl, [ROOSTER]: rooster, [MIRROR]: mirror, [MARBLES]: marbles,
+  [PAN]: panItem, [ROD]: rod, [GUN]: gun, [BALLOON]: balloons, [ICECREAM]: lolly, [CHARM]: charmUp, [CRACKER]: crackers, [ENERGY]: canUp,
+  [SWITCH]: slippers, [MORPH]: morphArt,
 };
+/** The other pose of the ones that cannot stand still, and how often they change (per second). */
+const OTHER: Record<number, readonly [() => Sprite, number]> = { [CHARM]: [charmDown, 3.4], [ENERGY]: [canDown, 2.6], [MORPH]: [morphFrame, 0] };
 
 /** Baked sprite of an item, base at (0, 0). */
 export const itemArt = (kind: number): Sprite => ART[kind]!();
@@ -967,11 +1526,13 @@ export function drawNewItem(g: G, it: Item, t: number): void {
   const trap = isTrap(it.kind);
   const u = t * 3 + it.id;
   const air = it.on < 0;
-  const y = it.y - (air ? 0 : 5 + Math.sin(u) * 4);
+  const floats = it.kind === BALLOON && !air;
+  const y = it.y - (air ? 0 : 5 + Math.sin(u) * 4) - (floats ? 8 + Math.sin(u * 0.6) * 5 : 0);
   const pop = Math.min(1, 0.35 + it.age / 14);
+  const rare = it.kind === MORPH;
   const was = g.globalAlpha;
-  g.globalAlpha = was * 0.85;
-  put(g, (trap ? badHalo : halo)(), it.x, y - 26, t * (trap ? -0.7 : 0.5), pop * (1 + Math.sin(u * 1.3) * 0.05));
+  g.globalAlpha = was * (rare ? 0.95 : 0.85);
+  put(g, (rare ? rays : trap ? badHalo : halo)(), it.x, y - (rare ? 34 : 26), t * (trap ? -0.7 : 0.5), pop * (1 + Math.sin(u * 1.3) * 0.05));
   g.globalAlpha = was;
 
   let tilt = air ? it.vx * 0.05 + Math.sin(it.age * 0.35) * 0.25 : Math.sin(u * 0.8) * 0.07;
@@ -987,8 +1548,42 @@ export function drawNewItem(g: G, it: Item, t: number): void {
       sy *= 1 - hop * 0.05;
       tilt = Math.sin(t * 5.5) * 0.12;
     } else if (it.kind === VINYL) tilt = Math.sin(t * 1.1) * 0.16;
+    else if (floats) tilt = Math.sin(u * 0.7) * 0.16;
+    else if (it.kind === ICECREAM && beat < 0.45) tilt += Math.sin(t * 62) * 0.035; // brrr
+    else if (it.kind === GUN) squirt(g, it.x, y, beat, tilt);
   }
-  put(g, itemArt(it.kind), it.x, y, tilt, sx, sy);
+  const other = OTHER[it.kind];
+  put(g, other && (t * other[1] + it.id * 0.3) % 1 < 0.5 ? other[0]() : itemArt(it.kind), it.x, y, tilt, sx, sy);
+  if (rare) reflections(g, it, y, t, tilt, pop);
+  else if (it.kind === CRACKER) {
+    // The fuse is burning, and has been for a while.
+    const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
+    put(g, fizz(), it.x + (17 * c + 66 * s) * pop, y + (17 * s - 66 * c) * pop, t * 9, pop * (0.8 + Math.sin(t * 31) * 0.18));
+  }
+}
+
+/** Three drops from the muzzle now and then. */
+function squirt(g: G, x: number, y: number, beat: number, tilt: number): void {
+  for (let i = 0; i < 3; i++) {
+    const v = (beat - i * 0.05) / 0.3;
+    if (v <= 0 || v >= 1) continue;
+    const a = -0.2 + tilt;
+    put(g, drop(), x + 34 + v * 30, y - 42 + (v * 30 * Math.sin(a)) + v * v * 26, a + v * 1.1, 1 - v * v * 0.7);
+  }
+}
+
+/** The mirror keeps changing its mind about who it shows. */
+function reflections(g: G, it: Item, y: number, t: number, tilt: number, pop: number): void {
+  const v = t * 1.15 + it.id * 0.37;
+  const n = Math.floor(v);
+  const w = v - n;
+  const turn = Math.min(1, Math.min(w, 1 - w) * 7); // flips over like a card
+  put(g, guests[(n * 7) % guests.length]!(), it.x, y, tilt, pop * Math.max(0.06, turn), pop);
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.9 + (i / 3) * TAU;
+    const s = Math.sin(t * 4.2 + i * 2.1);
+    if (s > -0.5) put(g, twinkle(), it.x + Math.cos(a) * 41, y - 36 + Math.sin(a) * 36, 0, pop * (0.42 + s * 0.42));
+  }
 }
 
 /** Item centred at (0, 0), for the HUD. */
@@ -999,7 +1594,9 @@ export function newItemIcon(g: G, kind: number, size: number): void {
 
 /** Bakes everything here, so that nothing has to be drawn mid-match. */
 export function warmItems(): void {
-  for (let kind = FIRST; kind <= MARBLES; kind++) itemArt(kind);
-  halo();
-  badHalo();
+  for (let kind = FIRST; kind <= MORPH; kind++) {
+    itemArt(kind);
+    OTHER[kind]?.[0]();
+  }
+  for (const bake of [halo, badHalo, rays, twinkle, fizz, drop, ...guests]) bake();
 }

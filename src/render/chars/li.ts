@@ -1,8 +1,8 @@
 // Nhóc Lì: just out of bed, plaster on the nose, a honeycomb slipper on each hand.
-// The small drawing helpers exported here are shared with na.ts.
+// The small drawing helpers exported here are shared with na.ts, ngo.ts and coc.ts.
 
-import type { Hit, Move } from '../../game/moves.ts';
-import { C, type CharArt, type Pen, type Rig } from '../contracts.ts';
+import type { Hit, Move, Pose } from '../../game/moves.ts';
+import { C, type CharArt, type Pen, type Rig, type XY } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;
 
@@ -123,6 +123,63 @@ export function aim(sx: number, sy: number, hx: number, hy: number, gx: number, 
   const k = clamp((d - 13) / 16, 0, 1);
   return Math.atan2(mix(gy, dy / d, k), mix(gx, dx / d, k));
 }
+
+/** Round dust or mud puff. */
+export function puff(g: G, fill: string, light: string, x: number, y: number, s: number, turn: number, ink = 3.2): void {
+  if (s < 2) return;
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = turn + (i / 6) * Math.PI * 2;
+    g.arc(x + Math.cos(a) * s * 0.62, y + Math.sin(a) * s * 0.55, s * 0.45, a - 1.25, a + 1.25);
+  }
+  g.closePath();
+  inked(g, fill, ink);
+  dot(g, light, x - s * 0.22, y - s * 0.28, s * 0.36, s * 0.24, -0.4);
+}
+
+/** Pointed streak from (x, y) along direction `a`, thickest at its start. */
+export function streak(g: G, fill: string, x: number, y: number, a: number, len: number, w: number, ink = 3.2): void {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  g.beginPath();
+  g.moveTo(x - s * w, y + c * w);
+  g.quadraticCurveTo(x - c * w, y - s * w, x + s * w, y - c * w);
+  g.lineTo(x + c * len, y + s * len);
+  g.closePath();
+  inked(g, fill, ink);
+}
+
+// Where rig.ts puts the front hand at rest and at the moment of the blow.
+const REST_PF: XY = [20, -25];
+const BLOW_PF: Partial<Record<Pose, XY>> = {
+  jab: [47, -38], dash: [44, -34], upper: [13, -98], sweep: [40, -12], kick: [4, -34], throw: [42, -40], headbutt: [-14, -20],
+  spin: [34, -40], slam: [27, -58], boo: [34, -62], pulse: [34, -66], cross: [-12, -28], overhead: [50, -34], clap: [43, -56],
+  stomp: [28, -20], twirl: [46, -46], back: [44, -58], hug: [43, -42], aim: [46, -48], crouch: [22, -14], glide: [25, -80], drink: [12, -64],
+};
+
+/** How much of the wind-up pose (`w`) and of the strike pose (`s`) the body is in; the rest is REST. */
+export const phase = { w: 0, s: 0 };
+
+/** Sets `phase` for this frame, so that props can follow a path of their own from pose to pose. */
+export function readPhase(r: Rig): void {
+  phase.w = phase.s = 0;
+  if (!r.pose) return;
+  if (r.wind < 0.65) {
+    const k = r.wind / 0.65;
+    phase.w = 1 - (1 - k) * (1 - k);
+  } else if (r.wind < 1) {
+    phase.s = (r.wind - 0.65) / 0.35;
+    phase.w = 1 - phase.s;
+  } else if (r.hit > 0) phase.s = 1;
+  else {
+    const to = BLOW_PF[r.pose] ?? REST_PF;
+    const d = Math.hypot(to[0] - REST_PF[0], to[1] - REST_PF[1]);
+    phase.s = d ? clamp(Math.hypot(r.pf[0] - REST_PF[0], r.pf[1] - REST_PF[1]) / d, 0, 1) : 0;
+  }
+}
+
+/** Rest, wind-up and strike value mixed by `phase`. */
+export const keyed = (rest: number, wind: number, blow: number) => rest + (wind - rest) * phase.w + (blow - rest) * phase.s;
 
 // ---------------------------------------------------------------- Lì
 

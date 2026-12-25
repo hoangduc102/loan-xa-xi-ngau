@@ -1,10 +1,9 @@
 // The two ways into a room: from the menu (open one, or type a code) and through an invite link.
 
-import { C } from '../render/contracts.ts';
 import { cleanName, MAX_NAME, saveChoice, type Choice } from './choice.ts';
-import { fonts, h, lettering, still, TINT } from './dom.ts';
+import { h, sign, still, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
-import { turnTip } from './menu.ts';
+import { stub, turnTip } from './menu.ts';
 
 const NAME = { maxlength: String(MAX_NAME), placeholder: 'Tên của bạn', enterkeyhint: 'go' };
 
@@ -28,7 +27,7 @@ export function createFriends(kit: Kit, pick: Choice, go: { host(): void; join(c
   };
 
   // ---- from the menu
-  const headline = h('div', 'headline');
+  const headline = sign(['Rủ cả nhóm', 'chơi nào!'], 'headline');
   const name = nameField('host-name', go.host);
   const code = kit.field('room-code', 'Có mã phòng rồi?', () => join(), {
     placeholder: 'Nhập mã', autocapitalize: 'characters', enterkeyhint: 'go',
@@ -51,7 +50,7 @@ export function createFriends(kit: Kit, pick: Choice, go: { host(): void; join(c
     h('h1', 'sr', 'Chơi với bạn bè'),
     headline,
     kit.soundButton('square'),
-    h('section', 'sheet coupon', [
+    h('section', 'ticket coupon', [
       h('div', 'open', [
         tile,
         h('div', '', [name.el, h('p', 'hint', 'Mở phòng xong bạn có một cái link để gửi cho cả nhóm.')]),
@@ -64,12 +63,14 @@ export function createFriends(kit: Kit, pick: Choice, go: { host(): void; join(c
   ])]);
 
   // ---- through a link
-  const welcome = h('div', 'headline');
+  const welcome = sign(['Có người', 'rủ chơi nè!'], 'headline');
   const invitedTitle = h('h1', 'sr');
   const waiting = h('p', 'cheer');
   const guestName = nameField('guest-name', () => go.join(invite));
-  const grid = kit.chars('grid', 4, (id) => {
+  const about = stub();
+  const grid = kit.chars('grid', 6, (id) => {
     pick.char = id;
+    about.tell(id);
     saveChoice(pick);
   });
   let invite = '';
@@ -77,16 +78,11 @@ export function createFriends(kit: Kit, pick: Choice, go: { host(): void; join(c
     invitedTitle, welcome,
     kit.soundButton('square'),
     waiting,
-    h('section', 'sheet', [guestName.el, grid.el]),
+    h('section', 'ticket', [guestName.el, grid.el, about.el]),
     kit.button('primary', 'Vào phòng', () => go.join(invite)),
     turnTip(),
     kit.guide(),
   ])]);
-
-  void fonts.then(() => {
-    headline.replaceChildren(lettering([{ text: 'Rủ cả nhóm', fill: C.sky }, { text: 'chơi nào!', fill: C.pink, dx: 60 }], 104, '#E3A92F'));
-    welcome.replaceChildren(lettering([{ text: 'Có người rủ', fill: C.sky }, { text: 'chơi nè!', fill: C.pink, dx: 90 }], 104, '#E3A92F'));
-  });
 
   // Straight to the name on a computer; on a phone that would pop the keyboard up.
   const focusName = (input: HTMLInputElement) => {
@@ -96,7 +92,8 @@ export function createFriends(kit: Kit, pick: Choice, go: { host(): void; join(c
   };
   const refresh = () => {
     for (const input of names) if (document.activeElement !== input) input.value = pick.name;
-    kit.show(me, pick.char, 'idle');
+    kit.show(me, pick.char, 'idle', pick.hat);
+    about.tell(pick.char);
     tile.style.setProperty('--tint', TINT[pick.char]);
     grid.set(pick.char);
   };
