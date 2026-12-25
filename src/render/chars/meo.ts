@@ -1,5 +1,6 @@
 // Mèo Mướp: a tabby ("mèo mướp") who wears a loofah flower ("hoa mướp") and a loofah vine.
 
+import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Mood, type Pen, type Rig, type XY } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;
@@ -92,7 +93,18 @@ export function frame(g: G, x: number, y: number, rot: number, draw: () => void)
   g.restore();
 }
 
+/** Progress 0..1 through one hit alone; `r.hit` runs over all hits of a move and is 0 after the last. */
+export function phase(r: Rig, h: Hit, m: Move): number {
+  if (r.hit <= 0) return 1;
+  const first = m.hits[0]!.a;
+  const last = m.hits[m.hits.length - 1]!.b;
+  return clamp((first + r.hit * (last - first + 1) - h.a) / (h.b - h.a + 1));
+}
+
 // ---------------------------------------------------------------- the cat
+
+// What some move indexes mean here (see src/game/chars/meo.ts).
+const POUNCE = 1, SWEEP = 3, LUFFA = 4, DASH_THROUGH = 5, TWIST = 6, AMBUSH = 7, SKILL = 9, ROLL = 11, MOUSE = 14, MORE = 19, FINISH = 20, REVENGE = 21;
 
 const FUR = '#E8B98A';
 const STRIPE = '#96644F';
@@ -139,7 +151,7 @@ const tailPts: XY[] = Array.from({ length: 12 }, (): XY => [0, 0]);
 function tail(p: Pen, r: Rig, sw: number): void {
   const n = tailPts.length - 1;
   const fall = clamp(r.vy / 12, -1, 1);
-  const pace = 2.4 + r.run * 7;
+  const pace = r.move === AMBUSH ? 11 : 2.4 + r.run * 7; // cats give themselves away
   let x = -10;
   let y = -14;
   for (let i = 0; i <= n; i++) {
@@ -207,11 +219,11 @@ function leg(p: Pen, hx: number, hy: number, f: XY): void {
   p.shape(CREAM, (g) => g.ellipse(f[0] + 2, f[1] - 2, 8.6, 5.4, 0, 0, TAU), 4);
 }
 
-function eye(g: G, x: number, y: number, w: number, mood: Mood, t: number): void {
+function eye(g: G, x: number, y: number, w: number, mood: Mood, t: number, wide: boolean): void {
   const inner = x < 6 ? 1 : -1; // direction of the nose
   blob(g, C.ink, x, y, 8.8 * w, 10.4);
   blob(g, '#C6DB3E', x, y + 0.6, 6.7 * w, 8.4);
-  blob(g, C.ink, x + 0.6, y + 0.2, (mood === 'atk' ? 3.4 : 4.7) * w, 7);
+  blob(g, C.ink, x + 0.6, y + 0.2, (wide ? 5.6 : mood === 'atk' ? 3.4 : 4.7) * w, wide ? 7.6 : 7);
   if (mood === 'sad') {
     const wob = Math.sin(t * 9) * 0.5;
     blob(g, '#BFEBFA', x, y + 6.2, 5.4 * w, 3 + wob * 0.4);
@@ -263,8 +275,8 @@ function face(g: G, r: Rig): void {
   g.fill();
 
   if (!shutEyes(g, mood, t, -8, 21, 1, 8)) {
-    eye(g, -8, 1, 1, mood, t);
-    eye(g, 21, 1, 0.92, mood, t);
+    eye(g, -8, 1, 1, mood, t, r.move === AMBUSH);
+    eye(g, 21, 1, 0.92, mood, t, r.move === AMBUSH);
   }
 
   // Nose and mouth.
@@ -433,7 +445,47 @@ function luffa(p: Pen, x: number, y: number, rot: number): void {
   });
 }
 
+/** Loofah leaves to hide behind while lying in wait. */
+function bush(p: Pen, s: number, t: number): void {
+  if (s < 0.05) return;
+  const rustle = Math.sin(t * 13) * 0.05;
+  for (const [x, a, q, fill] of [[-24, -1.95, 1.5, C.leaf], [32, -1.0, 1.5, C.leaf], [-8, -1.75, 1.7, VINE], [18, -1.3, 1.75, VINE]] as const) {
+    p.at(x, 4, a + rustle * (x > 0 ? 1 : -1), () => {
+      p.shape(fill, (g) => {
+        g.moveTo(-4, -2);
+        g.quadraticCurveTo(-1, -11, 7, -9);
+        g.quadraticCurveTo(9, -13, 14, -8);
+        g.quadraticCurveTo(20, -7, 24, 0);
+        g.quadraticCurveTo(20, 7, 14, 8);
+        g.quadraticCurveTo(9, 13, 7, 9);
+        g.quadraticCurveTo(-1, 11, -4, 2);
+        g.closePath();
+      }, 3);
+      p.detail((g) => line(g, '#B6E388', 1.7, () => {
+        g.moveTo(0, 0);
+        g.lineTo(18, 0);
+        for (const side of [-1, 1]) { g.moveTo(6, 0); g.lineTo(10, 5 * side); }
+      }));
+    }, q * s);
+  }
+}
+
 function draw(p: Pen, r: Rig): void {
+  if (r.move === MOUSE && r.wind > 0.65) {
+    // Both paws on the mouse.
+    const k = (r.wind - 0.65) / 0.35;
+    const q = r.wind < 1 ? k : r.hit > 0 ? 1 : clamp((r.pf[0] - 20) / 8);
+    cat(p, { ...r, pb: [r.pb[0] + (12 - r.pb[0]) * q, r.pb[1] + (-12 - r.pb[1]) * q] });
+  } else if (r.move === AMBUSH) {
+    const wiggle = r.wind >= 0.6 && r.hit <= 0 ? 0 : 1;
+    p.at(Math.sin(r.t * 26) * 1.8 * wiggle, 0, 0, () => cat(p, r));
+    // The guard ends at tick 27 of 40; the leaves drop then.
+    const back = r.wind < 1 || r.hit > 0 ? 0 : clamp((r.pf[1] + 14) / -11);
+    bush(p, Math.min(clamp(r.wind * 2.2), clamp((0.86 - back) / 0.1)), r.t);
+  } else cat(p, r);
+}
+
+function cat(p: Pen, r: Rig): void {
   const [bx, by] = r.body;
   const sweeping = r.pose === 'sweep';
   // The front foot slides out exactly while the sweep is out, so it times the tail whip.
@@ -443,7 +495,7 @@ function draw(p: Pen, r: Rig): void {
   if (sw < 0.4) tail(p, r, sw);
 
   const raiseB = clamp((-32 - r.pb[1]) / 26);
-  arm(p, bx - 11, by - 10, r.pb[0] * tuck - (r.pb[0] < 0 ? raiseB * 13 : 0), r.pb[1], -1, false);
+  arm(p, bx - 11, by - 10, r.pb[0] * tuck - (r.pb[0] < 0 ? raiseB * 13 : 0), r.pb[1], -1, r.pose === 'cross' || r.pose === 'roll' || r.pose === 'stomp' || r.pose === 'dash');
   leg(p, bx - 8, by + 9, r.fb);
 
   p.shape(FUR, (g) => {
@@ -471,9 +523,9 @@ function draw(p: Pen, r: Rig): void {
   const raise = r.armed || r.pf[0] < 0 ? 0 : clamp((-32 - r.pf[1]) / 26);
   const hx = r.pf[0] * tuck + raise * 9 - back * 16;
   const hy = r.pf[1] - back * 16;
-  const claws = r.pose === 'jab' || r.pose === 'dash' || r.pose === 'upper';
+  const claws = r.pose === 'jab' || r.pose === 'dash' || r.pose === 'upper' || r.pose === 'roll' || r.pose === 'stomp' || r.pose === 'glide';
   const front = (): void => {
-    if (r.pose === 'throw' && r.wind < 1) luffa(p, hx - 2, hy - 8, -0.6 + back);
+    if (r.move === LUFFA && r.wind < 1 && !r.armed) luffa(p, hx - 2, hy - 8, -0.6 + back);
     arm(p, bx + 11, by - 10, hx, hy, 1, claws);
     p.detail((g) => blob(g, FUR, bx + 9, by - 9, 6));
   };
@@ -500,59 +552,169 @@ function flying(g: G, what: 'leaf' | 'petal', x: number, y: number, rot: number,
 }
 
 /** Three parallel claw marks around the origin, cutting towards +x. */
-function scratches(g: G, r: number, k: number): void {
+function scratches(g: G, r: number, k: number, edge: string = PETAL): void {
   const w = (1 - k * k * 0.75) * r * 0.2;
   for (const i of [-1, 0, 1]) {
     const len = r * (i === 0 ? 0.92 : 0.74) * (0.55 + 0.45 * Math.min(1, k * 2.5));
-    frame(g, (k - 0.4) * r * 0.3, i * r * 0.44, 0, () => crescent(g, i === 0 ? '#fff' : PETAL, len, r * 0.13, w));
+    frame(g, (k - 0.4) * r * 0.3, i * r * 0.44, 0, () => crescent(g, i === 0 ? '#fff' : edge, len, r * 0.13, w));
+  }
+}
+
+/** A paw coming down with its claws out, towards +x. */
+function pawStamp(g: G, x: number, y: number, rot: number, s: number): void {
+  if (s < 0.1) return;
+  frame(g, x, y, rot, () => {
+    g.scale(s, s);
+    g.lineWidth = 7;
+    g.strokeStyle = C.ink;
+    for (const [a, d] of [[-0.95, 17], [-0.33, 21], [0.33, 21], [0.95, 17]] as const) {
+      frame(g, Math.cos(a) * d, Math.sin(a) * d, a * 0.7, () => {
+        g.beginPath();
+        g.moveTo(3, -4.4);
+        g.quadraticCurveTo(14, -3, 19, 1.4);
+        g.quadraticCurveTo(11, 4.6, 3, 4.4);
+        g.closePath();
+        g.stroke();
+        g.fillStyle = '#fff';
+        g.fill();
+        g.beginPath();
+        g.arc(0, 0, 8, 0, TAU);
+        g.stroke();
+        g.fillStyle = CREAM;
+        g.fill();
+        blob(g, PINK, 0.8, 0, 4.2);
+      });
+    }
+    g.beginPath();
+    g.ellipse(0, 0, 15, 17, 0, 0, TAU);
+    g.stroke();
+    g.fillStyle = CREAM;
+    g.fill();
+    g.beginPath();
+    g.moveTo(7, 0);
+    g.bezierCurveTo(8, -9, -2, -12, -6, -7);
+    g.quadraticCurveTo(-9, 0, -6, 7);
+    g.bezierCurveTo(-2, 12, 8, 9, 7, 0);
+    g.fillStyle = PINK;
+    g.fill();
+  });
+}
+
+/** A straight streak of speed that ends at (x, y), pointing along `rot`. */
+function streak(g: G, x: number, y: number, rot: number, len: number, w: number, fill: string): void {
+  if (w < 0.8) return;
+  frame(g, x, y, rot, () => {
+    g.beginPath();
+    g.moveTo(-len, 0);
+    g.quadraticCurveTo(-len * 0.3, -w * 1.3, 0, 0);
+    g.quadraticCurveTo(-len * 0.3, w * 1.3, -len, 0);
+    g.closePath();
+    g.lineWidth = 6.6;
+    g.strokeStyle = C.ink;
+    g.stroke();
+    g.fillStyle = fill;
+    g.fill();
+  });
+}
+
+/** Leaves or petals thrown out in a ring around (x, y). */
+function scatter(g: G, what: 'leaf' | 'petal', x: number, y: number, d: number, n: number, from: number, to: number, k: number, s: number): void {
+  for (let i = 0; i < n; i++) {
+    const a = from + ((to - from) * i) / Math.max(1, n - 1);
+    const q = d * (0.85 + 0.2 * Math.sin(i * 2.6));
+    flying(g, what, x + Math.cos(a) * q, y + Math.sin(a) * q, a + k * 2.4 + i, s);
   }
 }
 
 const strike: CharArt['strike'] = (g, r, h, m) => {
-  const k = r.hit > 0 ? r.hit : 1; // past the active ticks `hit` is back to 0
+  const k = phase(r, h, m);
+  const e = 1 - (1 - k) * (1 - k);
   const fade = 1 - k * k * 0.7;
-  if (m.pose === 'sweep') {
-    const a = -2.7 + Math.min(1, k * 1.8) * 2.2;
-    g.save();
-    g.translate(h.x, h.y + 4);
-    g.scale(1, 0.3);
-    g.rotate(a + Math.PI / 2);
-    g.restore();
-    frame(g, h.x + 4, h.y + 9, Math.PI, () => crescent(g, '#B6E388', h.r * 0.9, h.r * 0.17, 8 * fade));
-    frame(g, h.x + 8, h.y + 1, Math.PI, () => crescent(g, '#fff', h.r * 0.6, h.r * 0.12, 4.5 * fade, 3));
-    for (let i = 0; i < 4; i++) {
-      const q = -0.95 + i * 0.6 + k * 0.25;
-      flying(g, 'leaf', h.x + q * h.r * 0.85, h.y - 6 - Math.sin((i * 1.7 + k * 2)) * 9 - k * 10, i * 2 + k * 3, 0.85 * fade + 0.15);
-    }
-  } else if (m.pose === 'headbutt') {
-    frame(g, h.x + h.r * 0.3, h.y, Math.PI / 2, () => crescent(g, PETAL, h.r * 0.85, h.r * 0.24, 8 * fade));
-    frame(g, h.x + h.r * 0.02, h.y, Math.PI / 2, () => crescent(g, '#fff', h.r * 0.55, h.r * 0.16, 5 * fade));
-    for (const i of [-1, 0, 1]) {
-      const a = i * 0.8 + 0.1;
-      const d = h.r * (0.45 + k * 0.5);
-      flying(g, 'petal', h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, a + k * 2, 0.95 * fade);
-    }
-  } else if (m.pose === 'spin') {
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * TAU + k * 7;
-      const q = h.r * 0.68;
-      frame(g, h.x + Math.cos(a) * q, h.y + Math.sin(a) * q, a + Math.PI / 2, () =>
-        crescent(g, i ? PETAL : '#fff', h.r * 0.5, h.r * 0.14, 6.5 * fade));
-    }
-  } else if (m.pose === 'slam') {
-    if (h.g === 0) {
-      for (const i of [-1, 0, 1]) frame(g, h.x + i * 17, h.y - 26 - (i ? 0 : 8), Math.PI / 2, () => crescent(g, i ? PETAL : '#fff', 15, 0, 5));
+  const n = h.g ?? 0;
+  const lastOne = n === m.hits.length - 1;
+  switch (r.move) {
+    case POUNCE:
+      for (const i of [-1, 1]) streak(g, h.x - 4, h.y + i * 15, 0.3, h.r * 1.5, 7 * fade, i < 0 ? PETAL : '#fff');
+      pawStamp(g, h.x + h.r * (0.2 + 0.3 * e), h.y + 2 + e * 5, 0.35, (h.r / 36) * (0.75 + 0.35 * Math.min(1, k * 3)));
+      return;
+    case SWEEP:
+      frame(g, h.x + 4, h.y + 5, Math.PI, () => crescent(g, '#B6E388', h.r * 0.9, h.r * 0.15, 8 * fade));
+      frame(g, h.x + 8, h.y - 2, Math.PI, () => crescent(g, '#fff', h.r * 0.6, h.r * 0.1, 4.5 * fade, 3));
+      for (let i = 0; i < 4; i++) {
+        const q = -0.95 + i * 0.6 + k * 0.25;
+        flying(g, 'leaf', h.x + q * h.r * 0.85, h.y - 6 - Math.sin((i * 1.7 + k * 2)) * 9 - k * 10, i * 2 + k * 3, 0.85 * fade + 0.15);
+      }
+      return;
+    case DASH_THROUGH: {
+      // Straight through: long lines from where he was, a nick at the front, petals blown aside.
+      for (const [y, l, w, c] of [[-26, 1.9, 7, '#fff'], [-6, 2.7, 10, PETAL], [15, 2.2, 7, '#fff'], [31, 1.5, 5, VINE]] as const) {
+        streak(g, h.x + h.r * 0.5, h.y + y, 0, h.r * l * (0.6 + 0.4 * e), w * fade, c);
+      }
+      frame(g, h.x + h.r * 0.86, h.y, Math.PI / 2, () => crescent(g, '#fff', h.r * 0.8, h.r * 0.22, 8 * fade));
+      for (let i = 0; i < 4; i++) flying(g, 'petal', h.x - h.r * (0.5 + i * 0.5) * (0.6 + e), h.y + (i % 2 ? 1 : -1) * (24 + 14 * e), i * 1.9 + k * 5, 0.9 * fade);
       return;
     }
-    const d = h.r * (0.45 + 0.35 * k);
-    for (const side of [-1, 1]) {
-      frame(g, h.x + side * d, h.y - 4, side * 1.25, () => crescent(g, PETAL, h.r * 0.3, h.r * 0.12, 7 * fade));
-      frame(g, h.x + side * (d - h.r * 0.26), h.y + 2, side * 1.25, () => crescent(g, '#fff', h.r * 0.18, h.r * 0.08, 4.5 * fade));
-      flying(g, 'leaf', h.x + side * d * 0.8, h.y - h.r * (0.35 + k * 0.3), side + k * 3, fade);
+    case TWIST: {
+      // His tail as a vine climbing round and round.
+      const turn = (n + k) * 0.5;
+      for (let i = 2; i >= 0; i--) {
+        const q = (i / 3 + turn) % 1;
+        const w = Math.sin(q * Math.PI);
+        frame(g, h.x + Math.sin(q * 9) * 4, h.y + h.r * (0.95 - q * 1.75), Math.PI - 0.16, () => crescent(g, i % 2 ? PETAL : VINE, h.r * (0.75 + 0.3 * w), h.r * 0.2, 8 * w + 1));
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = turn * 9 + (i * TAU) / 4;
+        flying(g, i % 2 ? 'petal' : 'leaf', h.x + Math.cos(a) * h.r * 1.05, h.y + (i - 1.5) * 24 + Math.sin(a) * 9, a, 0.9);
+      }
+      if (lastOne) for (const i of [-1, 1]) streak(g, h.x + i * 20, h.y - h.r * 1.15, -Math.PI / 2 + i * 0.25, h.r * 0.8, 6 * fade, i > 0 ? '#fff' : PETAL);
+      return;
     }
-  } else {
-    const rot = m.pose === 'upper' ? -1.35 : m.pose === 'dash' ? 0.25 : 0.75;
-    frame(g, h.x, h.y, rot, () => scratches(g, h.r, k));
+    case ROLL: {
+      // A ball of claws: pairs of cuts running round the rim.
+      const a = r.hit * 11;
+      for (let i = 0; i < 4; i++) {
+        const b = a + (i / 4) * TAU;
+        for (const d of [1.02, 0.78]) {
+          frame(g, h.x + Math.cos(b) * h.r * d, h.y + Math.sin(b) * h.r * d, b + Math.PI / 2, () =>
+            crescent(g, d > 1 ? (i % 2 ? PETAL : '#fff') : FUR, h.r * 0.36 * d, h.r * 0.1, 5.6 * fade, 3.2));
+        }
+      }
+      return;
+    }
+    case MOUSE: {
+      const s = (h.r / 40) * (0.8 + 0.2 * Math.min(1, k * 4));
+      for (const [x, y, l] of [[-6, -26, 1.3], [16, -34, 1.6], [-26, -10, 1.1]] as const) streak(g, h.x + x, h.y + y, 0.88, h.r * l, 7 * fade + 1, x > 0 ? '#fff' : PETAL);
+      pawStamp(g, h.x - 8, h.y + 8, 0.95, s);
+      pawStamp(g, h.x + 18, h.y - 8, 0.8, s);
+      return;
+    }
+    case FINISH:
+    case SKILL:
+      if (r.move === FINISH || lastOne) {
+        // Signed with a cross.
+        frame(g, h.x, h.y, -0.85, () => scratches(g, h.r, Math.min(1, k * 1.3)));
+        frame(g, h.x, h.y, 0.85, () => scratches(g, h.r, Math.max(0, k * 1.3 - 0.3), '#FF9DB4'));
+        scatter(g, 'petal', h.x, h.y, h.r * (0.8 + 0.5 * e), 5, -2.4, 1.6, k, 0.95 * fade);
+        return;
+      }
+      frame(g, h.x + 6, h.y + (n % 2 ? 8 : -8), n % 2 ? -0.6 : 0.7, () => scratches(g, h.r * 0.9, k));
+      flying(g, 'petal', h.x - h.r * (0.6 + e), h.y - 20 + n * 9, n * 2 + k * 4, 0.8 * fade);
+      return;
+    case REVENGE:
+      // Out of the leaves, with everything he has.
+      scatter(g, 'leaf', h.x - 26, h.y, h.r * (0.8 + 0.8 * e), 7, -2.9, 2.6, k, 1.25 * fade);
+      frame(g, h.x + 4, h.y, 0.4, () => scratches(g, h.r * 1.12, k, C.red));
+      return;
+    case 2:
+      frame(g, h.x, h.y, -1.35, () => scratches(g, h.r, k));
+      for (const i of [-1, 1]) streak(g, h.x + i * 24, h.y + h.r * 1.1, -Math.PI / 2, h.r * 0.9, 5.5 * fade, i > 0 ? PETAL : '#fff');
+      return;
+    default: {
+      // Cào lia lịa and Cào nữa: left, right, left ...
+      const back = (n + (r.move === MORE ? 1 : 0)) % 2 === 1;
+      frame(g, h.x + n * 2, h.y + (back ? 7 : -5), back ? -0.72 : 0.75, () => scratches(g, h.r, k, r.move === MORE ? '#FF9DB4' : PETAL));
+      if (lastOne) flying(g, 'petal', h.x + h.r * (0.6 + 0.5 * e), h.y - h.r * 0.6, k * 4, 0.8 * fade);
+    }
   }
 };
 

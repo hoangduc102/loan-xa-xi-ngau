@@ -15,6 +15,7 @@ const TONGUE = '#F9557F';
 const MAW = '#7A2348';
 const CHECK = '#5E4070'; // a touch lighter than the ink, so the cloth keeps its outline
 const TAU = Math.PI * 2;
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 // ---------------------------------------------------------------- scarf
 
@@ -198,12 +199,13 @@ const ER = 20;
 const EY = 1;
 
 function face(g: G, r: Rig): void {
-  const { t, mood } = r;
+  const { t } = r;
+  const mood = r.move === 7 && r.wind >= 1 ? 'win' : r.mood; // back again, and delighted about it
   g.strokeStyle = C.ink;
   g.lineWidth = 3.6;
   cheeks(g);
 
-  if (r.pose === 'boo' && r.wind > 0.65) {
+  if ((r.pose === 'boo' || r.move === 10) && r.wind > 0.65) {
     // Hù! Saucer eyes and a mouth that takes over the whole face.
     g.lineWidth = 3.4;
     g.fillStyle = '#fff';
@@ -222,7 +224,7 @@ function face(g: G, r: Rig): void {
     return;
   }
 
-  if (r.pose === 'pulse' && r.wind > 0.3) {
+  if (r.move === 14 && r.wind > 0.3) {
     // Khóc nhè: bawling with both eyes squeezed shut.
     line(g, EL - 9, EY + 2, EL, EY + 9, EL + 8, EY - 1);
     line(g, ER - 8, EY - 1, ER, EY + 9, ER + 9, EY + 2);
@@ -339,7 +341,7 @@ function face(g: G, r: Rig): void {
 
 function spiral(g: G, x: number, y: number, r0: number, r1: number, a: number, turns: number, squash = 1): void {
   g.beginPath();
-  const n = Math.ceil(turns * 12);
+  const n = Math.max(12, Math.ceil(turns * 12));
   for (let i = 0; i <= n; i++) {
     const k = i / n;
     const rad = r0 + (r1 - r0) * k;
@@ -375,37 +377,133 @@ function sugar(g: G, x: number, y: number, s: number, rot: number, color: string
 
 const STARS = [MINT, C.mung, PINK, '#FFFFFF'];
 
-function strike(g: G, r: Rig, h: Hit, m: Move): void {
+/** Tuft of cotton candy torn off the ghost. */
+function fluff(g: G, x: number, y: number, s: number, turn: number, color: string): void {
+  if (s < 2) return;
+  g.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = turn + (i / 5) * TAU;
+    g.arc(x + Math.cos(a) * s * 0.55, y + Math.sin(a) * s * 0.5, s * 0.5, a - 1.3, a + 1.3);
+  }
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  g.strokeStyle = C.ink;
+  g.lineWidth = 3.4;
+  g.stroke();
+  g.fillStyle = '#ffffffb0';
+  g.beginPath();
+  g.ellipse(x - s * 0.25, y - s * 0.3, s * 0.3, s * 0.18, -0.4, 0, TAU);
+  g.fill();
+}
+
+/** Will-o'-the-wisp: a cold little flame, tip up. */
+function flame(g: G, x: number, y: number, s: number, t: number): void {
+  const lick = Math.sin(t * 17 + x) * s * 0.25;
+  for (const [k, color] of [[1, MINT], [0.52, '#E4FFF6']] as const) {
+    const q = s * k;
+    g.beginPath();
+    g.moveTo(x + lick * k, y - q * 2);
+    g.bezierCurveTo(x + q * 0.4, y - q * 1.1, x + q * 1.1, y - q * 0.7, x + q, y + q * 0.1);
+    g.bezierCurveTo(x + q, y + q * 1.3, x - q, y + q * 1.3, x - q, y + q * 0.1);
+    g.bezierCurveTo(x - q * 1.1, y - q * 0.8, x - q * 0.3, y - q * 0.8, x + lick * k, y - q * 2);
+    g.fillStyle = color;
+    g.fill();
+    if (k < 1) continue;
+    g.strokeStyle = C.ink;
+    g.lineWidth = 3.6;
+    g.stroke();
+  }
+}
+
+function strike(g: G, r: Rig, h: Hit, _m: Move): void {
   const k = r.hit || 1; // the last frames after the active ticks report 0
   const out = 1 - (1 - k) * (1 - k);
-  switch (m.pose) {
-    case 'jab': // slurp
-      for (let i = 0; i < 3; i++) {
-        const a = -0.75 + i * 0.75;
-        const d = h.r * (0.75 + 0.3 * out);
-        sugar(g, h.x + 4 + Math.cos(a) * d, h.y + 6 + Math.sin(a) * d, 8 - (i % 2) * 1.5, k * 2 + i, STARS[i]!);
-      }
-      spiral(g, h.x + 5, h.y - h.r - 4, 2, 6 + out * 3, -2 + k * 3, 1.2);
-      strand(g, MINT, 3.6);
-      break;
-    case 'sweep': // the scarf ends whip round at ankle height
+  const fade = 0.35 + 0.65 * Math.min(1, (1 - k) * 2);
+  const { t } = r;
+  switch (r.move) {
+    case 0: { // Liếm: caught on the tongue and reeled in
+      const back = out * 26;
       for (const s of [-1, 1]) {
-        const e = h.r * (0.95 + 0.2 * out);
         g.beginPath();
-        g.moveTo(h.x + s * (e - 4), h.y - 26);
-        g.quadraticCurveTo(h.x + s * (e + 12), h.y - 4, h.x + s * (e - 12), h.y + 9);
-        strand(g, s > 0 ? MINT : PINK, 5);
-        sugar(g, h.x + s * h.r * (0.9 + 0.2 * out), h.y - 36 - out * 8, 7.5, k * 3, s > 0 ? C.mung : '#fff');
+        g.moveTo(h.x + 22 - back, h.y + s * 27);
+        g.quadraticCurveTo(h.x - 4 - back, h.y + s * 32, h.x - 26 - back, h.y + s * 20);
+        g.moveTo(h.x - 14 - back, h.y + s * 32);
+        g.lineTo(h.x - 26 - back, h.y + s * 20);
+        g.lineTo(h.x - 11 - back, h.y + s * 13);
+        strand(g, s < 0 ? MINT : PINK, 5);
+      }
+      g.strokeStyle = C.ink;
+      g.lineWidth = 2.6;
+      g.fillStyle = C.sky;
+      for (let i = 0; i < 4; i++) {
+        const a = -1.15 + i * 0.75;
+        const d = h.r * (0.72 + 0.5 * out);
+        drop(g, h.x + 8 + Math.cos(a) * d, h.y + Math.sin(a) * d, (5.5 - (i % 2) * 1.2) * fade, a + 1.57);
       }
       break;
-    case 'boo': { // shock lines popping out round the big face
+    }
+    case 1: // Lướt bông: threads of itself left hanging in the air
+      for (let i = 0; i < 3; i++) {
+        const y = h.y - 22 + i * 24;
+        const len = 34 + (i % 2) * 16 + out * 14;
+        const w = Math.sin(t * 20 + i * 2) * 4;
+        g.beginPath();
+        g.moveTo(h.x - 66 - len, y + 3 + w);
+        g.bezierCurveTo(h.x - 66 - len * 0.7, y - 9, h.x - 66 - len * 0.35, y + 9, h.x - 66, y);
+        strand(g, i % 2 ? '#fff' : i ? MINT : PINK, 5);
+      }
+      for (let i = 0; i < 4; i++) {
+        const q = (t * 2.8 + i / 4) % 1;
+        fluff(g, h.x - 58 - q * 62, h.y - 20 + ((i * 19) % 46), 11 * (1 - q * 0.6), i + q * 2, i % 2 ? MINT : PINK);
+      }
+      sugar(g, h.x + h.r * 1.35, h.y - 22 - out * 6, 9 * fade, k * 3, C.mung);
+      sugar(g, h.x + h.r * 1.3, h.y + 22 + out * 4, 7 * fade, -k * 3, '#fff');
+      break;
+    case 2: // Trồi lên: out of its own puddle like a cork
+      g.beginPath();
+      g.ellipse(0, -2, 34 + out * 26, 8 + out * 3, 0, 0.15, Math.PI - 0.15);
+      strand(g, PINK, 6 * fade);
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(s * (26 + out * 10), -8);
+        g.quadraticCurveTo(s * (54 + out * 8), h.y + 44, s * (h.r + 4 + out * 8), h.y + 6 - out * 12);
+        strand(g, s > 0 ? PINK : MINT, 6);
+        fluff(g, s * (38 + out * 24), -14 - Math.sin(k * 2.6) * 22, 11 * fade, k * 2, s > 0 ? MINT : PINK);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = -2.5 + i * 0.47;
+        const d = h.r * (0.95 + 0.35 * out);
+        sugar(g, h.x + Math.cos(a) * d, h.y - 4 + Math.sin(a) * d, (10 - (i % 2) * 2.5) * fade, k * 3 + i, STARS[i % 4]!);
+      }
+      break;
+    case 3: // Quất khăn rằn: both ends of the scarf crack like whips
+      for (const s of [-1, 1]) {
+        const x = s * (h.x + h.r * 0.8);
+        g.beginPath();
+        g.moveTo(s * (h.x - 26), h.y - 30 - out * 5);
+        g.quadraticCurveTo(x + s * 8, h.y - 30 - out * 5, x + s * (14 + out * 5), h.y + 2);
+        strand(g, s > 0 ? MINT : PINK, 6);
+        sugar(g, x + s * 4, h.y + 3, 19 * fade, 0.2 + k, '#fff');
+        sugar(g, x + s * 4, h.y + 3, 8 * fade, 0.2 + k, C.mung);
+        for (let i = 0; i < 3; i++) {
+          const a = -1.15 + i * 0.6;
+          const d = 27 + out * 12;
+          g.beginPath();
+          g.moveTo(x + s * Math.cos(a) * d, h.y + 3 + Math.sin(a) * d);
+          g.lineTo(x + s * Math.cos(a) * (d + 9 * fade), h.y + 3 + Math.sin(a) * (d + 9 * fade));
+          strand(g, i === 1 ? C.mung : '#fff', 3);
+        }
+      }
+      break;
+    case 5: // Hù sau lưng: shock lines popping out round the big face
       g.strokeStyle = C.ink;
       g.lineWidth = 6;
       for (let i = 0; i < 8; i++) { // a fan on each side, clear of the face and the curl
         const a = (i < 4 ? 0 : Math.PI) - 0.6 + (i % 4) * 0.4;
         const d0 = h.r * (1 + 0.12 * out);
-        const d1 = h.r * (1.3 + 0.14 * out) - (i % 2) * 8;
-        const w = 0.1;
+        const d1 = h.r * (1.36 + 0.14 * out) - (i % 2) * 9;
+        const w = 0.12;
         g.beginPath();
         g.moveTo(h.x + Math.cos(a - w) * d0, h.y + Math.sin(a - w) * d0);
         g.lineTo(h.x + Math.cos(a) * d1, h.y + Math.sin(a) * d1);
@@ -416,8 +514,7 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
         g.fill();
       }
       break;
-    }
-    case 'spin': // evaporating upwards in a loose coil
+    case 6: // Bay hơi: evaporating upwards in a loose coil
       // The loops pass under the chin and over the peak, never across the face.
       for (let i = 0; i < 3; i++) {
         const y = h.y + (i === 2 ? -46 : 40 - i * 17) - out * 6;
@@ -426,179 +523,275 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
         g.ellipse(h.x, y, w, 8, -0.1, -0.5 + k * 1.2 + i * 0.3, 2.9 + k * 1.2 + i * 0.3);
         strand(g, i % 2 ? MINT : PINK, 6);
       }
-      for (let i = 0; i < 4; i++) {
-        const s1 = i % 2 ? 1 : -1;
-        sugar(g, h.x + s1 * h.r * (0.85 + 0.2 * out), h.y + 12 - i * 16 - out * 14, 8 - i * 0.7, k * 3 + i, STARS[i]!);
+      for (let i = 0; i < 6; i++) {
+        const q = (t * 2.4 + i / 6) % 1;
+        fluff(g, (i % 2 ? 1 : -1) * (12 + q * 26), h.y + 52 + q * 44, 12 * (1 - q * 0.7), i + q, i % 3 ? '#fff' : MINT);
       }
       break;
-    case 'pulse': // two fountains of tears
-      g.strokeStyle = C.ink;
-      for (const s of [-1, 1]) {
-        for (let i = 0; i < 4; i++) {
-          const q = (k * 0.9 + i / 4) % 1;
-          const x = h.x + s * (30 + q * h.r * 0.8);
-          const y = -64 - Math.sin(q * Math.PI) * 42 + q * q * 52;
-          g.fillStyle = i % 2 ? C.sky : C.blue;
-          g.lineWidth = 3.6;
-          drop(g, x, y, 6 + q * 5, -s * (1.9 - q * 1.9));
-          g.fillStyle = '#fff';
-          g.beginPath();
-          g.arc(x - 2, y, 2 + q, 0, TAU);
-          g.fill();
-        }
+    case 7: { // Tan biến: thin air bursts into candy
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU + 0.2;
+        const d = h.r * (0.72 + 0.4 * out);
+        fluff(g, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d * 0.92, (i % 2 ? 17 : 13) * fade, i + k * 2, i % 2 ? PINK : MINT);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + 0.5;
+        const d = h.r * (0.95 + 0.45 * out);
+        sugar(g, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d * 0.92, 10 * fade, k * 3 + i, STARS[i % 4]!);
       }
       break;
-    case 'upper': // popping up through the floor of the clouds
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(h.x + s * h.r * 0.95, h.y + 34 - out * 8);
-        g.quadraticCurveTo(h.x + s * h.r * 1.3, h.y + 4, h.x + s * h.r * (0.8 + 0.1 * out), h.y - 22 - out * 10);
-        strand(g, s > 0 ? PINK : MINT, 6);
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = -2.5 + i * 0.47;
-        const d = h.r * (0.95 + 0.35 * out);
-        sugar(g, h.x + Math.cos(a) * d, h.y - 4 + Math.sin(a) * d, 8.5 - (i % 2) * 2, k * 3 + i, STARS[i % 4]!);
-      }
-      break;
-    default: // dash: strands streaming off the shoulders and a small curl in front
+    }
+    default: { // Xoắn kẹo: sugar threads winding up on a stick
+      const a = t * 17;
       for (let i = 0; i < 3; i++) {
-        const y = h.y - 24 + i * 25;
-        const len = 34 + (i % 2) * 14 + out * 12;
-        g.beginPath();
-        g.moveTo(h.x - 62 - len, y + 3);
-        g.quadraticCurveTo(h.x - 62 - len * 0.5, y - 7, h.x - 62, y);
-        strand(g, i % 2 ? MINT : PINK, 5);
+        spiral(g, h.x, h.y, h.r * 0.95, h.r * 1.22, a + (i / 3) * TAU, 0.34);
+        strand(g, i === 1 ? '#fff' : i ? MINT : PINK, 7);
       }
-      spiral(g, h.x + h.r * 1.4, h.y - 2, 2, 8 + out * 5, k * 5, 1.3);
-      strand(g, PINK, 4.5);
-      sugar(g, h.x + h.r * 1.3, h.y - 24 - out * 6, 7.5, k * 3, C.mung);
-      sugar(g, h.x + h.r * 1.25, h.y + 22 + out * 4, 6.5, -k * 3, MINT);
+      for (let i = 0; i < 4; i++) {
+        const b = -a * 0.4 + (i / 4) * TAU;
+        sugar(g, h.x + Math.cos(b) * h.r * 1.34, h.y + Math.sin(b) * h.r * 1.34, 8, b, STARS[i]!);
+      }
+    }
   }
 }
 
 // ---------------------------------------------------------------- the ghost
 
-export const ma: CharArt = {
-  main: MINT,
-  accent: PINK,
-  strike,
-  draw(p, r) {
-    const { t, run, pose } = r;
-    const vy = Math.max(-10, Math.min(12, r.vy));
-    const sway = Math.sin(t * 2.4);
-    const whip = pose === 'sweep' && r.wind > 0.5;
-    const [px, py] = r.pf;
-    const [qx, qy] = r.pb;
+/** How far it has dissolved, 0..1, from the wind-up of the moves that vanish. */
+function gone(r: Rig): number {
+  if (r.wind >= 1) return 0;
+  const between = (a: number, b: number, c: number, d: number) => Math.min(clamp((r.wind - a) / (b - a)), clamp((d - r.wind) / (d - c)));
+  if (r.move === 7) return between(0.05, 0.16, 0.9, 0.97);
+  if (r.move === 5) return between(0.26, 0.42, 0.84, 0.97);
+  if (r.move === 6) return between(0.1, 0.32, 0.75, 0.98) * 0.7;
+  return 0;
+}
 
-    p.at(0, -5 + Math.sin(t * 2.1) * 2.4, 0, () => {
-      // Loose scarf ends trail behind, or whip out to both sides.
-      if (whip) {
-        cloth(p, -8, -31, qx * 0.5, qy - 20, qx - 24, qy + 2, 6.5, 9.5, 3, t * 16);
-      } else {
-        const back = -54 - run * 6;
-        cloth(p, -10, -30, -24, -26 - vy * 0.4, back + 15, -20 - run * 8 - vy - sway * 2, 5, 7, 3 + run, t * 7 + 1.6);
-        cloth(p, -10, -35, -28, -46 - vy * 0.5, back, -46 - vy * 1.4 + sway * 2, 5.5, 8.5, 4 + run * 2, t * 7);
-      }
+/** Nothing left but the eyes, a grin and a few threads. */
+function traces(p: Pen, r: Rig): void {
+  const { t } = r;
+  p.detail((g) => {
+    g.globalAlpha = 0.45;
+    g.lineWidth = 3;
+    g.setLineDash([7, 11]);
+    g.lineDashOffset = -t * 26;
+    g.strokeStyle = '#fff';
+    g.beginPath();
+    g.translate(2, -58 + Math.sin(t * 5) * 2);
+    puff(g, 15, -50);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 0.8;
+    const shut = (t * 0.9) % 1 < 0.12;
+    for (const x of [EL, ER]) {
+      g.beginPath();
+      g.ellipse(x, EY, 7, shut ? 1.2 : 8, 0, 0, TAU);
+      g.fillStyle = '#fff';
+      g.fill();
+      g.strokeStyle = C.ink;
+      g.lineWidth = 2.6;
+      g.stroke();
+      if (shut) continue;
+      g.beginPath();
+      g.arc(x + 2, EY + 1, 3, 0, TAU);
+      g.fillStyle = C.ink;
+      g.fill();
+    }
+    g.strokeStyle = C.ink;
+    g.lineWidth = 3;
+    line(g, -3, 14, 6, 22, 15, 14);
+  });
+}
 
-      // Raised hands float beside the wide head instead of over the face.
-      const upF = Math.max(0, Math.min(1, (-py - 32) / 16));
-      const upB = Math.max(0, Math.min(1, (-qy - 32) / 16));
-      const fx = px + upF * Math.max(0, 41 - Math.abs(px)) * Math.max(-1, Math.min(1, px / 14));
-      const gx = qx + upB * Math.max(0, 40 - Math.abs(qx)) * Math.max(-1, Math.min(1, qx / 14));
+function draw(p: Pen, r: Rig): void {
+  const q = gone(r);
+  if (q > 0.62 && r.move !== 6) {
+    traces(p, r);
+    return;
+  }
+  if (q > 0) {
+    // Spun away to a thread
+    p.at(0, -44, 0, () => p.at(0, 44, 0, () => ghost(p, r)), 1 - q * 0.8, 1 + q * 0.25);
+    return;
+  }
+  if (r.move === 2 && r.wind < 1) {
+    // Sinks into a puddle, then shoots up out of it.
+    const sink = r.wind < 0.65 ? clamp(r.wind / 0.5) : 1 - (r.wind - 0.65) / 0.35;
+    p.at(0, 0, 0, () => ghost(p, r), 1 + sink * 0.42, 1 - sink * 0.68);
+    return;
+  }
+  if (r.move === 7) {
+    // The shared pose is still ducking when it comes back; this one jumps out at people.
+    const up = clamp((r.pf[1] + 25) / 11);
+    p.at(0, 0, 0, () => ghost(p, r), 1 + up * 0.06, 1 + up * 0.55);
+    return;
+  }
+  ghost(p, r);
+}
 
-      // Body: a twist of floss that thins out into a curled wisp.
-      const bx = r.body[0];
-      const by = r.body[1];
-      const tail = bx - 37 - run * 8 + sway * 4;
-      const body = (g: G) => {
-        g.moveTo(bx - 13, by - 14);
-        g.bezierCurveTo(bx - 22, by - 8, bx - 22, by, bx - 19, by + 6);
-        g.bezierCurveTo(bx - 21, by + 14, tail + 10, by + 15, tail, by + 9 - sway * 2);
-        g.bezierCurveTo(tail, by + 19, tail + 14, by + 25, bx - 4, by + 23);
-        g.bezierCurveTo(bx + 15, by + 21, bx + 26, by + 7, bx + 20, by - 5);
-        g.bezierCurveTo(bx + 18, by - 12, bx + 14, by - 14, bx + 12, by - 15);
-        g.closePath();
-      };
-      p.shape(MINT, body);
+function ghost(p: Pen, r: Rig): void {
+  const { t, run, pose } = r;
+  const vy = Math.max(-10, Math.min(12, r.vy));
+  const sway = Math.sin(t * 2.4);
+  const whip = r.move === 3 && r.wind > 0.5;
+  const [px, py] = r.pf;
+  const [qx, qy] = r.pb;
+
+  p.at(0, -5 + Math.sin(t * 2.1) * 2.4, 0, () => {
+    // Loose scarf ends trail behind, or whip out to both sides.
+    if (whip) {
+      cloth(p, -8, -31, qx * 0.5, qy - 20, qx * 1.45 - 36, qy + 4, 7, 11, 4, t * 16);
+    } else {
+      const back = -54 - run * 6;
+      cloth(p, -10, -30, -24, -26 - vy * 0.4, back + 15, -20 - run * 8 - vy - sway * 2, 5, 7, 3 + run, t * 7 + 1.6);
+      cloth(p, -10, -35, -28, -46 - vy * 0.5, back, -46 - vy * 1.4 + sway * 2, 5.5, 8.5, 4 + run * 2, t * 7);
+    }
+
+    // Raised hands float beside the wide head instead of over the face.
+    const upF = Math.max(0, Math.min(1, (-py - 32) / 16));
+    const upB = Math.max(0, Math.min(1, (-qy - 32) / 16));
+    const fx = px + upF * Math.max(0, 41 - Math.abs(px)) * Math.max(-1, Math.min(1, px / 14));
+    const gx = qx + upB * Math.max(0, 40 - Math.abs(qx)) * Math.max(-1, Math.min(1, qx / 14));
+
+    // Body: a twist of floss that thins out into a curled wisp.
+    const bx = r.body[0];
+    const by = r.body[1];
+    const tail = bx - 37 - run * 8 + sway * 4;
+    const body = (g: G) => {
+      g.moveTo(bx - 13, by - 14);
+      g.bezierCurveTo(bx - 22, by - 8, bx - 22, by, bx - 19, by + 6);
+      g.bezierCurveTo(bx - 21, by + 14, tail + 10, by + 15, tail, by + 9 - sway * 2);
+      g.bezierCurveTo(tail, by + 19, tail + 14, by + 25, bx - 4, by + 23);
+      g.bezierCurveTo(bx + 15, by + 21, bx + 26, by + 7, bx + 20, by - 5);
+      g.bezierCurveTo(bx + 18, by - 12, bx + 14, by - 14, bx + 12, by - 15);
+      g.closePath();
+    };
+    p.shape(MINT, body);
+    p.detail((g) => {
+      g.beginPath();
+      body(g);
+      g.save();
+      g.clip();
+      g.strokeStyle = PINK;
+      g.lineWidth = 8;
+      line(g, bx - 26, by + 7, bx + 2, by + 9, bx + 24, by - 7);
+      line(g, tail - 4, by + 21, bx - 12, by + 24, bx + 12, by + 15);
+      g.strokeStyle = MINT_D;
+      g.lineWidth = 2.4;
+      line(g, bx - 24, by + 1, bx + 2, by + 3, bx + 22, by - 12);
+      g.restore();
+      g.strokeStyle = C.ink;
+      g.lineWidth = 4.5;
+      g.beginPath();
+      body(g);
+      g.stroke();
+    });
+
+    if (whip) cloth(p, 10, -30, px * 0.5, py - 18, px * 1.45 + 36, py + 4, 7, 11, 4, t * 16 + 2);
+    cloth(p, -22, -39, 1, -21, 24, -39, 7.5, 7.5, 0, 0);
+    mitten(p, gx - 1, qy + 2, -0.3, MINT);
+
+    // Head.
+    const tipX = 15 + sway * 1.6 - run * 9 - r.headRot * 14;
+    const tipY = -50 - vy * 0.5;
+    p.at(r.head[0], r.head[1] - 5, r.headRot, () => {
+      p.shape(PINK, (g) => puff(g, tipX, tipY));
       p.detail((g) => {
         g.beginPath();
-        body(g);
+        puff(g, tipX, tipY);
         g.save();
         g.clip();
-        g.strokeStyle = PINK;
-        g.lineWidth = 8;
-        line(g, bx - 26, by + 7, bx + 2, by + 9, bx + 24, by - 7);
-        line(g, tail - 4, by + 21, bx - 12, by + 24, bx + 12, by + 15);
-        g.strokeStyle = MINT_D;
+        g.fillStyle = FACE;
+        g.beginPath();
+        g.moveTo(-50, -6);
+        g.bezierCurveTo(-24, -20, 18, -22, 50, -8);
+        g.lineTo(50, 14);
+        g.bezierCurveTo(24, 30, -12, 30, -50, 14);
+        g.fill();
+        g.strokeStyle = MINT;
+        g.lineWidth = 9;
+        line(g, -48, -5, -4, -27, 46, -14);
+        line(g, -46, 17, 2, 36, 46, 17);
+        g.lineWidth = 10;
+        line(g, -24, -30, 2, -40, tipX + 10, tipY + 2);
+        g.strokeStyle = PINK_D;
         g.lineWidth = 2.4;
-        line(g, bx - 24, by + 1, bx + 2, by + 3, bx + 22, by - 12);
+        line(g, -34, -18, -8, -31, 22, -26);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 3;
+        line(g, -34, -12, -31, -16, -26, -17);
         g.restore();
         g.strokeStyle = C.ink;
         g.lineWidth = 4.5;
         g.beginPath();
-        body(g);
+        puff(g, tipX, tipY);
         g.stroke();
+        face(g, r);
       });
-
-      if (whip) cloth(p, 10, -30, px * 0.5, py - 18, px + 24, py + 2, 6.5, 9.5, 3, t * 16 + 2);
-      cloth(p, -22, -39, 1, -21, 24, -39, 7.5, 7.5, 0, 0);
-      mitten(p, gx - 1, qy + 2, -0.3, MINT);
-
-      // Head.
-      const tipX = 15 + sway * 1.6 - run * 9 - r.headRot * 14;
-      const tipY = -50 - vy * 0.5;
-      p.at(r.head[0], r.head[1] - 5, r.headRot, () => {
-        p.shape(PINK, (g) => puff(g, tipX, tipY));
-        p.detail((g) => {
-          g.beginPath();
-          puff(g, tipX, tipY);
-          g.save();
-          g.clip();
-          g.fillStyle = FACE;
-          g.beginPath();
-          g.moveTo(-50, -6);
-          g.bezierCurveTo(-24, -20, 18, -22, 50, -8);
-          g.lineTo(50, 14);
-          g.bezierCurveTo(24, 30, -12, 30, -50, 14);
-          g.fill();
-          g.strokeStyle = MINT;
-          g.lineWidth = 9;
-          line(g, -48, -5, -4, -27, 46, -14);
-          line(g, -46, 17, 2, 36, 46, 17);
-          g.lineWidth = 10;
-          line(g, -24, -30, 2, -40, tipX + 10, tipY + 2);
-          g.strokeStyle = PINK_D;
-          g.lineWidth = 2.4;
-          line(g, -34, -18, -8, -31, 22, -26);
-          g.strokeStyle = '#fff';
-          g.lineWidth = 3;
-          line(g, -34, -12, -31, -16, -26, -17);
-          g.restore();
-          g.strokeStyle = C.ink;
-          g.lineWidth = 4.5;
-          g.beginPath();
-          puff(g, tipX, tipY);
-          g.stroke();
-          face(g, r);
-        });
-      });
-
-      // Liếm: the tongue shoots out of the mouth as far as the front hand reaches.
-      const lick = pose === 'jab' ? Math.max(0, Math.min(1, (px - 14) / 32)) : 0;
-      if (lick > 0.05) {
-        const x0 = r.head[0] + 8;
-        const y0 = r.head[1] + 14;
-        const x1 = x0 + 5 + lick * 48;
-        const y1 = y0 + 6 - lick * 12;
-        p.tube(TONGUE, 13, [[x0, y0], [(x0 + x1) / 2, y0 + 12], [x1, y1]]);
-        p.detail((g) => {
-          g.strokeStyle = '#C93463';
-          g.lineWidth = 2.4;
-          line(g, x0 + 4, y0 + 2, (x0 + x1) / 2, y0 + 11, x1 - 5, y1 + 2);
-        });
-      }
-      mitten(p, pose === 'jab' ? Math.min(px, 19) : fx + 2, pose === 'jab' ? Math.max(py, -28) : py, 0.3, PINK);
     });
-  },
-};
+
+    // Liếm: a very long tongue that sticks to people and comes back with them.
+    const lick = pose === 'jab' ? clamp((px - 14) / 32) : 0;
+    if (lick > 0.05) {
+      const x0 = r.head[0] + 8;
+      const y0 = r.head[1] + 14;
+      const x1 = x0 + 4 + lick * 62;
+      const y1 = y0 + 4 - lick * 11;
+      const wob = Math.sin(t * 38) * 3;
+      p.tube(TONGUE, 14, [[x0, y0], [(x0 + x1) / 2, y0 + 13 + wob], [x1, y1]]);
+      p.at(x1, y1, -0.5, () => p.shape(TONGUE, (g) => g.ellipse(2, 0, 11, 9, 0, 0, TAU)));
+      p.detail((g) => {
+        g.fillStyle = TONGUE;
+        g.beginPath();
+        g.arc(x1 - 4, y1 + 2, 5.2, 0, TAU);
+        g.fill();
+        g.strokeStyle = '#C93463';
+        g.lineWidth = 2.6;
+        line(g, x0 + 4, y0 + 2, (x0 + x1) / 2, y0 + 12 + wob, x1 + 5, y1 - 2);
+        g.strokeStyle = '#FFB3C4';
+        g.lineWidth = 2.4;
+        line(g, x1 - 2, y1 - 6, x1 + 3, y1 - 8, x1 + 7, y1 - 5);
+      });
+    }
+    const ready = !r.armed && r.wind > 0.12 && r.wind < 1;
+    if (ready && r.move === 4) p.detail((g) => flame(g, fx + 1, py - 19, 7 + r.wind * 8, t));
+    if (ready && r.move === 9) {
+      // Pulling candy between its hands
+      p.tube(PINK, 12, [[fx, py], [(fx + gx) / 2, Math.max(py, qy) + 10], [gx, qy]]);
+      p.shape(PINK, (g) => g.arc(fx, py - 9, 7 + r.wind * 6, 0, TAU));
+      p.detail((g) => {
+        g.strokeStyle = '#FFD3E6';
+        g.lineWidth = 3;
+        line(g, fx - 5, py - 13, fx - 2, py - 17, fx + 3, py - 16);
+      });
+    }
+    if (r.move === 10 && r.wind > 0.5) {
+      // The guests are arriving.
+      p.detail((g) => {
+        for (let i = 0; i < 3; i++) {
+          const a = t * 3.4 + (i / 3) * TAU;
+          flame(g, Math.cos(a) * 62, -78 + Math.sin(a) * 15 - i * 5, 9, t + i);
+        }
+      });
+    }
+    if (r.move === 14 && r.wind >= 1) {
+      // Two fountains of tears, drying up as it calms down
+      const flow = clamp((-qy - 30) / 30);
+      p.detail((g) => {
+        g.strokeStyle = C.ink;
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const q = (t * 2.2 + i / 4) % 1;
+            g.fillStyle = i % 2 ? C.sky : C.blue;
+            g.lineWidth = 3.2;
+            const size = (5 + q * 4) * flow;
+            if (size > 1.5) drop(g, 5 + s * (34 + q * 34), -62 - Math.sin(q * Math.PI) * 34 + q * q * 46, size, -s * (1.9 - q * 1.9));
+          }
+        }
+      });
+    }
+    mitten(p, pose === 'jab' ? Math.min(px, 19) : fx + 2, pose === 'jab' ? Math.max(py, -28) : py, 0.3, PINK);
+  });
+}
+
+export const ma: CharArt = { main: MINT, accent: PINK, draw, strike };

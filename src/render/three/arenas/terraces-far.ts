@@ -37,7 +37,7 @@ const RANGES: readonly { z: number; color: string; foot: string; line: string; b
 
 /** Mist lies in flat rounded streaks, as on a lacquer painting: x, y, z, length, thickness. */
 const MIST: readonly (readonly [number, number, number, number, number])[] = [
-  [-3600, 470, -6100, 1700, 120], [-2900, 390, -6090, 1500, 110], [3900, 500, -6100, 1500, 120], [3200, 420, -6090, 1300, 110], [-1500, 260, -6080, 1500, 120], [1700, 240, -6080, 1500, 120],
+  [-3600, 470, -6100, 1700, 120], [-2900, 390, -6090, 1500, 110], [3900, 500, -6100, 1500, 120], [3200, 420, -6090, 1300, 110], [-1500, 260, -6080, 1500, 120], [2500, 200, -6080, 1300, 110],
   [-4400, 170, -5600, 1900, 130], [-3500, 90, -5590, 1500, 120], [-1300, 40, -5580, 1700, 130], [900, 20, -5580, 2100, 130], [3400, 120, -5600, 1900, 130], [4500, 40, -5590, 1400, 120],
   [-2500, -40, -5200, 1500, 120], [-3400, -120, -5190, 1500, 110], [-300, -170, -5180, 1900, 130], [1000, -240, -5170, 1500, 110], [2700, -30, -5200, 1500, 120], [3700, -110, -5190, 1300, 110],
 ];
@@ -53,8 +53,8 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
   for (const { z, color, foot, line, base, peaks } of RANGES) {
     const top = ridge(peaks, base);
     const pen = 6.5;
-    hills.strip(-WIDE, WIDE, 260, z, top, (x) => top(x) - pen, line);
-    hills.strip(-WIDE, WIDE, 260, z, (x) => top(x) - pen, (x) => Math.min(top(x) - pen, base + 90), color, mix(color, foot, 0.55));
+    hills.strip(-WIDE, WIDE, 200, z, top, (x) => top(x) - pen, line);
+    hills.strip(-WIDE, WIDE, 200, z, (x) => top(x) - pen, (x) => Math.min(top(x) - pen, base + 90), color, mix(color, foot, 0.55));
     hills.strip(-WIDE, WIDE, 2, z, () => base + 90, () => -1500, foot);
     // A paler shoulder on the sunny side of every peak.
     for (const [px, h, w] of peaks) {
@@ -74,8 +74,8 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
 
   // Clouds with a curl, two groups that drift against each other.
   const clouds = [
-    [[-1900, 1250, -5000, 1.05], [3000, 1420, -5100, 1.2], [-5200, 1500, -5200, 1.4], [700, 1750, -5200, 0.9]],
-    [[900, 960, -4800, 0.72], [-3600, 900, -4900, 0.95], [4700, 940, -4900, 1.1], [-600, 1500, -5000, 0.8]],
+    [[-1900, 1250, -5000, 1.05], [3000, 1420, -5100, 1.2], [-5200, 1500, -5200, 1.4]],
+    [[900, 960, -4800, 0.72], [-2900, 960, -4900, 0.95], [4700, 940, -4900, 1.1]],
   ].map((list) => {
     const b = new Batch();
     b.pale = 0;
@@ -108,11 +108,11 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
     g.drawImage(art.c, 0, 0, 512, 512);
   });
   const sun = new THREE.Mesh(new THREE.PlaneGeometry(1050, 1050), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, depthWrite: true, fog: false }));
-  sun.position.set(1180, 560, -6450);
+  sun.position.set(1120, 520, -6450);
   return { still: [back.build(), hills.build()], clouds, sun };
 }
 
 function cloud(b: Batch): void {
-  for (const [x, y, w, h] of [[0, 0, 420, 78], [-60, 74, 250, 74], [90, 62, 220, 66], [-30, -52, 300, 46]] as const) b.ball([x, y, 0], [w * 0.62, h, 70], y < 0 ? '#E2F1F7' : '#FFFFFF', 2);
-  for (const [x, y, r] of [[-20, 120, 92], [96, 112, 72], [-128, 74, 70]] as const) b.ball([x, y, 10], [r, r * 0.92, r * 0.7], '#FFFFFF', 2);
+  for (const [x, y, w, h] of [[0, 0, 420, 78], [-60, 74, 250, 74], [90, 62, 220, 66], [-30, -52, 300, 46]] as const) b.ball([x, y, 0], [w * 0.74, h, 70], y < 0 ? '#D3E7F6' : '#F3F7FF', 1);
+  for (const [x, y, r] of [[-20, 120, 92], [96, 112, 72], [-128, 74, 70]] as const) b.ball([x, y, 10], [r, r * 0.92, r * 0.7], '#F3F7FF', 1);
 }

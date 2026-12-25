@@ -19,7 +19,10 @@ const HERB_L = '#86D65F';
 const HAM = '#FF8FA8';
 const MAW = '#8A2540';
 const TONGUE = '#FF6F8E';
+const TIN = '#DCE6EF';
+const TIN_D = '#A9B8CC';
 const TAU = Math.PI * 2;
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 // ---------------------------------------------------------------- shapes
 
@@ -418,83 +421,254 @@ function flour(g: G, h: Hit, k: number): void {
   }
 }
 
+/** Comic burst behind a hard knock. */
+function pow(g: G, x: number, y: number, s: number, rot: number, fill: string): void {
+  if (s < 3) return;
+  g.beginPath();
+  for (let i = 0; i < 14; i++) {
+    const a = rot + (i * Math.PI) / 7;
+    const d = i % 2 ? s * 0.58 : s;
+    g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  g.closePath();
+  g.fillStyle = fill;
+  g.fill();
+  g.strokeStyle = C.ink;
+  g.lineWidth = 3.6;
+  g.stroke();
+}
+
+/** Tongue of fire hanging down from (x, y). */
+function fire(g: G, x: number, y: number, s: number, t: number): void {
+  const w = Math.sin(t * 43 + x) * s * 0.3;
+  for (const [k, color] of [[1, C.orange], [0.5, C.mung]] as const) {
+    const q = s * k;
+    g.beginPath();
+    g.moveTo(x - q * 0.8, y);
+    g.quadraticCurveTo(x - q * 1.1, y + q * 1.1, x + w * k, y + q * 2.6);
+    g.quadraticCurveTo(x + q * 1.1, y + q * 1.1, x + q * 0.8, y);
+    g.quadraticCurveTo(x, y - q * 0.6, x - q * 0.8, y);
+    g.fillStyle = color;
+    g.fill();
+    if (k < 1) continue;
+    g.strokeStyle = C.ink;
+    g.lineWidth = 3.6;
+    g.stroke();
+  }
+}
+
 function strike(g: G, r: Rig, h: Hit, m: Move): void {
   const k = r.hit || 1; // the last frames after the active ticks report 0
   const out = 1 - (1 - k) * (1 - k);
-  switch (m.pose) {
-    case 'headbutt': // knock knock
+  const { t } = r;
+  switch (r.move) {
+    case 0: // Gõ đầu: knock knock
       crunch(g, h.x - 4, h.y, h.r * (0.8 + 0.2 * out), -1.1, 1.1, C.mung);
       bits(g, h, out, 4, -1.4, 1.4);
       break;
-    case 'dash': { // sliding on butter
+    case 19: // Gõ nữa: and now properly
+      pow(g, h.x + 14, h.y, 27 * (1.15 - out * 0.5), 0.2 + out * 0.4, '#fff');
+      crunch(g, h.x - 4, h.y, h.r * (0.95 + 0.25 * out), -1.25, 1.25, C.orange);
+      bits(g, h, out, 7, -1.7, 1.7);
+      break;
+    case 1: // Trượt bơ: on a wave of butter
       g.beginPath();
-      g.moveTo(h.x - 88 - out * 14, 1);
-      g.quadraticCurveTo(h.x - 50, -8, h.x - 6, -5);
-      g.bezierCurveTo(h.x + 12, -4, h.x + 22, -8, h.x + 27 + out * 6, -23);
-      g.bezierCurveTo(h.x + 40, -12, h.x + 40, 3, h.x + 24, 5);
-      g.bezierCurveTo(h.x, 8, h.x - 50, 6, h.x - 88 - out * 14, 1);
+      g.moveTo(h.x - 92 - out * 14, 1);
+      g.quadraticCurveTo(h.x - 50, -9, h.x - 6, -6);
+      g.bezierCurveTo(h.x + 14, -5, h.x + 26, -10, h.x + 30 + out * 6, -29);
+      g.bezierCurveTo(h.x + 46, -15, h.x + 44, 3, h.x + 26, 6);
+      g.bezierCurveTo(h.x, 9, h.x - 50, 7, h.x - 92 - out * 14, 1);
       g.closePath();
       g.strokeStyle = C.ink;
-      g.lineWidth = 6;
+      g.lineWidth = 7;
       g.stroke();
       g.fillStyle = C.mung;
       g.fill();
       g.strokeStyle = '#fff';
-      g.lineWidth = 3;
-      line(g, h.x - 46, -1, h.x - 24, -2, h.x + 2, -0.5);
-      bits(g, h, out, 4, -0.8, 0.5);
+      g.lineWidth = 3.4;
+      line(g, h.x - 48, -1, h.x - 24, -2, h.x + 2, -0.5);
+      for (let i = 0; i < 4; i++) {
+        // Drips thrown up by the bow
+        const q = (t * 3.2 + i / 4) % 1;
+        g.beginPath();
+        g.arc(h.x + 28 + q * 26 - (i % 2) * 14, -22 - Math.sin(q * 2.8) * (22 + i * 5), 6.5 * (1 - q * 0.6), 0, TAU);
+        g.fillStyle = C.mung;
+        g.fill();
+        g.strokeStyle = C.ink;
+        g.lineWidth = 3;
+        g.stroke();
+      }
       break;
-    }
-    case 'upper':
-      crunch(g, h.x, h.y + 6, h.r * (0.95 + 0.15 * out), -2.6, -0.5, HERB_L);
-      bits(g, h, out, 6, -3, -0.1);
+    case 2: // Húc ngò: a faceful of coriander
+      crunch(g, h.x, h.y + 6, h.r * (1.05 + 0.15 * out), -2.6, -0.5, HERB_L);
+      for (let i = 0; i < 6; i++) {
+        const a = -2.75 + i * 0.47;
+        const d = h.r * (1 + 0.6 * out);
+        if (i % 3 === 2) stick(g, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 6.5, a + k * 3);
+        else sprig(g, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, 9.5 * (1.1 - out * 0.4), a + 1.57 + k * 2);
+      }
       break;
-    case 'sweep':
-      crunch(g, h.x, h.y, h.r * (0.8 + 0.25 * out), -0.8, 0.2, C.mung);
-      crunch(g, h.x, h.y, h.r * (0.8 + 0.25 * out), Math.PI - 0.2, Math.PI + 0.8, C.mung);
-      bits(g, h, out, 3, -0.95, 0, 0.8);
-      bits(g, h, out, 3, -Math.PI, -2.19, 0.8);
+    case 3: // Rắc vụn: two handfuls of crumbs skipping over the floor
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 7; i++) {
+          const far = 0.45 + i * 0.13;
+          const q = clamp(out * 1.25 - i * 0.03);
+          const x = s * h.r * far * (0.55 + 0.75 * q);
+          const y = -4 - Math.abs(Math.sin(q * 4.4 + i * 0.9)) * (30 - i * 2.4);
+          if (i === 2) stick(g, x, y, 5.5, i + k * 6);
+          else if (i === 5) sprig(g, x, y, 7, s * k * 4);
+          else crumb(g, x, y, 7.5 - (i % 3) * 1.6, i + k * 6 * s);
+        }
+        crunch(g, s * (h.r * (0.72 + 0.3 * out)), 2, 17, s > 0 ? -1.5 : Math.PI + 0.1, s > 0 ? -0.1 : Math.PI + 1.5, C.mung);
+      }
       break;
-    case 'roll': { // flour everywhere
+    case 5: { // Lăn bột: flour everywhere
       const a = k * 14;
       flour(g, h, (k * 4) % 1);
-      crunch(g, h.x, h.y, h.r * 1.08, a, a + 1.3, CRUST);
+      crunch(g, h.x, h.y, h.r * 1.08, a, a + 1.3, '#fff');
       crunch(g, h.x, h.y, h.r * 1.08, a + Math.PI, a + Math.PI + 1.3, C.mung);
       break;
     }
-    case 'spin': // popped out of the toaster
+    case 6: // Nướng bật: straight out of the toaster, still burning
       for (const s of [-1, 1]) {
+        // Glowing wires on both sides
         g.beginPath();
-        for (let i = 0; i < 6; i++) g.lineTo(h.x + s * (h.r * 0.78 + (i % 2 ? 7 : -4)), h.y + 42 - i * 13 - out * 14);
+        for (let i = 0; i < 6; i++) g.lineTo(h.x + s * (h.r * 0.86 + (i % 2 ? 7 : -5)), h.y + 48 - i * 14 - out * 14);
         g.strokeStyle = C.ink;
         g.lineWidth = 11;
         g.stroke();
-        g.strokeStyle = s > 0 ? C.orange : C.mung;
+        g.strokeStyle = s > 0 ? C.red : C.orange;
         g.lineWidth = 6;
         g.stroke();
       }
-      bits(g, h, out, 5, -2.6, -0.55);
+      for (let i = 0; i < 3; i++) fire(g, (i - 1) * 15, -2 - (i === 1 ? 0 : 6), i === 1 ? 15 : 10, t);
+      for (let i = 0; i < 4; i++) {
+        const q = (t * 3 + i / 4) % 1;
+        crumb(g, (i - 1.5) * 18 * (1 + q * 0.4), 12 + q * 46, 5.5 * (1 - q * 0.5), i + q * 6);
+      }
       break;
-    default: // slam: falling, then the crust cracks open to both sides
-      if (m.hits[0] === h) {
-        crunch(g, h.x, h.y, h.r * 0.8, 0.5, 2.64, C.mung);
-        break;
+    case 7: { // Kẹp nhân: the bread itself is drawn with the body
+      const x = 46;
+      if (h === m.hits[0]) {
+        for (const s of [-1, 1]) crunch(g, x, h.y - 2, 55 + out * 8, s > 0 ? -0.5 : Math.PI - 0.5, s > 0 ? 0.5 : Math.PI + 0.5, C.mung);
+        return;
       }
+      const q = clamp((k - 0.7) / 0.3); // this second half only
+      pow(g, x - 6, h.y + 6, 42 * (0.8 + q * 0.4), q * 0.4, C.mung);
+      pow(g, x - 6, h.y + 6, 24 * (0.8 + q * 0.4), q * 0.4, '#fff');
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI / 2 + (i - 4) * 0.42;
+        const d = 46 + q * 38 + (i % 2) * 10;
+        const bx = x - 6 + Math.cos(a) * d;
+        const by = h.y + 4 + Math.sin(a) * d;
+        if (i % 3 === 0) sprig(g, bx, by, 9.5, a + 1.57 + q);
+        else if (i % 3 === 1) stick(g, bx, by, 7.5, a + q * 3);
+        else crumb(g, bx, by, 8, a + q * 5);
+      }
+      break;
+    }
+    case 11: { // Xoay ổ: a crusty ring round the middle
+      const a = t * 16;
+      for (let i = 0; i < 2; i++) crunch(g, h.x, h.y + 10, h.r * 1.02, a + i * Math.PI, a + i * Math.PI + 1.9, i ? C.orange : C.mung, 0.4);
+      for (let i = 0; i < 6; i++) {
+        const b = -a * 0.35 + (i / 6) * TAU;
+        const d = h.r * (1.05 + 0.3 * out);
+        const x = h.x + Math.cos(b) * d;
+        const y = h.y - 2 + Math.sin(b) * d * 0.55;
+        if (i % 3 === 1) stick(g, x, y, 6, b);
+        else if (i % 3 === 2) sprig(g, x, y, 8, b);
+        else crumb(g, x, y, 7, b * 2);
+      }
+      break;
+    }
+    case 14: { // Rớt bánh: heels first, crust cracking below
+      crunch(g, h.x, h.y - 8, h.r * 1.02, 0.5, 2.64, C.mung);
+      crunch(g, h.x, h.y - 2, h.r * 1.28, 0.95, 2.19, C.orange);
       for (const s of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(h.x + s * 14, -3);
-        for (let i = 1; i <= 5; i++) g.lineTo(h.x + s * (14 + i * h.r * 0.17), i % 2 ? -22 + i * 2 : -5);
-        g.lineTo(h.x + s * (14 + h.r * 0.6), 5);
-        g.closePath();
-        g.strokeStyle = C.ink;
-        g.lineWidth = 6;
-        g.stroke();
-        g.fillStyle = C.mung;
-        g.fill();
+        for (let i = 0; i < 2; i++) {
+          const x = h.x + s * (38 + i * 15);
+          const y = h.y - 22 - i * 20;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x, y - 34 + i * 8);
+          g.strokeStyle = C.ink;
+          g.lineWidth = 10;
+          g.stroke();
+          g.strokeStyle = i ? CRUST : '#fff';
+          g.lineWidth = 4.6;
+          g.stroke();
+        }
+        const q = (t * 3.6 + (s > 0 ? 0.5 : 0)) % 1;
+        crumb(g, h.x + s * (30 + q * 14), h.y + 10 - q * 60, 7 * (1 - q * 0.5), q * 6);
       }
-      bits(g, h, Math.max(0, k * 2 - 1), 3, -1, -0.15, 0.9);
-      bits(g, h, Math.max(0, k * 2 - 1), 3, -2.99, -2.14, 0.9);
+      break;
+    }
+    default:
+      bits(g, h, out, 5, -2.6, -0.55);
   }
+}
+
+// ---------------------------------------------------------------- props
+
+/** Half a loaf, cut side down, `w` wide each way. */
+function half(p: Pen, w: number): void {
+  p.shape(HERB_L, (g) => { // lettuce frill
+    g.moveTo(-w + 3, -4);
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const x0 = -w + 3 + ((w * 2 - 6) * i) / n;
+      const x1 = -w + 3 + ((w * 2 - 6) * (i + 1)) / n;
+      g.quadraticCurveTo((x0 + x1) / 2, 15, x1, 1);
+    }
+    g.lineTo(w - 3, -5);
+    g.closePath();
+  }, 4);
+  p.shape(CRUST, (g) => {
+    g.moveTo(-w, 1);
+    g.bezierCurveTo(-w - 7, -16, -w * 0.62, -31, 0, -31);
+    g.bezierCurveTo(w * 0.62, -31, w + 7, -16, w, 1);
+    g.quadraticCurveTo(0, 5, -w, 1);
+    g.closePath();
+  });
+  p.detail((g) => {
+    g.strokeStyle = CRUMB;
+    g.lineWidth = 5;
+    line(g, -w + 6, -2, 0, 1.4, w - 6, -2);
+    g.fillStyle = CRUMB;
+    for (let i = -1; i <= 1; i++) {
+      const x = i * w * 0.48;
+      g.beginPath();
+      g.moveTo(x - 9, -11);
+      g.quadraticCurveTo(x - 3, -22, x + 11, -23);
+      g.quadraticCurveTo(x + 4, -11, x - 9, -11);
+      g.fill();
+    }
+  });
+}
+
+/** Little tin toaster with the floor at y = 0. */
+function toaster(p: Pen, t: number, hot: number): void {
+  p.shape(TIN, (g) => g.roundRect(-37, -40, 74, 38, 11));
+  p.shape(C.red, (g) => g.roundRect(35, -31 + hot * 13, 11, 8, 3), 4);
+  p.detail((g) => {
+    g.fillStyle = TIN_D;
+    g.beginPath();
+    g.roundRect(-33, -14, 66, 9, 4);
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 4;
+    line(g, -30, -28, -30, -35, -20, -35);
+    // Glow through three slots
+    for (let i = -1; i <= 1; i++) {
+      g.beginPath();
+      g.roundRect(i * 17 - 5.5, -31, 11, 13, 4);
+      g.fillStyle = Math.sin(t * 40 + i) > -hot ? C.orange : C.mung;
+      g.fill();
+      g.strokeStyle = C.ink;
+      g.lineWidth = 2.6;
+      g.stroke();
+    }
+  });
 }
 
 // ---------------------------------------------------------------- the sandwich
@@ -542,6 +716,7 @@ export const mi: CharArt = {
     p.at(hx, hy, r.headRot, () => {
       p.tube(CARROT, 9, [[9, -24], [16, -38], [27 + flow * 0.6, -42 - bob * 0.8]], 4);
       p.tube(RADISH, 8, [[-6, -26], [-10, -42], [-22 + flow * 0.6, -41 - bob * 0.8]], 4);
+      const grow = 1 + (r.move === 2 ? clamp((-r.pf[1] - 25) / 73) * 1.1 : 0);
       p.at(3 + flow * 0.8, -34 - bob, 0.05 + flow * 0.04, () => {
         p.shape(HERB_L, (g) => leafPath(g, 13), 4);
         p.detail((g) => {
@@ -552,7 +727,7 @@ export const mi: CharArt = {
           g.moveTo(-7, -9); g.lineTo(0, -3); g.lineTo(7, -9);
           g.stroke();
         });
-      });
+      }, grow);
     });
 
     // Lettuce frill poking out of the open side.
@@ -650,6 +825,44 @@ export const mi: CharArt = {
       });
     });
 
+    if (r.move === 4 && !r.armed && r.wind > 0.12 && r.wind < 1) {
+      // Three chilies, held like darts
+      for (let i = -1; i <= 1; i++) {
+        p.at(ax, ay, -0.35 + i * 0.5, () => {
+          p.shape(C.red, (g) => {
+            g.moveTo(8, -4.5);
+            g.bezierCurveTo(20, -7, 28, -3, 33, 4);
+            g.bezierCurveTo(24, 5, 14, 7, 8, 4.5);
+            g.closePath();
+          }, 3.6);
+          p.shape(HERB, (g) => g.arc(7, 0, 4, 0, TAU), 3.2);
+        });
+      }
+    }
     if (!behind) frontArm();
+
+    if (r.move === 6) {
+      // Waits in a toaster; the toaster stays behind when it goes off.
+      const fall = r.wind < 1 ? 0 : r.hit > 0 ? r.hit * 330 : 999;
+      if (fall < 130) {
+        const jitter = r.wind < 1 ? Math.sin(t * 60) * r.wind * 1.6 : 0;
+        const size = Math.min(1, r.wind * 4);
+        p.at(jitter, 2 + fall, 0, () => toaster(p, t, r.wind < 1 ? r.wind : 0), size);
+      }
+    }
+    if (r.move === 7 && r.wind > 0.5) {
+      // Two halves of a loaf snap shut on whoever stands in front, hold, and spring open.
+      const k = clamp((r.pf[0] - 20) / 23);
+      const shut = r.wind < 1 ? 0 : r.hit > 0 && r.hit < 0.72 ? 1 : 0;
+      const chew = shut ? Math.sin(t * 34) * 2.5 : 0;
+      const gap = shut ? 25 + chew : r.wind < 1 ? 46 : 58;
+      const size = 0.55 + 0.45 * k;
+      if (k > 0.12) {
+        p.at(0, -36, -0.2 * k, () => p.at(44, 36 - 46, 0, () => {
+          p.at(0, -gap, r.wind < 1 || shut ? -0.05 : -0.3, () => half(p, 41), size);
+          p.at(0, gap, r.wind < 1 || shut ? 0.05 : 0.2, () => half(p, 41), size, -size);
+        }));
+      }
+    }
   },
 };

@@ -46,6 +46,35 @@ export class Flat {
     }
   }
 
+  /** Band lying on the ground along points [x, z, half width]. */
+  ribbon(pts: readonly (readonly [number, number, number])[], y: number, color: string): void {
+    rgb.set(color);
+    let was = -1;
+    pts.forEach(([x, z, w], i) => {
+      const [ax, az] = pts[Math.max(0, i - 1)]!;
+      const [bx, bz] = pts[Math.min(pts.length - 1, i + 1)]!;
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      const [nx, nz] = [((bz - az) / l) * w, (-(bx - ax) / l) * w];
+      const a = this.point(x + nx, y, z + nz, rgb);
+      this.point(x - nx, y, z - nz, rgb);
+      if (was >= 0) this.idx.push(was, was + 1, a, a, was + 1, a + 1);
+      was = a;
+    });
+  }
+
+  /** Upright sheet between two outlines with the same number of points [x, y]. */
+  sheet(a: readonly (readonly [number, number])[], b: readonly (readonly [number, number])[], z: number, color: string, outer = color): void {
+    rgb.set(color);
+    rgb2.set(outer);
+    let was = -1;
+    a.forEach(([x, y], i) => {
+      const p = this.point(x, y, z, rgb);
+      this.point(b[i]![0], b[i]![1], z, rgb2);
+      if (was >= 0) this.idx.push(was, was + 1, p, p, was + 1, p + 1);
+      was = p;
+    });
+  }
+
   /** Closed shape seen from the front, fanned out from `mid`. Corners may be given any depth. */
   fan(mid: readonly [number, number, number], edge: readonly (readonly [number, number, number])[], color: string, middle = color): void {
     const m = this.point(mid[0], mid[1], mid[2], rgb.set(middle));

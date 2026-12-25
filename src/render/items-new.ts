@@ -1021,7 +1021,7 @@ const balloons = icon((p) => {
 
 /** An ice lolly that is cold. */
 const lolly = icon((p) => {
-  p.shape('#F0C78F', (g) => g.roundRect(-5.5, -18, 11, 19, 5));
+  p.shape('#F0C78F', (g) => g.roundRect(-6, -20, 12, 22, 5.4));
   const ice = (g: G) => {
     g.moveTo(-19, -18);
     g.lineTo(-19, -47);
@@ -1029,12 +1029,12 @@ const lolly = icon((p) => {
     // Somebody had a bite.
     g.quadraticCurveTo(8, -57, 13, -55);
     g.quadraticCurveTo(12, -48, 19, -48);
-    g.lineTo(19, -18);
-    g.quadraticCurveTo(19, -11, 12, -11);
-    g.quadraticCurveTo(11, -3, 8, -11);
-    g.lineTo(-8, -11);
-    g.quadraticCurveTo(-11, 2, -13.4, -11);
-    g.quadraticCurveTo(-19, -12, -19, -18);
+    g.lineTo(19, -22);
+    g.quadraticCurveTo(19, -15, 12, -15);
+    g.lineTo(-7, -15);
+    // One drip, frozen on the way down.
+    g.quadraticCurveTo(-11, -2, -14, -15);
+    g.quadraticCurveTo(-19, -16, -19, -22);
     g.closePath();
   };
   p.shape('#8FD9F5', ice, 0);
@@ -1059,44 +1059,43 @@ const lolly = icon((p) => {
   });
   p.shape('transparent', ice);
   p.detail((g) => {
-    dots(g, C.ink, [[-7, -38, 5], [7, -38, 5]]);
-    dots(g, '#fff', [[-7, -38, 3.6], [7, -38, 3.6]]);
-    dots(g, C.ink, [[-6, -37.4, 1.8], [6, -37.4, 1.8]]);
+    dots(g, C.ink, [[-7, -42, 5], [7, -42, 5]]);
+    dots(g, '#fff', [[-7, -42, 3.6], [7, -42, 3.6]]);
+    dots(g, C.ink, [[-6, -41.4, 1.8], [6, -41.4, 1.8]]);
     // Chattering teeth.
-    fill(g, C.ink, (h) => h.roundRect(-7, -32.4, 14, 6.6, 2.6));
-    fill(g, '#fff', (h) => h.fill(new Path2D('M-5.400-30.600L-3.600-29L-1.800-31L0-29L1.800-31L3.600-29L5.400-30.600L5.400-27.600L-5.400-27.600Z')));
-    blush(g, 0, -31.6, 13, '#FF8FB4', 3);
+    fill(g, C.ink, (h) => h.roundRect(-7, -36.8, 14, 6.4, 2.6));
+    fill(g, '#fff', (h) => h.fill(new Path2D('M-5.400-35L-3.600-33.400L-1.800-35.400L0-33.400L1.800-35.400L3.600-33.400L5.400-35L5.400-32.200L-5.400-32.200Z')));
+    blush(g, 0, -36, 13, '#FF8FB4', 3);
   });
   // Scarf.
-  p.tube(C.red, 9, [[14, -21], [25, -19], [27, -5]], 3.6);
-  p.shape(C.red, (g) => g.roundRect(-23, -25.4, 46, 10.6, 5));
+  p.tube(C.red, 9, [[14, -25], [26, -23], [27, -10]], 3.6);
+  p.shape(C.red, (g) => g.roundRect(-22.6, -29.4, 45.2, 10.4, 5));
   p.detail((g) => line(g, '#FFD0D8', 2.8, (h) => {
     for (const x of [-14, -4, 6]) {
-      h.moveTo(x + 1.6, -23);
-      h.lineTo(x - 1.6, -17.4);
+      h.moveTo(x + 1.6, -27);
+      h.lineTo(x - 1.6, -21.4);
     }
-    h.moveTo(23, -9.4);
-    h.lineTo(30, -10.4);
+    h.moveTo(23.4, -14.4);
+    h.lineTo(30.4, -15.4);
   }));
 });
 
 /** Brocade pouch with a spare life in it. */
 const charm = (up: number) => icon((p) => {
   for (const s of [-1, 1]) {
-    p.at(s * 15, -25, s * (0.2 - up * 0.55), () => p.shape('#FFFDF6', (g) => {
+    p.at(s * 15, -23, s * (0.2 - up * 0.6), () => p.shape('#FFFDF6', (g) => {
       g.moveTo(0, -5);
-      g.bezierCurveTo(s * 6, -18, s * 20, -18, s * 26, -13);
-      g.quadraticCurveTo(s * 25, -6, s * 21, -5);
-      g.quadraticCurveTo(s * 21, 1, s * 16, 2);
-      g.quadraticCurveTo(s * 15, 7, s * 9, 7);
-      g.quadraticCurveTo(s * 3, 8, 0, 6);
+      g.bezierCurveTo(s * 4, -18, s * 14, -18, s * 20, -13);
+      g.quadraticCurveTo(s * 20, -6, s * 16.6, -5);
+      g.quadraticCurveTo(s * 17, 1, s * 12.6, 2);
+      g.quadraticCurveTo(s * 11, 8, 0, 6);
       g.closePath();
     }));
-    p.at(s * 15, -25, s * (0.2 - up * 0.55), () => p.detail((g) => line(g, C.sky, 2.4, (h) => {
-      h.moveTo(s * 12, -6);
-      h.lineTo(s * 18, -6.6);
-      h.moveTo(s * 9, 0);
-      h.lineTo(s * 14, -0.4);
+    p.at(s * 15, -23, s * (0.2 - up * 0.6), () => p.detail((g) => line(g, C.sky, 2.4, (h) => {
+      h.moveTo(s * 9, -7);
+      h.lineTo(s * 14, -7.6);
+      h.moveTo(s * 7, -0.6);
+      h.lineTo(s * 11, -1);
     })));
   }
   // Halo: this one is on your side.
@@ -1138,23 +1137,14 @@ const charm = (up: number) => icon((p) => {
   });
   p.shape('transparent', bag);
   p.detail((g) => {
-    for (const s of [-1, 1]) line(g, C.ink, 2.5, (h) => h.arc(s * 6.6, -22.4, 3.3, 0.15, Math.PI - 0.15));
-    smile(g, 0, -17.4, 3);
-    blush(g, 0, -15.8, 11.4, '#FF9AA9', 2.8);
-    dots(g, C.mung, [[0, -28.6, 2.2]]);
+    for (const s of [-1, 1]) line(g, C.ink, 2.5, (h) => h.arc(s * 8, -22.4, 4.2, 0.15, Math.PI - 0.15));
+    smile(g, 0, -17, 3.6, 2.5);
+    blush(g, 0, -14.6, 13, '#FFA3B0', 3.2);
+    dots(g, C.mung, [[0, -29, 2.6]]);
   });
-  // Gold cord with two tassels.
+  // Gold cord, tied in a bow.
   p.tube(C.mung, 5.2, [[-10, -41], [0, -38.6], [10, -41]], 3);
-  for (const s of [-1, 1]) {
-    p.tube(C.mung, 4.4, [[0, -39], [s * 11, -40], [s * 14, -30]], 2.8);
-    p.shape(C.mung, (g) => {
-      g.moveTo(s * 14 - 2, -31);
-      g.lineTo(s * 14 + 2, -31);
-      g.lineTo(s * 14 + 4, -22);
-      g.lineTo(s * 14 - 4, -22);
-      g.closePath();
-    }, 2.6);
-  }
+  for (const s of [-1, 1]) p.shape(C.mung, oval(s * 8, -39.6, 5.4, 3.6, s * -0.35), 2.8);
   p.shape(C.mung, oval(0, -39.4, 4.2), 2.8);
 });
 const charmUp = charm(1);
@@ -1231,32 +1221,32 @@ const fizz = sprite(-17, -17, 17, 17, (p) => {
 const can = (flex: number) => icon((p) => {
   const blue = '#4AA9EA';
   for (const s of [-1, 1]) {
-    p.tube(blue, 11, [[s * 12, -30], [s * 25, -24 - flex * 2], [s * 31, -29 - flex * 3]]);
-    p.tube(blue, 10, [[s * 31, -28 - flex * 3], [s * (30 - flex * 5), -48 - flex * 3]]);
-    // Biceps.
-    p.shape(blue, oval(s * 21, -31 - flex * 3, 6.4, 4.6 + flex * 2.6, s * 0.1));
-    p.detail((g) => fill(g, blue, oval(s * 21, -26.6 - flex * 2, 7, 5.4)));
-    p.shape(blue, oval(s * (30 - flex * 5), -49 - flex * 3, 6.6, 6));
-    p.detail((g) => line(g, '#A8DBFA', 2.2, (h) => h.arc(s * 21, -31 - flex * 3, 3.4, 3.7, 5)));
+    const fist = [s * (31 - flex * 3), -47 - flex * 3] as const;
+    p.tube(blue, 9.5, [[s * 12, -27], [s * 22, -25], [s * 31, -26], fist]);
+    // Biceps: an oval whose foot melts into the arm.
+    p.shape(blue, oval(s * 21.6, -29 - flex * 3, 5.6, 3.6 + flex * 3));
+    p.detail((g) => fill(g, blue, (h) => h.rect(s * 21.6 - 5, -30 - flex, 10, 5 + flex)));
+    p.shape(C.red, oval(fist[0], fist[1], 7, 6.4));
+    p.detail((g) => line(g, '#FFB0BD', 2.2, (h) => h.arc(fist[0], fist[1], 3.6, 3.6, 4.9)));
   }
   p.shape('#C7D6E6', (g) => g.roundRect(-12, -7, 24, 8, 3));
   p.shape('#E8F1F8', (g) => {
-    g.moveTo(-17, -51);
-    g.lineTo(-12, -58);
-    g.lineTo(12, -58);
-    g.lineTo(17, -51);
+    g.moveTo(-15, -51);
+    g.lineTo(-10.5, -58);
+    g.lineTo(10.5, -58);
+    g.lineTo(15, -51);
     g.closePath();
   });
   p.shape(C.red, (g) => g.roundRect(-5, -62, 12, 5, 2.4), 3);
-  const body = (g: G) => g.roundRect(-17.5, -53, 35, 50, 6);
+  const body = (g: G) => g.roundRect(-16, -53, 32, 50, 6);
   p.shape(blue, body, 0);
   p.detail((g) => {
     clip(g, body);
-    fill(g, '#2F83CC', (h) => h.rect(11, -56, 9, 56));
+    fill(g, '#2F83CC', (h) => h.rect(10.4, -56, 9, 56));
     fill(g, '#E8F1F8', (h) => h.rect(-20, -56, 40, 5.4));
     line(g, '#A8DBFA', 3, (h) => {
-      h.moveTo(-12.8, -44);
-      h.lineTo(-12.8, -14);
+      h.moveTo(-11.6, -44);
+      h.lineTo(-11.6, -26);
     });
     const bolt = new Path2D('M4-49L-9-31L-1.600-31L-5-20L10-37L2.400-37L8-49Z');
     g.strokeStyle = C.ink;
@@ -1284,7 +1274,7 @@ const canDown = can(0);
 
 /** Flip-flops on the wrong feet: the big toes point away from each other. */
 const slippers = icon((p) => {
-  const one = (s: number, tone: string, dark: string, light: string) => p.at(s * 15.5, -29, s * 0.24, () => {
+  const one = (s: number, tone: string, dark: string, light: string) => p.at(s * 16.4, -30.5, s * 0.17, () => {
     const sole = (g: G) => {
       g.moveTo(-s * 3, 24);
       g.bezierCurveTo(-s * 14, 24, -s * 12, 9, -s * 8.4, 2);
@@ -1317,9 +1307,9 @@ const slippers = icon((p) => {
         h.quadraticCurveTo(-s * 1 + 1.8, 18.4, -s * 1 + 3.8, 16);
       });
     });
-  });
-  one(-1, C.blue, '#3B86C4', C.cream);
-  one(1, C.blue, '#3B86C4', C.cream);
+  }, 1.12, 1);
+  one(-1, C.blue, C.orange, '#FFE08A');
+  one(1, C.blue, C.orange, '#FFE08A');
   // Two arrows: you there, me here.
   for (const s of [-1, 1]) {
     p.at(0, s < 0 ? -63 : -1, 0, () => {
@@ -1379,17 +1369,11 @@ const STAND: Rig = {
 const guest = (p: Pen, n: number): void => p.detail((g) => {
   clip(g, oval(0, GLASS_Y, 16));
   g.save();
-  g.translate(-0.8, GLASS_Y + 27);
-  g.scale(0.42, 0.42);
+  g.translate(-0.4, GLASS_Y + 14.6);
+  g.scale(0.275, 0.275);
   CHARS[CHAR_IDS[n]!].draw(shadowPen(g, NIGHT), STAND);
+  dots(g, '#fff', [[-6.6, -57, 6.2], [11.6, -57, 6.2]]);
   g.restore();
-  const mark = (h: G) => {
-    h.moveTo(-4.4, GLASS_Y - 1);
-    h.bezierCurveTo(-4.4, GLASS_Y - 8, 5, GLASS_Y - 7.6, 4.8, GLASS_Y - 1.6);
-    h.bezierCurveTo(4.6, GLASS_Y + 2, 0.4, GLASS_Y + 2, 0.4, GLASS_Y + 6);
-  };
-  line(g, C.mung, 3.8, mark);
-  dots(g, C.mung, [[0.4, GLASS_Y + 11, 2.3]]);
   line(g, '#fff', 3, (h) => h.arc(0, GLASS_Y, 13, Math.PI + 0.3, Math.PI + 1.05));
 });
 const guests = CHAR_IDS.map((_, n) => sprite(-18, GLASS_Y - 18, 18, GLASS_Y + 18, (p) => guest(p, n), { border: 0 }));
@@ -1440,7 +1424,7 @@ const morph = (whole: boolean) => icon((p) => {
       g.save();
       g.translate(0, GLASS_Y);
       g.rotate((i / 6) * TAU);
-      fill(g, i % 3 === 0 ? '#BDEBFA' : i % 3 === 1 ? '#FFB6DC' : '#FFF0B0', (h) => {
+      fill(g, i % 2 ? '#FFEAF7' : '#FFF6CF', (h) => {
         h.moveTo(0, 0);
         h.bezierCurveTo(8, -6, 17, -4, 16, 12);
         h.lineTo(8, 20);

@@ -8,8 +8,8 @@ import { canvasTexture, toonVertex } from '../kit.ts';
 export const FLOOR = -760; // valley floor; a lost fighter disappears before reaching it
 const NEAR_D = 880; // distance from the eye to the first and the last row
 const FAR_D = 6000;
-const ROWS = 66;
-const COLS = 150;
+const ROWS = 54;
+const COLS = 116;
 const EYE_Z = 1500;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);

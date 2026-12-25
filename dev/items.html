@@ -231,7 +231,7 @@ function crates() {
   const c = (kind, more = {}) => ({ id: 3 + kind, kind, x: 0, y: 0, vy: 0, on: 0, age: 200, ...more });
   sheet('Thùng, bản phẳng', [0, 1, 2].flatMap((kind) => [
     ['rơi', (g) => { g.translate(100, 190); drawCrate(g, c(kind, { on: -1 }), 0.7); }],
-    ['nằm', (g) => { g.translate(100, 190); drawCrate(g, c(kind), 1.05); }],
+    ['nằm', (g) => { g.translate(100, 190); drawCrate(g, c(kind, { id: 60 + kind }), 1.2); }],
     ...(kind === 2 ? [0, 1, 2, 3, 4, 5].map((i) => ['chạy ' + i, (g) => {
       const o = c(kind, { id: 90 + i });
       const dir = i < 4 ? 1 : -1;
@@ -243,19 +243,18 @@ function crates() {
   ]), 5, 200, 210, 1);
   const s = fresh();
   s.fighters = [];
-  s.crates = [0, 1, 2].flatMap((kind) => [c(kind, { x: -330 + kind * 130, y: 0, id: 10 + kind }), c(kind, { x: -330 + kind * 130, y: -150, on: -1, id: 20 + kind })]);
-  s.crates.push(c(2, { x: 120, y: 0, id: 30 }), c(2, { x: 330, y: 0, id: 31 }));
-  s.crates = s.crates.slice(0, 8);
+  s.crates = [[0, -360, 1], [1, -220, 1], [1, -120, 0], [2, 60, 1], [2, 190, 0], [2, 240, 1]].map(([kind, x, down], n) =>
+    c(kind, { id: 10 + n, x, y: down ? 0 : -90, on: down ? 0 : -1 }));
   const [W, H] = [1500, 640];
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   document.body.append('Thùng, bản 3D', canvas);
   const world = createWorld(canvas);
   world.resize(W, H, 1);
-  // The last two run away from the middle; the drawing buffer is copied at once because it is cleared afterwards.
+  // The last one is running. The picture is copied at once because the drawing buffer is cleared afterwards.
   for (let n = 0; n < 40; n++) {
-    s.crates[6].x += 4 * (n % 2); s.crates[7].x -= 4 * (n % 2);
-    world.render({ x: 0, y: -110, zoom: 1.6 }, s, 3 + n / 120);
+    s.crates[5].x += 5;
+    world.render({ x: 40, y: -110, zoom: 1.6 }, s, 3 + n / 60);
   }
   const copy = document.createElement('canvas');
   copy.width = W; copy.height = H;
@@ -310,7 +309,7 @@ function bench(fx) {
   document.body.append(pre);
 }
 
-warmItems();
+if (only !== 'crates') warmItems();
 if (only !== 'bench') drawAll();
 // Lettering needs the webfonts: draw once more when they are in.
 Promise.all([

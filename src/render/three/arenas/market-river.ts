@@ -7,7 +7,7 @@ import { rng } from '../../stage/kit.ts';
 import { canvasTexture } from '../kit.ts';
 import { coconut } from '../scenery-props.ts';
 import {
-  basket, heap, hut, jar, nipa, person, ripples, sampan, shelter, type Hut,
+  basket, heap, hut, nipa, person, ripples, sampan, shelter, type Hut,
 } from './market-goods.ts';
 import { Flat, Pile, letters, wind, type Signs } from './market-kit.ts';
 
@@ -23,7 +23,7 @@ const LAND = level(BANK) + 14;
 // ---------------------------------------------------------------- sky
 
 const BANDS = [
-  [4800, '#BFE1E8'], [2150, '#CBE8E8'], [1500, '#DBEEE2'], [1000, '#ECF2DA'], [600, '#FAEDCB'], [250, '#FFE3BC'], [-50, '#FFD9B4'], [-2600, '#FFD9B4'],
+  [9500, '#BFE1E8'], [2150, '#CBE8E8'], [1500, '#DBEEE2'], [1000, '#ECF2DA'], [600, '#FAEDCB'], [250, '#FFE3BC'], [-50, '#FFD9B4'], [-2600, '#FFD9B4'],
 ] as const;
 const SUN = [-1250, 330] as const;
 
@@ -59,7 +59,7 @@ function backdrop(): THREE.Mesh {
   for (const k of [0.36, 0.62]) f.grid(13, 2, (i, j) => { const u = i / 6 - 1; return [[x + u * 640 * k * 1.02, y + 278 + 520 * (1 - k) - 118 * k * (1 - u * u) - j * 20, -6540], '#E6BE82']; });
 
   // Long flat clouds.
-  for (const [cx, cy, s] of [[1700, 1050, 1.5], [-3900, 1250, 1.7], [4300, 760, 1.4], [350, 1720, 1.2], [-2300, 2050, 1.3], [3000, 1980, 1.6], [-6300, 700, 1.6], [6500, 1450, 1.7]] as const) {
+  for (const [cx, cy, s] of [[1700, 1050, 1.5], [-3900, 1250, 1.7], [4300, 760, 1.4], [350, 1720, 1.2], [-2300, 2050, 1.3], [3000, 1980, 1.6], [-6300, 700, 1.6], [6500, 1450, 1.7], [-900, 3150, 1.4], [1500, 3900, 1.5]] as const) {
     for (const [dx, dy, rx, ry, c] of [
       [0, -20, 620, 70, '#FFE3C9'], [-180, 40, 270, 130, '#FFF6E6'], [140, 70, 250, 160, '#FFF6E6'], [400, 20, 220, 90, '#FFF6E6'], [-450, 10, 200, 76, '#FFF6E6'], [0, 0, 600, 56, '#FFF6E6'],
     ] as const) f.oval([cx + dx * s, cy + dy * s, -6500 + dx * 0.02], rx * s, ry * s, c, 1);
@@ -160,7 +160,7 @@ function surface(): { mesh: THREE.Mesh; tex: THREE.Texture } {
   return { mesh, tex };
 }
 
-const DEPTHS = [[0, '#F6FBEF'], [-9, '#93CFC2'], [-66, '#84C5BC'], [-170, '#76BAB6'], [-310, '#6BB0B1'], [-480, '#62A6AC'], [-2700, '#62A6AC']] as const;
+const DEPTHS = [[2, '#F6FBEF'], [-9, '#93CFC2'], [-66, '#84C5BC'], [-170, '#76BAB6'], [-310, '#6BB0B1'], [-480, '#62A6AC'], [-2700, '#62A6AC']] as const;
 
 /** The front of the slice: a foam line, then layers that grow deeper. */
 function cut(): THREE.Mesh {

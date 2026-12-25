@@ -449,7 +449,7 @@ function cup(p: Pen, r: Rig): void {
   let fy = r.pf[1];
   let bx = r.pb[0] > 6 ? r.pb[0] + 4 : r.pb[0] - clear(r.pb[0]);
   let by = r.pb[1];
-  if (lidUp) { fx = mix(fx, 18, lidUp); fy = mix(fy, -128, lidUp); }
+  if (lidUp) { fx = mix(fx, 47, lidUp); fy = mix(fy, -104, lidUp); }
   if (move === 5) { fy += shake * 9 - 10; by += shake * 9 + 6; }
   if (move === 9) fy = mix(fy, -35, lunge);
   if (move === 7) { fx += 14; fy += 16; }
@@ -479,7 +479,6 @@ function cup(p: Pen, r: Rig): void {
       if (move === 0) a = wind < 0.65 ? mix(-1.1, 0.1, wind / 0.65) : mix(-1.1, 0.12, lunge || 1);
       else if (move === 1) a = -0.25;
       else if (move === 11 || move === 14) a = mix(-1.1, -0.1, Math.min(1, wind));
-      else if (move === 6) a = -2.1;
       else if (hurt) a = -0.5 + Math.sin(t * 9) * 0.2;
       else if (mood === 'win') a = -1.3 + Math.sin(t * 12) * 0.35;
       const len = move === 0 ? 56 : 45;
@@ -494,16 +493,6 @@ function cup(p: Pen, r: Rig): void {
   };
   if (behind) frontArm();
 
-  // Back arm and legs
-  const ax = px(-25, 7);
-  const ay = py(-25, 7);
-  p.tube(LIMB, 9, [[ax, ay], [(ax + bx) / 2 - 6, (ay + by) / 2 + 5], [bx, by]]);
-  hand(p, bx, by);
-  p.tube(LIMB, 9.5, [[-9, -16], [r.fb[0] - 1, r.fb[1] - 6]]);
-  shoe(p, r.fb[0] - 1, r.fb[1], (r.fb[1] + 3) * -0.02);
-  p.tube(LIMB, 9.5, [[9, -16], [r.ff[0] + 1, r.ff[1] - 6]]);
-  shoe(p, r.ff[0] + 1, r.ff[1], (r.ff[1] + 3) * 0.02);
-
   // The liquid stays level while the glass leans, and swings when it is knocked about.
   const wild = hurt ? 1 : Math.abs(shake) * 0.8 + r.run * 0.3 + (move === 11 ? 1 : 0);
   const tilt = clamp(-rot * 0.75 + Math.sin(t * 2.2) * 0.03 + r.run * Math.sin(t * 13) * 0.16
@@ -512,31 +501,14 @@ function cup(p: Pen, r: Rig): void {
   if (move === 7) level += 5 * wind;
   if (move === 9) level -= 5 * hit;
 
-  p.at(cx, cy, rot, () => {
-    p.shape(GLASS, glassPath);
-    p.detail((g) => {
-      drink(g, t, level, tilt, wild);
-      curve(g, 3.6, GLASS_D, 13 - BASE, 25.8, 0, 26.4, BASE - 13, 25.8);
-      g.globalAlpha = 0.85;
-      curve(g, 4, '#fff', -22.6, -16, -21.4, -4, -20.4, 7);
-      g.globalAlpha = 1;
-      face(g, r);
-      if (hurt) {
-        // Slopping over the edge
-        for (let i = 0; i < 3; i++) {
-          const q = (t * 1.7 + i / 3) % 1;
-          drop(g, (i % 2 ? 1 : -1) * (30 + q * 15), TOP - 2 - Math.sin(q * 2.6) * 15 + q * 18, 4.4 * (1 - q * 0.5), i % 2 ? 0.5 : -0.5, COFFEE);
-        }
-      }
-    });
-
-    // Filter hat, a little late in everything the glass does.
+  // Filter hat, a little late in everything the glass does.
+  const hat = () => {
     const boil = (t * 0.36) % 1;
     const rattle = boil > 0.8 ? Math.abs(Math.sin((boil - 0.8) * 47)) * 4.5 : 0;
     const float = clamp(r.vy * 0.5, 0, 7);
-    const hatRot = clamp(-tilt * 0.12 - r.run * 0.1, -0.2, 0.2) + (hurt ? -0.2 : 0) - pour * 0.75;
+    const hatRot = clamp(-tilt * 0.12 - r.run * 0.1, -0.2, 0.2) + (hurt ? -0.2 : 0) - pour * 0.35;
     const foam = move === 6 && wind > 0.5;
-    p.at(pour * 6 - (hurt ? 3 : 0), TOP - float - (hurt ? 7 : 0) - (foam ? 7 : 0) - pour * 9, hatRot, () => {
+    p.at(hurt ? -3 : 0, TOP - float - (hurt || foam ? 7 : 0), hatRot, () => {
       if (foam || burst > 0.15 || lidUp > 0.4) {
         const h = foam ? 9 : 2;
         p.shape(foam ? MILK : DARK, (g) => {
@@ -570,12 +542,45 @@ function cup(p: Pen, r: Rig): void {
         // One slow drip from the edge of the saucer
         const q = (t * 0.55) % 1;
         if (!r.pose && !hurt) {
-          if (q < 0.45) drop(g, 32, 6 + q * 4, q * 8.4, 0, DARK);
-          else drop(g, 32, 8 + (q - 0.45) ** 2 * 190, 3.6 * (1 - (q - 0.45) * 0.9), 0, DARK);
+          if (q < 0.45) drop(g, 36, 6 + q * 4, q * 8.4, 0, DARK);
+          else drop(g, 36, 8 + (q - 0.45) ** 2 * 190, 3.6 * (1 - (q - 0.45) * 0.9), 0, DARK);
         }
         if (rattle > 1.5) curve(g, 2.6, '#fff', 25, -20, 30, -26, 26, -31);
       });
     });
+  };
+
+  // Back arm and legs
+  const ax = px(-25, 7);
+  const ay = py(-25, 7);
+  p.tube(LIMB, 9, [[ax, ay], [(ax + bx) / 2 - 6, (ay + by) / 2 + 5], [bx, by]]);
+  // To pour, the hat comes off and goes to the back hand.
+  if (pour) p.at(mix(px(0, 0), bx + 2, pour), mix(py(0, 0), by + 24, pour), 0, () => hat());
+  hand(p, bx, by);
+  p.tube(LIMB, 9.5, [[-9, -16], [r.fb[0] - 1, r.fb[1] - 6]]);
+  shoe(p, r.fb[0] - 1, r.fb[1], (r.fb[1] + 3) * -0.02);
+  p.tube(LIMB, 9.5, [[9, -16], [r.ff[0] + 1, r.ff[1] - 6]]);
+  shoe(p, r.ff[0] + 1, r.ff[1], (r.ff[1] + 3) * 0.02);
+
+  p.at(cx, cy, rot, () => {
+    p.shape(GLASS, glassPath);
+    p.detail((g) => {
+      drink(g, t, level, tilt, wild);
+      curve(g, 3.6, GLASS_D, 13 - BASE, 25.8, 0, 26.4, BASE - 13, 25.8);
+      g.globalAlpha = 0.85;
+      curve(g, 4, '#fff', -22.6, -16, -21.4, -4, -20.4, 7);
+      g.globalAlpha = 1;
+      face(g, r);
+      if (hurt) {
+        // Slopping over the edge
+        for (let i = 0; i < 3; i++) {
+          const q = (t * 1.7 + i / 3) % 1;
+          drop(g, (i % 2 ? 1 : -1) * (30 + q * 15), TOP - 2 - Math.sin(q * 2.6) * 15 + q * 18, 4.4 * (1 - q * 0.5), i % 2 ? 0.5 : -0.5, COFFEE);
+        }
+      }
+    });
+
+    if (!pour) hat();
     if (move === 7 && wind > 0.12) {
       straw(p, LOOP, 11, wind < 1 ? t * 60 : 0);
     }
@@ -737,10 +742,10 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
   switch (r.move) {
     case 0: { // Ống hút: a fencing thrust
       const tip = h.x + h.r * (0.95 + 0.25 * e);
-      lance(g, h.x - 44, h.y - 15, tip - 12, h.y - 13, 3.4 * f + 1, '#fff');
-      lance(g, h.x - 40, h.y + 13, tip - 14, h.y + 11, 3.4 * f + 1, MINT);
-      sparkle(g, tip + 4, h.y - 1, 17 * f, '#fff', 0.2);
-      sparkle(g, tip + 4, h.y - 1, 8 * f, MINT, 0.2);
+      lance(g, h.x - 48, h.y - 17, tip - 8, h.y - 12, 11 * f, '#fff');
+      lance(g, h.x - 40, h.y + 17, tip - 10, h.y + 11, 11 * f, MINT);
+      sparkle(g, tip + 5, h.y - 1, 23 * f, C.mung, 0.2);
+      sparkle(g, tip + 5, h.y - 1, 10 * f, '#fff', 0.2);
       drop(g, tip + 10 + e * 12, h.y - 17 - e * 6, 4.4 * f, 1, COFFEE);
       drop(g, tip + 8 + e * 14, h.y + 16 + e * 5, 3.8 * f, 2, COFFEE);
       return;
@@ -867,14 +872,13 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       return;
     }
     case 11: { // Xoay ly: coffee swinging round in a ring
-      const a = 0.35 + e * 1.1;
-      g.save();
-      g.translate(h.x, h.y + 8);
-      g.scale(1, 0.42);
-      swoosh(g, 0, 0, h.r * 1.06, a - 0.6, a + 1.8, 24 * f, COFFEE);
-      swoosh(g, 0, 0, h.r * 0.76, a - 0.4, a + 1.5, 15 * f, MILK);
-      swoosh(g, 0, 0, h.r * 1.06, a + 2.9, a + 4.2, 17 * f, COFFEE);
-      g.restore();
+      const a = t * 15;
+      for (let i = 0; i < 3; i++) {
+        const b = a + (i / 3) * TAU;
+        g.beginPath();
+        g.ellipse(h.x, h.y + 10, h.r * (1 + 0.12 * e), 23, 0.06, b, b + 1.55);
+        ribbon(g, i === 1 ? MILK : i ? DARK : COFFEE, 11 * f + 1);
+      }
       for (let i = 0; i < 6; i++) {
         const b = a + (i / 6) * TAU;
         const x = h.x + Math.cos(b) * h.r * (0.95 + 0.25 * e);
@@ -888,15 +892,15 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       const len = h.y + h.r * (0.2 + 0.5 * e);
       const w = Math.sin(t * 40) * 2;
       inked(g, DARK, 4, () => {
-        g.moveTo(h.x - 17, -26);
-        g.quadraticCurveTo(h.x - 12 + w, len * 0.4, h.x - 20, len);
+        g.moveTo(h.x - 15, -6);
+        g.quadraticCurveTo(h.x - 12 + w, len * 0.5, h.x - 20, len);
         g.quadraticCurveTo(h.x - 12, len + 18, h.x - 6, len + 3);
         g.quadraticCurveTo(h.x + 1, len + 26, h.x + 7, len + 3);
         g.quadraticCurveTo(h.x + 13, len + 16, h.x + 20, len);
-        g.quadraticCurveTo(h.x + 12 + w, len * 0.4, h.x + 17, -26);
-        g.closePath();
+        g.quadraticCurveTo(h.x + 12 + w, len * 0.5, h.x + 15, -6);
+        g.quadraticCurveTo(h.x, -14, h.x - 15, -6);
       });
-      curve(g, 5, COFFEE, h.x - 5, -18, h.x - 3 + w, len * 0.4, h.x - 9, len - 2);
+      curve(g, 5, COFFEE, h.x - 5, -2, h.x - 3 + w, len * 0.4, h.x - 9, len - 2);
       for (const s of [-1, 1]) {
         curl(g, h.x + s * 34, h.y + 10 - e * 16, 34, s * 10, 6 * f + 1);
         drop(g, h.x + s * (24 + e * 14), len - 8, 5.5 * f, s * -0.5, DARK);

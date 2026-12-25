@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { MAPS } from '../../../game/maps.ts';
 import { C } from '../../contracts.ts';
-import { mix, rng } from '../../stage/kit.ts';
+import { rng } from '../../stage/kit.ts';
 import {
-  Clay, ball, bow, boxRim, cord, crest, curveRim, face, leafy, puffy, quad, relief, sauce, skin, spot, stack, trace,
+  Clay, ball, bow, boxRim, cord, crest, curveRim, face, leafy, puffy, relief, sauce, skin, spot, stack, trace,
   type P2, type Relief, type Rim, type Row, type V3,
 } from '../platforms-geo.ts';
 
@@ -15,6 +15,7 @@ export const PLATS = MAPS[5]!.ground!;
 /** Moving details that are not platforms. */
 export const DROPS = 9;
 export const CRAB = 10;
+export const DROP_GAP = 60; // the falling streaks repeat after this distance
 
 const BACK = -98;
 const FRONTS = [40, 45, 52, 46, 41]; // the middle of the hill bulges towards the viewer
@@ -60,8 +61,8 @@ function step(c: Clay, i: number): Relief {
   const wave = (q: Rim, k: number) => 5 * Math.sin(q.x * 0.021 + k * 2.3 + seed) + 2.4 * Math.sin(q.x * 0.06 + k);
 
   // The wall: tiers of earth, each one packed a little further out than the one above.
-  const tiers = [0, 112, 226, 344, 466, p.h - 60];
-  const ring = boxRim(hw, BACK, front, 20, xs(hw, 19), 3, 3);
+  const tiers = [0, 112, 226, 350, 484, 628].filter((y) => y < p.h - 40);
+  const ring = boxRim(hw, BACK, front, 20, xs(hw, 24), 2, 2);
   const rows: Row[] = [{ y: -p.h, out: -3 }];
   const tones: string[] = [];
   for (let t = tiers.length - 1; t >= 0; t--) {
@@ -82,15 +83,15 @@ function step(c: Clay, i: number): Relief {
   tiers.forEach((top, t) => {
     if (!t) return;
     const coarse = t > 2;
-    const rim = boxRim(hw, BACK, front, 20, xs(hw, coarse ? 11 : 7.5), 2, 3);
-    const low = tufts(seed + t, 7, coarse ? 22 : 17, 22);
+    const rim = boxRim(hw, BACK, front, 20, xs(hw, coarse ? 15 : 9.5), 1, 2);
+    const low = tufts(seed + t, 7, coarse ? 22 : 17, coarse ? 30 : 19);
     c.add('trim', stack(rim, [
       { y: (q) => -top - low(q), out: 3.4 }, { y: (q) => -top - low(q) * 0.5, out: 6.4 }, { y: -top + 2, out: 6 }, { y: -top + 6, out: 2.6 }, { y: -top + 7, out: -4 },
     ], (k) => (k < 1 ? '#6DB75A' : k < 2 ? '#7EC75F' : '#A5DC76'), false, false));
   });
 
   // Walking surface: a grassy bank in front, the field behind it.
-  c.add('body', sauce(boxRim(hw, BACK, front, 20, xs(hw, 6), 4, 4), tufts(seed, 8, 17, 19), 7, (k, _j, vk) => (k >= 5 ? '#B4E07C' : vk >= 4 ? '#CDEE92' : vk >= 2 ? '#8ED267' : '#74BE59')));
+  c.add('body', sauce(boxRim(hw, BACK, front, 20, xs(hw, 7), 2, 3), tufts(seed, 8, 17, 21), 7, (k, _j, vk) => (k >= 5 ? '#B4E07C' : vk >= 4 ? '#CDEE92' : vk >= 2 ? '#8ED267' : '#74BE59')));
   const pool = boxRim(hw - 9, BACK + 8, -24, 15, xs(hw, 34), 3, 4);
   c.add('trim', stack(pool, [{ y: -2 }, { y: 0.5 }, { y: 0.7, out: -3 }], field, false, true));
   c.add('flat', stack(boxRim(hw - 13, BACK + 11, BACK + 26, 7, [], 2, 3), [{ y: 0 }, { y: 1 }], deep, false, true)); // shade of the far bank
@@ -99,7 +100,7 @@ function step(c: Clay, i: number): Relief {
   const gap = wet ? 25 : 21;
   for (let row = 0; row < 3; row++) {
     const z = -84 + row * 20;
-    for (let x = -hw + 26 + (row % 2) * gap * 0.5; x < hw - 20; x += gap) clump(c, x + r(-3, 3), z + r(-3, 3), tall * r(0.85, 1.15), rice[0], rice[1], r(-0.6, 0.6));
+    for (let x = -hw + 26 + (row % 2) * gap * 0.5; x < hw - 20; x += gap * 1.15) clump(c, x + r(-3, 3), z + r(-3, 3), tall * r(0.85, 1.15), rice[0], rice[1], r(-0.6, 0.6));
   }
   // Worn spots where everybody walks.
   for (let x = -hw + 50; x < hw - 40; x += r(70, 110)) c.add('flat', ball(12, 2), '#E3E79A', [x, 0.2, r(6, 26)], [0, 0, 0], [r(14, 24), 0.25, r(3, 4.6)]);
@@ -111,8 +112,8 @@ function step(c: Clay, i: number): Relief {
     const y = -(tiers[t]! + r(52, 92));
     if ((i === 2 && t === 0 && Math.abs(x) < 110) || (i !== 2 && t === 0 && Math.abs(x) < 60)) continue;
     const s = r(7, 13);
-    c.add('trim', ball(9, 6), k % 3 ? '#CFC3D8' : '#E4DAE6', [x, y, (on(x, y) ?? front) - s * 0.2], [0, 0, r(-0.4, 0.4)], [s * 1.35, s, s * 0.6]);
-    if (k % 2) c.add('trim', ball(8, 5), '#DCD0E2', [x + s * 1.7, y - s * 0.5, (on(x, y) ?? front) - 2], [0, 0, 0], [s * 0.7, s * 0.55, s * 0.4]);
+    c.add('trim', ball(8, 5), k % 3 ? '#CFC3D8' : '#E4DAE6', [x, y, (on(x, y) ?? front) - s * 0.2], [0, 0, r(-0.4, 0.4)], [s * 1.35, s, s * 0.6]);
+    if (k % 2) c.add('trim', ball(7, 4), '#DCD0E2', [x + s * 1.7, y - s * 0.5, (on(x, y) ?? front) - 2], [0, 0, 0], [s * 0.7, s * 0.55, s * 0.4]);
   }
   for (let k = 0; k < 10; k++) {
     const x = r(-hw + 20, hw - 20);
@@ -120,7 +121,7 @@ function step(c: Clay, i: number): Relief {
     c.add('flat', spot(on, x, y, r(2, 3.6), r(1.6, 2.6), r(-1, 1), 0.7), k % 2 ? '#A66C44' : '#F1CB97');
   }
   // Wild flowers in the turf.
-  for (let k = 0; k < 6; k++) flower(c, [r(-hw + 24, hw - 24), -(tiers[1 + (k % 3)]! + r(-1, 5)), front + 9], r(0.8, 1.1), ['#FFFFFF', '#FF9DBB', '#FFDD6B', '#C9A6F0'][k % 4]!);
+  for (let k = 0; k < 4; k++) flower(c, [r(-hw + 24, hw - 24), -(tiers[1 + (k % 3)]! + r(-1, 5)), front + 9], r(0.8, 1.1), ['#FFFFFF', '#FF9DBB', '#FFDD6B', '#C9A6F0'][k % 4]!);
   return on;
 }
 
@@ -128,9 +129,9 @@ function flower(c: Clay, at: V3, s: number, color: string): void {
   c.at(at, [0, 0, s * 3], s, () => {
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
-      c.add('soft', ball(6, 4), color, [Math.cos(a) * 4.6, Math.sin(a) * 4.6, 0], [0, 0, a], [4, 3.2, 2]);
+      c.add('soft', ball(5, 3), color, [Math.cos(a) * 4.6, Math.sin(a) * 4.6, 0], [0, 0, a], [4, 3.2, 2]);
     }
-    c.add('flat', ball(6, 4), color === '#FFDD6B' ? '#FF9A4D' : '#FFDD6B', [0, 0, 1.6], [0, 0, 0], [2.8, 2.8, 1.8]);
+    c.add('flat', ball(5, 3), color === '#FFDD6B' ? '#FF9A4D' : '#FFDD6B', [0, 0, 1.6], [0, 0, 0], [2.8, 2.8, 1.8]);
   });
 }
 
@@ -142,11 +143,12 @@ function spout(c: Clay, slot: number, x: number, y: number, z: number, low: numb
   c.add('trim', cord([[x, y - 1, z + 14], [x, y - 14, z + 19], [x, y - 40, z + 20], [x, low * 0.5, z + 20], [x, low, z + 20]], () => 7, '#C4ECF6', { flat: 0.5, sides: 6, n: 10, side: [1, 0, 0] }));
   c.add('trim', ball(8, 5), '#FFFFFF', [x, y - 4, z + 18], [0, 0, 0], [8.6, 6.4, 5]);
   c.slot = DROPS;
-  const p = PLATS[slot]!;
-  c.at([(slot === 1 ? 1 : 1) * 0, 0, 0], [0, 0, 0], 1, () => {
-    for (let k = 0; y - 60 * k - 80 > low; k++) for (const [dx, dy, l] of [[-3, 0, 20], [2.6, 26, 12]] as const) c.add('flat', cord([[x + dx, y - 26 - k * 60 - dy, z + 23.6], [x + dx, y - 26 - k * 60 - dy - l, z + 23.6]], 1.5, '#FFFFFF', { n: 1, sides: 4 }));
-  });
-  void p;
+  for (let k = 0; y - DROP_GAP * k - 80 > low; k++) {
+    for (const [dx, dy, l] of [[-3, 0, 20], [2.6, 26, 12]] as const) {
+      const top = y - 26 - k * DROP_GAP - dy;
+      c.add('flat', cord([[x + dx, top, z + 23.6], [x + dx, top - l, z + 23.6]], 1.5, '#FFFFFF', { n: 1, sides: 4 }));
+    }
+  }
 }
 
 /** Frog looking out of its hole. */
@@ -223,9 +225,9 @@ function hay(c: Clay, legs: number, guest: 'hen' | 'cat'): void {
   ], (k) => ['#D9A648', '#E3B252', '#EDC262', '#F7D27A', '#FBDC8C', '#FBDC8C'][Math.max(0, Math.min(5, k))]!);
   const on = relief(body);
   c.add('body', body);
-  c.add('body', sauce(curveRim(ring.filter((_, k) => k % 3 === 0).map((q): P2 => [q.x, q.z]), 96), tufts(guest === 'hen' ? 5 : 9, 7, 17, 11), 4, (k, _j, vk) => (k >= 5 ? '#FFEBA6' : vk >= 4 ? '#FFF3C2' : vk >= 2 ? '#FFDF86' : '#F2C35E')));
+  c.add('body', sauce(curveRim(ring.filter((_, k) => k % 3 === 0).map((q): P2 => [q.x, q.z]), 80), tufts(guest === 'hen' ? 5 : 9, 7, 17, 11), 4, (k, _j, vk) => (k >= 5 ? '#FFEBA6' : vk >= 4 ? '#FFF3C2' : vk >= 2 ? '#FFDF86' : '#F2C35E')));
   const r = rng(guest === 'hen' ? 4 : 12);
-  for (let k = 0; k < 34; k++) {
+  for (let k = 0; k < 26; k++) {
     const x = r(-68, 68);
     const y = r(-46, -24);
     const a = r(-0.5, 0.5) + (k % 2 ? 0.2 : -0.2);
@@ -277,7 +279,7 @@ function hut(c: Clay, legs: number): void {
   const section: readonly P2[] = [[0, -46], [0, -28], [0, -10], [0, 14], [-3, 24], [-15, 39], [-28, 54], [-36, 60], [-41, 54], [-38, 36], [-38, -60], [-36, -78], [-28, -80], [-14, -64]];
   const cols = section.length;
   const rowsX: number[] = [];
-  for (let x = -HALF; x <= HALF + 0.1; x += 5) rowsX.push(x);
+  for (let x = -HALF; x <= HALF + 0.1; x += 6) rowsX.push(x);
   const hang = tufts(6, 0, 13, 15);
   const thatch = skin(rowsX.length, cols, (i, j, v) => {
     const x = rowsX[i]!;
@@ -290,8 +292,8 @@ function hut(c: Clay, legs: number): void {
   const on = relief(thatch);
   c.add('body', thatch);
   const r = rng(9);
-  for (let k = 0; k < 44; k++) {
-    const x = -84 + k * 3.9;
+  for (let k = 0; k < 34; k++) {
+    const x = -84 + k * 5.1;
     const y = -r(6, 20);
     c.add('flat', trace(on, [[x, y], [x + r(-2, 2), y - r(9, 18)]], 1, k % 3 ? '#C99040' : '#FFF0BC', 0.3, 3));
   }
@@ -401,5 +403,3 @@ export function buildPlats(): THREE.Group {
   at(8, () => ray(c));
   return c.build();
 }
-
-export { mix, quad };

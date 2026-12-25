@@ -247,47 +247,140 @@ const bow = (p: Pen, x: number, y: number, k: number, color: string, dark: strin
 
 const HULL: readonly Pt[] = [[-32, -2], [-32, -50], [-18, -65], [33, -65], [33, -15], [20, -2]];
 
-const dice = sprite(-46, -98, 48, 12, (p) => {
+interface Box {
+  front: string;
+  side: string;
+  lid: string;
+  shine: string;
+  edge: string;
+  ribbon: string;
+  fold: string;
+  face: (g: G) => void;
+}
+
+const dice = (o: Box) => sprite(-46, -98, 48, 12, (p) => {
   const hull = (g: G) => chubby(g, HULL, 11);
-  p.shape('#E0568B', hull, 0);
+  p.shape(o.side, hull, 0);
   p.detail((g) => {
     g.beginPath();
     hull(g);
     g.clip();
-    fill(g, '#FFC3D7', (h) => h.fill(new Path2D('M-40-48L-18-70L44-70L20-48Z')));
+    fill(g, o.lid, (h) => h.fill(new Path2D('M-40-48L-18-70L44-70L20-48Z')));
     // Ribbon: across the lid and down the side.
-    fill(g, C.mung, (h) => h.fill(new Path2D('M-32-60.4L29.4-60.4L29.4-8L24.6-3L24.6-54.6L-32-54.6Z')));
-    line(g, '#E9AE3A', 1.8, (h) => {
+    fill(g, o.ribbon, (h) => h.fill(new Path2D('M-32-60.4L29.4-60.4L29.4-8L24.6-3L24.6-54.6L-32-54.6Z')));
+    line(g, o.fold, 1.8, (h) => {
       h.moveTo(24.6, -3);
       h.lineTo(24.6, -54.6);
       h.lineTo(-30, -54.6);
     });
-    fill(g, C.pink, (h) => h.roundRect(-34, -49, 54, 50, 11));
-    line(g, '#FFD3E1', 2.6, (h) => {
+    fill(g, o.front, (h) => h.roundRect(-34, -49, 54, 50, 11));
+    line(g, o.shine, 2.6, (h) => {
       h.moveTo(-27, -40);
       h.quadraticCurveTo(-27, -45.5, -21, -45.5);
       h.lineTo(8, -45.5);
     });
-    line(g, '#C23F77', 2.4, (h) => {
+    line(g, o.edge, 2.4, (h) => {
       h.moveTo(19.5, -40);
       h.lineTo(19.5, -9);
     });
   });
   p.shape('transparent', hull);
   for (const x of [-22, 9]) for (const y of [-37, -11]) p.shape(C.cream, oval(x, y, 4.6), 2.4);
-  p.detail((g) => {
-    eyes(g, -6.5, -26, 7.2, 3.7);
-    blush(g, -6.5, -20.5, 11.5, '#FFB9A8', 3);
-    fill(g, C.ink, (h) => {
-      h.moveTo(-10, -21.5);
-      h.quadraticCurveTo(-6.5, -22.5, -3, -21.5);
-      h.quadraticCurveTo(-3.6, -15, -6.5, -15);
-      h.quadraticCurveTo(-9.4, -15, -10, -21.5);
-    });
-    dots(g, C.red, [[-6.5, -17, 1.7]]);
-  });
-  bow(p, 1, -67, 1.05, C.mung, '#F0B13F', 3.6);
+  p.detail(o.face);
+  bow(p, 1, -67, 1.05, o.ribbon, o.fold, 3.6);
 }, { ink: INK_W, border: STICKER_W });
+
+const BOXES = [
+  dice({
+    front: C.pink, side: '#E0568B', lid: '#FFC3D7', shine: '#FFD3E1', edge: '#C23F77', ribbon: C.mung, fold: '#F0B13F',
+    face(g) {
+      eyes(g, -6.5, -26, 7.2, 3.7);
+      blush(g, -6.5, -20.5, 11.5, '#FFB9A8', 3);
+      fill(g, C.ink, (h) => {
+        h.moveTo(-10, -21.5);
+        h.quadraticCurveTo(-6.5, -22.5, -3, -21.5);
+        h.quadraticCurveTo(-3.6, -15, -6.5, -15);
+        h.quadraticCurveTo(-9.4, -15, -10, -21.5);
+      });
+      dots(g, C.red, [[-6.5, -17, 1.7]]);
+    },
+  }),
+  // Golden: knows exactly what it is worth.
+  dice({
+    front: '#FFC93C', side: '#E8942B', lid: '#FFEFA8', shine: '#FFF8D6', edge: '#C97A22', ribbon: C.red, fold: '#B92F4C',
+    face(g) {
+      fill(g, '#FFE58A', (h) => h.fill(new Path2D('M-20-46L-13-46L-29-12L-29-26ZM3-46L15-46L-6-5L-18-5Z')));
+      line(g, C.ink, 3.2, (h) => {
+        for (const x of [-14, 1]) {
+          h.moveTo(x - 4, -24.4);
+          h.quadraticCurveTo(x, -31.6, x + 4, -24.4);
+        }
+      });
+      blush(g, -6.5, -19.6, 12.6, C.orange, 3.2);
+      fill(g, C.ink, (h) => {
+        h.moveTo(-13, -21);
+        h.quadraticCurveTo(-6.5, -19.6, 0, -21);
+        h.quadraticCurveTo(-0.6, -12, -6.5, -12);
+        h.quadraticCurveTo(-12.4, -12, -13, -21);
+      });
+      dots(g, C.red, [[-6.5, -14.8, 2.4]]);
+    },
+  }),
+  // On legs: has seen what happens to crates.
+  dice({
+    front: '#55CDBB', side: '#2F9C92', lid: '#BDF3E6', shine: '#D9FBF3', edge: '#24807A', ribbon: C.orange, fold: '#D8702A',
+    face(g) {
+      dots(g, C.ink, [[-14.4, -27, 7.4], [1.4, -27, 7.4]]);
+      dots(g, '#fff', [[-14.4, -27, 5.6], [1.4, -27, 5.6]]);
+      dots(g, C.ink, [[-15.4, -27.4, 2.2], [0.4, -27.4, 2.2]]);
+      line(g, C.ink, 2.6, (h) => {
+        h.moveTo(-15.6, -37);
+        h.lineTo(-9.6, -39.6);
+        h.moveTo(2.6, -37);
+        h.lineTo(-3.4, -39.6);
+      });
+      fill(g, C.ink, (h) => {
+        h.moveTo(-14, -9);
+        h.quadraticCurveTo(-15, -17.6, -6.5, -17.6);
+        h.quadraticCurveTo(2, -17.6, 1, -9);
+        h.quadraticCurveTo(-1, -11.6, -3.6, -9.4);
+        h.quadraticCurveTo(-6.5, -7.4, -9.4, -9.4);
+        h.quadraticCurveTo(-12, -11.6, -14, -9);
+      });
+      dots(g, C.red, [[-6.5, -11.4, 2.2]]);
+    },
+  }),
+];
+
+const LEG = 18;
+/** Hip at (0, 0), toes to the left. */
+const leg = sprite(-20, -12, 16, 30, (p) => {
+  p.tube('#2F9C92', 8, [[0, 0], [0, LEG - 3]], 3.6);
+  p.shape(C.red, (g) => {
+    g.moveTo(5, LEG - 6);
+    g.lineTo(-3, LEG - 6);
+    g.quadraticCurveTo(-11, LEG - 4, -11, LEG + 1);
+    g.lineTo(5, LEG + 1);
+    g.closePath();
+  }, 3.6);
+}, { border: 9 });
+
+const sweat = sprite(-9, -11, 9, 9, (p) => p.shape('#8FDDF7', (g) => {
+  g.moveTo(0, -7);
+  g.bezierCurveTo(3, -2, 5, 0, 5, 2);
+  g.arc(0, 2, 5, 0, Math.PI);
+  g.bezierCurveTo(-5, 0, -3, -2, 0, -7);
+}, 2.6), { border: 5 });
+
+const glint = sprite(-14, -14, 14, 14, (p) => p.shape('#FFFBE6', (g) => {
+  g.moveTo(0, -11);
+  for (let i = 1; i <= 4; i++) {
+    const a = (i / 4) * TAU - Math.PI / 2;
+    g.quadraticCurveTo(Math.cos(a - TAU / 8) * 2.4, Math.sin(a - TAU / 8) * 2.4, Math.cos(a) * 11, Math.sin(a) * 11);
+  }
+  g.closePath();
+}, 2.8), { border: 0 });
+const GLINTS = [[-36, -56], [35, -72], [38, -20]] as const;
 
 // Paper parasol; origin at the foot of the pole.
 const RIBS = [-48, -30, -10.5, 10.5, 30, 48];
@@ -334,11 +427,15 @@ const parasol = sprite(-60, -118, 60, 12, (p) => {
 
 // Age at which each crate was last seen in the air, for the squash after landing.
 const flying = new Map<number, number>();
+// Where the ones on legs were last, when they last moved and which way.
+const running = new Map<number, { x: number; at: number; dir: number }>();
 
 export function drawCrate(g: G, c: Crate, t: number): void {
   if (c.age > 960 && Math.floor(c.age / (c.age > 1040 ? 4 : 8)) % 2) return;
+  const box = BOXES[c.kind]!();
+  const legs = c.kind === 2;
   g.save();
-  g.translate(c.x, c.y);
+  g.translate(c.x, c.y - (legs ? LEG : 0));
   if (c.on < 0) {
     if (flying.size > 40) flying.clear();
     flying.set(c.id, c.age);
@@ -347,7 +444,9 @@ export function drawCrate(g: G, c: Crate, t: number): void {
     g.rotate(Math.sin(t * 2.3 + c.id) * 0.13);
     g.translate(0, 150);
     put(g, parasol(), 1, -78, Math.sin(t * 2.3 + c.id - 0.9) * 0.07, 0.4 + 0.6 * open, 1);
-    put(g, dice(), 0, 0, Math.sin(t * 2.3 + c.id - 0.6) * 0.06);
+    if (legs) for (const x of [-18, 8]) put(g, leg(), x, -3, Math.sin(t * 5 + x) * 0.22);
+    put(g, box, 0, 0, Math.sin(t * 2.3 + c.id - 0.6) * 0.06);
+    if (c.kind === 1) glints(g, t, c.id);
     g.restore();
     return;
   }
@@ -358,13 +457,52 @@ export function drawCrate(g: G, c: Crate, t: number): void {
     put(g, parasol(), 1 + u * 46, -78 - u * 90, u * 0.9, 1 - u);
   }
   const squash = since < 40 ? Math.exp(-since / 7) * Math.cos(since * 0.55) * 0.26 : 0;
+  const breath = Math.sin(t * 3.4 + c.id) * 0.012;
+  if (legs) {
+    runner(g, c, t, box, squash - breath);
+    g.restore();
+    return;
+  }
   // Every few seconds it hops to say "open me".
   const beat = (t * 0.42 + c.id * 0.37) % 1;
   const hop = beat < 0.16 ? Math.sin((beat / 0.16) * Math.PI) : 0;
   const wag = beat < 0.16 ? Math.sin((beat / 0.16) * TAU * 1.5) * 0.07 : 0;
-  const breath = Math.sin(t * 3.4 + c.id) * 0.012;
-  put(g, dice(), 0, -hop * 9, wag, 1 + squash - breath - hop * 0.03, 1 - squash + breath + hop * 0.05);
+  put(g, box, 0, -hop * 9, wag, 1 + squash - breath - hop * 0.03, 1 - squash + breath + hop * 0.05);
+  if (c.kind === 1) glints(g, t, c.id);
   g.restore();
+}
+
+function glints(g: G, t: number, id: number): void {
+  GLINTS.forEach(([x, y], i) => {
+    const s = Math.sin(t * 3.6 + i * 2.1 + id);
+    if (s > 0) put(g, glint(), x, y, 0, 0.35 + s * 0.65);
+  });
+}
+
+/** The steps follow the distance covered, so the legs stand still whenever the crate does. */
+function runner(g: G, c: Crate, t: number, box: Sprite, squash: number): void {
+  let r = running.get(c.id);
+  if (!r) {
+    if (running.size > 40) running.clear();
+    running.set(c.id, (r = { x: c.x, at: -9, dir: -1 }));
+  }
+  if (c.x !== r.x) {
+    r.dir = c.x > r.x ? 1 : -1;
+    r.at = t;
+    r.x = c.x;
+  }
+  const runs = t - r.at < 0.08;
+  const step = c.x * 0.115;
+  const shiver = runs ? 0 : Math.sin(t * 44) * 0.9;
+  g.scale(-r.dir, 1); // drawn facing left
+  for (const s of [-1, 1]) {
+    const w = runs ? Math.sin(step) * s : 0;
+    const lift = runs ? Math.max(0, Math.cos(step) * s) * 6 : 0;
+    put(g, leg(), -5 + s * 13, -3 - lift, w * 0.95);
+  }
+  put(g, box, shiver, runs ? -Math.abs(Math.sin(step)) * 5 : 0, runs ? -0.12 : 0, 1 + squash, 1 - squash);
+  const v = (t * 1.7) % 1;
+  put(g, sweat(), 27 + v * 12, -56 - Math.sin(v * Math.PI) * 14, 0.6, 1 - v * 0.6);
 }
 
 // ---------------------------------------------------------------- lollipop hammer

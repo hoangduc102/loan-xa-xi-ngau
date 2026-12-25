@@ -177,8 +177,8 @@ function drawRod(g: G, t: number): void {
   const lean = Math.atan2(-m.c * mirrored, m.d); // 0 upright, 1.57 pointing forwards
   const cast = Math.max(0, Math.min(1, (lean - 0.9) / 0.9));
   g.save();
-  g.rotate(-cast * 0.95); // the fist goes down to the floor, the rod must not
-  const a = lean - cast * 0.95 + (1 - cast) * Math.sin(t * 2.7) * 0.16 + cast * 1.5;
+  g.rotate(-cast * 1.1); // the fist goes down to the floor, the rod must not
+  const a = lean - cast * 1.1 + (1 - cast) * Math.sin(t * 2.7) * 0.16 + cast * 1.5;
   const long = 24 + cast * 26;
   const x = TIP[0] + Math.sin(a) * long;
   const y = TIP[1] + Math.cos(a) * long;
@@ -271,7 +271,7 @@ const pistolSprite = sprite(-64, -68, 26, 34, (p) => p.at(0, 0, -Math.PI / 2, ()
 export function drawWeapon(g: G, kind: number, t: number): void {
   if (kind === 1) put(g, panSprite(), 0, 0, Math.sin(t * 5) * 0.02);
   else if (kind === 2) drawRod(g, t);
-  else if (kind === 3) put(g, pistolSprite(), 0, 0);
+  else if (kind === 3) put(g, pistolSprite(), 8, 0); // so that the water leaves through the muzzle
   else drawHammer(g, t);
 }
 

@@ -39,7 +39,7 @@ const MOODS = [
   { top: '#fff4e0', ground: '#c9e4d8', air: 1.75, sun: '#ffe2a8', power: 1.9, fog: '#FFE9C9' }, // floating market, early morning
   { top: '#e6dcff', ground: '#ffb9a0', air: 1.55, sun: '#ffc48a', power: 1.7, fog: '#C9A9E0' }, // roofs at dusk
   { top: '#ffffff', ground: '#d6efb0', air: 1.8, sun: '#fff3cf', power: 2, fog: '#DDF3E0' }, // terraces at noon
-  { top: '#d9ecff', ground: '#ffc9e4', air: 1.7, sun: '#e6d6ff', power: 1.4, fog: '#CFC4F2' }, // ice cream cave
+  { top: '#d9ecff', ground: '#ffc9e4', air: 1.7, sun: '#e6d6ff', power: 1.4, fog: '#E3D8F7' }, // ice cream cave
 ].map((m) => ({
   ...m, top: new THREE.Color(m.top), ground: new THREE.Color(m.ground), sun: new THREE.Color(m.sun), fog: new THREE.Color(m.fog),
 }));

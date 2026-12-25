@@ -5,7 +5,7 @@
 
 import { SHOTS } from '../../game/data.ts';
 import { isUp } from '../../game/sim.ts';
-import type { Shot, ShotKind, State } from '../../game/types.ts';
+import { ATTACK, type Shot, type ShotKind, type State } from '../../game/types.ts';
 import { C, type FxLayer, type Pen } from '../contracts.ts';
 import { dots, line, oval, put, sprite } from '../props.ts';
 import { NOISE, bit, clamp01, cloud, dust, fill, filled, outBack, outCubic, path, stamp, star, type Art } from '../skill-shots.ts';
@@ -59,6 +59,16 @@ const laugh = (g: G, x: number, y: number, w: number): void => {
   const h = w * 0.5;
   fill(g, C.ink, path(`M${x - h} ${y}Q${x} ${y + h * 0.35} ${x + h} ${y}C${x + h} ${y + w * 0.95} ${x - h} ${y + w * 0.95} ${x - h} ${y}Z`));
   fill(g, '#FF6F8E', oval(x, y + w * 0.47, w * 0.24, w * 0.17));
+};
+
+/** Keeps shading inside a cloud made of circles. */
+const within = (g: G, list: readonly (readonly [number, number, number])[]): void => {
+  g.beginPath();
+  for (const [x, y, r] of list) {
+    g.moveTo(x + r - 2, y);
+    g.arc(x, y, r - 2, 0, TAU);
+  }
+  g.clip();
 };
 
 /** Where something will land: a flat dashed ring. */
@@ -146,8 +156,8 @@ const scorch = sprite(-66, -14, 66, 14, (p) => p.detail((g) => {
 
 /** A squirt with its cheeks full. Points along +x; the two differ in the tail only. */
 const squirts = [
-  'M17 0C17 11 9 15 -1 14C-13 13 -20 6 -31 9C-37 11 -43 10 -48 13C-44 5 -38 4 -34 1C-40 0 -45 -2 -51 -7C-41 -8 -35 -5 -29 -6C-19 -8 -12 -14 -1 -14C9 -15 17 -11 17 0Z',
-  'M17 0C17 11 9 15 -1 14C-12 14 -19 8 -29 6C-35 5 -41 8 -51 7C-45 2 -40 0 -34 -1C-38 -4 -44 -5 -48 -13C-43 -10 -37 -11 -31 -9C-20 -6 -13 -13 -1 -14C9 -15 17 -11 17 0Z',
+  'M17 0C17 11 9 15 -1 14C-14 13 -20 7 -30 8C-39 9 -46 6 -54 -1C-45 2 -38 0 -32 -4C-24 -10 -13 -14 -1 -14C9 -15 17 -11 17 0Z',
+  'M17 0C17 11 9 15 -1 14C-13 14 -24 10 -32 4C-38 0 -45 -2 -54 1C-46 -6 -39 -9 -30 -8C-20 -7 -14 -13 -1 -14C9 -15 17 -11 17 0Z',
 ].map((d) => sprite(-60, -26, 28, 26, (p) => {
   filled(p, '#6CC7F2', path(d), (g) => {
     fill(g, '#3FA3DD', path('M-60 10C-30 2 -14 16 20 5L20 22L-60 22Z'));
@@ -235,7 +245,10 @@ const HATS = Array.from({ length: 6 }, (_, f) => sprite(-52, -36, 52, 30, (p) =>
 
 /** An egg that has trained for this: goggles on, fins out. */
 const eggBomb = sprite(-30, -48, 30, 32, (p) => {
-  p.shape(C.orange, path('M-6 -15L-17 -39C-10 -40 -6 -37 -3 -32L0 -40L3 -32C6 -37 10 -40 17 -39L6 -15Z'));
+  filled(p, C.blue, path('M-5 -14L-18 -26L-18 -41L-7 -35L7 -35L18 -41L18 -26L5 -14Z'), (g) => {
+    fill(g, '#3C93CC', path('M4 -44L22 -44L22 -20L4 -10Z'));
+    line(g, C.ink, 3.4, path('M0 -36L0 -14'));
+  });
   filled(p, '#FFF3DC', path('M0 22C-11 21 -20 8 -20 -4C-20 -15 -11 -20 0 -20C11 -20 20 -15 20 -4C20 8 11 21 0 22Z'), (g) => {
     fill(g, '#EFD3A6', path('M22 -10C18 8 8 16 -8 20L10 28L26 12Z'));
     fill(g, '#F2506B', path('M-24 12C-10 16 10 16 24 12L24 30L-24 30Z'));
@@ -509,40 +522,46 @@ const BUBBLES = [0, 1, 2].map((n) => bit(32, (p) => {
   });
 }, 3.2, 8, 2));
 
-/** Chú Tễu: lacquered wood, two tufts of hair and a laugh that carries across the pond. */
-const teu = sprite(-46, -50, 46, 44, (p) => {
-  for (const s of [-1, 1]) {
-    p.tube(C.red, 6, [[s * 17, -27], [s * 20, -33]], 3);
-    p.shape(C.ink, path(`M${s * 17} -31C${s * 9} -37 ${s * 14} -46 ${s * 21} -42C${s * 31} -46 ${s * 34} -35 ${s * 26} -32C${s * 24} -28 ${s * 20} -28 ${s * 17} -31Z`), 2.5);
-    p.shape('#F5A877', oval(s * 29, 1, 6.5, 8));
-  }
-  filled(p, '#FFC08F', path('M0 -30C18 -30 29 -18 29 -1C29 17 17 28 0 28C-17 28 -29 17 -29 -1C-29 -18 -18 -30 0 -30Z'), (g) => {
-    fill(g, '#EF9A68', path('M-32 10C-16 28 18 26 30 2L36 34L-32 34Z'));
-    fill(g, '#FFE2C2', oval(-12, -21, 8, 3.6, -0.5));
-    fill(g, C.ink, path('M-9 -32C-8 -23 8 -23 9 -32Z'));
+/** The puppet's own head (see chars/roi.ts), with a laugh that carries across the pond. */
+const teu = sprite(-52, -68, 52, 46, (p) => {
+  const tuft = (x: number, y: number, rot: number, k: number) => p.at(x, y, rot, () => {
+    p.shape('#5F3F7C', path('M-5 2C-17 -6 -13 -22 2 -27Q0 -20 5 -18C15 -13 13 -3 5 2Z'));
+    p.detail((g) => line(g, '#9A78BC', 3, path('M-7 -9Q-7 -15 -2 -19')));
+    p.shape('#FFCB3F', path('M-7 -1C-7 -3 7 -3 7 -1L7 3C7 5 -7 5 -7 3Z'), 3.2);
+  }, k);
+  tuft(-25, -20, -0.9, 0.78);
+  tuft(25, -20, 0.9, 0.78);
+  for (const s of [-1, 1]) p.shape('#FFC3AA', oval(s * 30, 2, 6.5, 9));
+  filled(p, '#FFC3AA', path('M0 -31C19 -31 30 -19 30 -2C30 17 18 30 0 30C-18 30 -30 17 -30 -2C-30 -19 -19 -31 0 -31Z'), (g) => {
+    fill(g, '#EF937F', path('M-34 10C-18 30 20 28 31 0L38 38L-34 38Z'));
+    line(g, '#fff', 4.4, path('M-22 -13Q-18 -22 -9 -25'));
   });
   p.detail((g) => {
-    line(g, C.ink, 3.8, (h) => {
+    line(g, C.ink, 4.2, (h) => {
       for (const s of [-1, 1]) {
-        h.moveTo(s * 12.5 - 6, -4);
-        h.quadraticCurveTo(s * 12.5, -12.5, s * 12.5 + 6, -4);
+        h.moveTo(s * 13 - 7, -2);
+        h.quadraticCurveTo(s * 13, -13, s * 13 + 7, -2);
       }
     });
-    line(g, C.ink, 3, path('M-19 -15C-15 -18 -10 -18 -7 -16M19 -15C15 -18 10 -18 7 -16'));
-    fill(g, '#F2506B', oval(-19, 5, 5.6, 4.4));
-    fill(g, '#F2506B', oval(19, 5, 5.6, 4.4));
-    fill(g, C.ink, path('M-13 5C-5 8 5 8 13 5C14 25 -14 25 -13 5Z'));
-    fill(g, '#fff', path('M-9.5 6.800C-4 8.3 4 8.3 9.5 6.800L8.5 11C4 12 -4 12 -8.5 11Z'));
-    fill(g, '#FF6F8E', oval(0, 17, 6, 3.2));
-    line(g, '#D97B4C', 2.8, path('M-3 1.500C-1 3.2 1 3.2 3 1.5'));
+    line(g, '#5F3F7C', 3.6, path('M-20 -14Q-14 -19 -7 -15M20 -14Q14 -19 7 -15'));
+    fill(g, '#EE3C55', oval(0, -17, 3, 3.8));
+    blush(g, 0, 6, 21, 6.2, '#FF6480');
+    fill(g, C.ink, path('M-14 7C-5 10 5 10 14 7C15 29 -15 29 -14 7Z'));
+    fill(g, '#fff', path('M-11 9.4C-4 11 4 11 11 9.4L10 14.4C4 15.6 -4 15.6 -10 14.4Z'));
+    fill(g, '#FF8FA6', oval(0, 20.5, 7, 3.4));
+    fill(g, '#EF937F', oval(0, 3, 4.6, 3.4));
+    fill(g, '#FFE3D6', oval(-1, 1.8, 1.7, 1.2));
   });
+  tuft(0, -31, 0.1, 1);
 }, { ink: 4, border: 12 });
 
 // ---------------------------------------------------------------- rain and thunder
 
 const rainCloud = sprite(-92, -54, 92, 56, (p) => {
-  cloud('#98A6D6', [[-50, 8, 27], [-22, -12, 33], [16, -16, 32], [50, 6, 28], [18, 16, 26], [-18, 18, 26]], (g) => {
-    fill(g, '#7382BA', path('M-78 18C-50 36 50 38 78 14C74 34 40 44 0 43C-40 44 -74 36 -78 18Z'));
+  const lumps = [[-50, 8, 27], [-22, -12, 33], [16, -16, 32], [50, 6, 28], [18, 16, 26], [-18, 18, 26]] as const;
+  cloud('#98A6D6', lumps, (g) => {
+    within(g, lumps);
+    fill(g, '#7382BA', path('M-82 16C-50 32 50 34 82 12L82 60L-82 60Z'));
     line(g, '#D5DDF6', 6, (h) => {
       h.arc(-22, -12, 24, 3.6, 4.7);
       h.moveTo(16 + 23 * Math.cos(4.3), -16 + 23 * Math.sin(4.3));
@@ -567,8 +586,8 @@ const SKIN = '#FF8468';
 /** The thunder god on his cloud, whose lower edge is y = 0. The drumsticks are stamped separately. */
 const thunderGod = sprite(-126, -186, 126, 34, (p) => {
   // Silk band floating behind him.
-  p.tube(C.pandan, 13, [[-34, -84], [-66, -126], [-92, -112], [-104, -134]], 4);
-  p.tube(C.pandan, 13, [[34, -84], [66, -126], [92, -112], [104, -134]], 4);
+  p.tube(C.pandan, 13, [[-40, -86], [-78, -168], [-106, -96]], 4);
+  p.tube(C.pandan, 13, [[40, -86], [78, -168], [106, -96]], 4);
   // Hair like a struck match.
   p.shape('#6B3FA0', path('M-42 -96C-56 -106 -56 -122 -46 -132C-44 -124 -40 -122 -36 -122C-42 -138 -34 -152 -22 -156C-24 -146 -18 -142 -14 -142C-14 -158 -2 -168 12 -170C6 -160 10 -150 16 -144C20 -148 24 -152 24 -158C38 -150 42 -136 36 -122C42 -122 46 -126 48 -132C58 -120 54 -104 42 -96Z'));
   p.shape(SKIN, path('M-40 -92C-56 -84 -58 -62 -54 -50L54 -50C58 -62 56 -84 40 -92Z'));
@@ -600,8 +619,10 @@ const thunderGod = sprite(-126, -186, 126, 34, (p) => {
   p.detail((g) => fill(g, '#F0D3A2', oval(0, -46, 20, 5.5)));
   // Arms out to both sides, fists ready for the sticks.
   for (const s of [-1, 1]) p.tube(SKIN, 17, [[s * 45, -78], [s * 72, -70], [s * 70, -88]], 4);
-  cloud(STORM, [[-84, -2, 23], [-54, 2, 26], [-20, 6, 24], [18, 6, 25], [54, 2, 26], [86, -2, 22]], (g) => {
-    fill(g, '#7466B4', path('M-110 8C-60 24 60 24 110 8L110 40L-110 40Z'));
+  const seat = [[-84, -2, 23], [-54, 2, 26], [-20, 6, 24], [18, 6, 25], [54, 2, 26], [86, -2, 22]] as const;
+  cloud(STORM, seat, (g) => {
+    within(g, seat);
+    fill(g, '#7466B4', path('M-110 6C-60 20 60 20 110 6L110 40L-110 40Z'));
     line(g, '#CFC6F0', 5.5, (h) => {
       for (const [x, y, r] of [[-54, 2, 18], [18, 6, 17], [86, -2, 14]] as const) {
         h.moveTo(x + r * Math.cos(3.7), y + r * Math.sin(3.7));
@@ -716,8 +737,9 @@ const scroll = sprite(-62, -34, 62, 30, (p) => {
   }));
 }, { ink: 4, border: 12, res: 1.4 });
 
-const SPINE = 46; // points along the body
-const LENGTH = 900;
+const HEAD = 1.2; // size of the head
+const SPINE = 54; // points along the body
+const LENGTH = 1060;
 const spineX = new Float32Array(SPINE);
 const spineY = new Float32Array(SPINE);
 const normX = new Float32Array(SPINE);
@@ -731,10 +753,9 @@ const thick = Float32Array.from({ length: SPINE }, (_, i) => {
 function layBody(x: number, y: number, dir: number, a: number): void {
   for (let i = 0; i < SPINE; i++) {
     const d = (i / (SPINE - 1)) * LENGTH;
-    const amp = 92 * Math.min(1, d / 150) * (1 - 0.35 * (d / LENGTH));
-    const wave = Math.sin(d * 0.0185 - a * 0.085 - 0.5);
-    spineX[i] = x - dir * (d * 0.86 + Math.sin(d * 0.037 - a * 0.17) * 16 * Math.min(1, d / 150));
-    spineY[i] = y + d * 0.03 + amp * (wave + 0.35 * Math.min(1, d / 150));
+    const amp = 88 * Math.min(1, d / 170) * (1 - 0.35 * (d / LENGTH));
+    spineX[i] = x - dir * d * 0.9;
+    spineY[i] = y + d * 0.03 + amp * (Math.sin(d * 0.0129 - a * 0.085 - 0.4) + 0.4);
   }
   for (let i = 0; i < SPINE; i++) {
     const p = Math.max(0, i - 1);
@@ -743,9 +764,8 @@ function layBody(x: number, y: number, dir: number, a: number): void {
     const dy = spineY[n]! - spineY[p]!;
     const m = Math.hypot(dx, dy) || 1;
     // Always the side of the back.
-    normX[i] = (dir * dy) / m;
-    normY[i] = (-dir * dx) / m;
-    if (normY[i]! > 0 && Math.abs(normY[i]!) > 0.98) normY[i] = -normY[i]!;
+    normX[i] = (-dir * dy) / m;
+    normY[i] = (dir * dx) / m;
   }
 }
 
@@ -773,34 +793,36 @@ function tongue(g: G, x: number, y: number, r: number, h: number, lean: number):
 }
 
 /** Everything the dragon breathes out, as one path; `k` shrinks it for the inner colours. */
-function breath(g: G, mx: number, my: number, tx: number, ty: number, dir: number, a: number, k: number): void {
+function breath(g: G, o: Shot, mx: number, my: number, dir: number, k: number): void {
+  const a = o.age;
+  const floor = o.y + SHOTS.dragon.box![1];
+  // Out over the lower jaw, then bending down to the floor.
+  const bx = o.x + dir * (150 + Math.sin(a * 0.13) * 10);
+  const tx = o.x + dir * (104 + Math.sin(a * 0.13) * 16);
   g.beginPath();
-  for (let i = 0; i < 11; i++) {
-    const v = frac(i / 11 + a * 0.052);
-    const side = (NOISE[i + 3]! - 0.5) * 46 * v;
-    const r = (13 + 33 * v) * k;
-    const x = mx + (tx - mx) * v ** 1.15 + side;
-    const y = my + (ty - my) * v + Math.sin(a * 0.4 + i) * 3;
+  for (let i = 0; i < 16; i++) {
+    const v = frac(i / 16 + a * 0.045);
+    const u = 1 - v;
+    const r = (21 + 25 * v) * k;
+    const x = u * u * mx + 2 * u * v * bx + v * v * tx + (NOISE[i + 3]! - 0.5) * 44 * v;
+    const y = u * u * my + 2 * u * v * (my + 26) + v * v * (floor - 40);
     g.moveTo(x + r, y);
     g.arc(x, y, r, 0, TAU);
   }
-  for (let i = 0; i < 9; i++) {
-    // It rolls away along the floor, forwards further than back.
-    const v = frac(i / 9 + a * 0.031);
-    const s = i % 3 === 2 ? -0.75 : 1;
-    const x = tx + dir * s * (8 + v * 92);
-    const r = (33 * (1 - v * 0.62)) * k;
-    tongue(g, x, ty + 34 - r / k, r, (78 - 34 * v + 14 * Math.sin(a * 0.7 + i * 2)) * k, -dir * s * 12 * k);
+  for (let i = 0; i < 14; i++) {
+    // It rolls away along the floor to both ends of the area that hurts.
+    const v = frac(i / 14 + a * 0.024);
+    const s = i % 2 ? -1 : 1;
+    const r = 35 * (1 - v * 0.55) * k;
+    tongue(g, o.x + dir * (28 + s * v * 122), floor - r / k, r, (92 - 46 * v + 16 * Math.sin(a * 0.7 + i * 2)) * k, -dir * s * 14 * k);
   }
 }
 
 function drawDragon(g: G, o: Shot): void {
-  const [, hh] = SHOTS.dragon.box!;
   const dir = o.vx < 0 ? -1 : 1;
   const a = o.age;
-  const floor = o.y + hh;
   const nod = Math.sin(a * 0.11);
-  const hx = o.x + dir * 26;
+  const hx = o.x - dir * 8;
   const hy = o.y - 88 + nod * 12;
   const tilt = dir * (0.16 + nod * 0.05);
   layBody(hx - dir * 34, hy + 22, dir, a);
@@ -823,7 +845,8 @@ function drawDragon(g: G, o: Shot): void {
     const x = spineX[i]! + normX[i]! * w;
     const y = spineY[i]! + normY[i]! * w;
     const h = 15 + thick[i]! * 0.62;
-    const [ux, uy] = [-normY[i]! * -dir, normX[i]! * -dir]; // towards the tail
+    const ux = normY[i]! * dir; // towards the tail
+    const uy = -normX[i]! * dir;
     const b = 11 + thick[i]! * 0.12;
     g.moveTo(x - ux * b, y - uy * b);
     g.quadraticCurveTo(x + normX[i]! * h * 0.8 - ux * b * 0.4, y + normY[i]! * h * 0.8 - uy * b * 0.4, x + normX[i]! * h + ux * h * 0.8, y + normY[i]! * h + uy * h * 0.8);
@@ -872,28 +895,29 @@ function drawDragon(g: G, o: Shot): void {
   // Head: jaw, fire, then the rest over the fire's root.
   const c = Math.cos(tilt);
   const s = Math.sin(tilt);
-  const chew = 0.1 + 0.05 * Math.sin(a * 0.9);
-  put(g, dragonJaw(), hx, hy, tilt + dir * chew, dir, 1);
-  const mx = hx + c * dir * 58 - s * 22;
-  const my = hy + s * dir * 58 + c * 22;
-  const tx = o.x + dir * (106 + Math.sin(a * 0.13) * 14);
-  breath(g, mx, my, tx, floor - 34, dir, a, 1);
+  const chew = 0.34 + 0.06 * Math.sin(a * 0.9);
+  put(g, dragonJaw(), hx - s * 6, hy + c * 6, tilt + dir * chew, dir * HEAD, HEAD);
+  const mx = hx + c * dir * 62 - s * 26;
+  const my = hy + s * dir * 62 + c * 26;
+  breath(g, o, mx, my, dir, 1);
   stamp(g, FIRE[0], 5, 7);
-  breath(g, mx, my, tx, floor - 34, dir, a, 0.72);
+  breath(g, o, mx, my, dir, 0.72);
   g.fillStyle = FIRE[1];
   g.fill();
-  breath(g, mx, my, tx, floor - 34, dir, a, 0.42);
+  breath(g, o, mx, my, dir, 0.42);
   g.fillStyle = FIRE[2];
   g.fill();
-  put(g, dragonHead(), hx, hy, tilt, dir, 1);
-  // Whiskers streaming back from the muzzle.
+  put(g, dragonHead(), hx, hy, tilt, dir * HEAD, HEAD);
+  // Whiskers playing in front of the muzzle.
   g.beginPath();
   for (let i = 0; i < 2; i++) {
-    const bx = hx + c * dir * (92 - i * 18) + s * 12;
-    const by = hy + s * dir * (92 - i * 18) - c * 12;
-    const flow = Math.sin(a * 0.17 + i) * 16;
+    const bx = hx + c * dir * (118 - i * 14) + s * 14;
+    const by = hy + s * dir * (118 - i * 14) - c * 14;
+    const flow = Math.sin(a * 0.17 + i * 1.4) * 12;
     g.moveTo(bx, by);
-    g.bezierCurveTo(bx + dir * (44 - i * 20), by - 40 + flow, bx - dir * 20, by - 86 - i * 14 - flow, bx - dir * (96 + i * 20), by - 74 - i * 22 + flow);
+    // One curls up, the other reaches ahead.
+    if (i) g.bezierCurveTo(bx + dir * 26, by - 4 + flow, bx + dir * 30, by - 60, bx + dir * (8 + flow * 0.5), by - 108);
+    else g.bezierCurveTo(bx + dir * 26, by + 22, bx + dir * 52, by - 6 + flow, bx + dir * 56, by - 50 + flow);
   }
   g.strokeStyle = C.cream;
   g.lineWidth = 17;
@@ -975,7 +999,7 @@ function drawCrust(g: G, o: Shot): void {
 }
 
 function drawRainCloud(g: G, o: Shot): void {
-  const { arm, life, box } = SHOTS.raincloud;
+  const { arm, box } = SHOTS.raincloud;
   const [hw, hh] = box!;
   const top = o.y - hh;
   const bottom = o.y + hh;
@@ -1085,12 +1109,12 @@ function boltPath(g: G, x: number, top: number, floor: number, w: number, flip: 
   g.moveTo(x - w, top);
   for (let i = 1; i < n; i++) {
     const s = flip * (i % 2 ? 1 : -1);
-    g.lineTo(x + s * 14 - w * (1 - i * 0.05), top + step * (i + s * 0.16));
+    g.lineTo(x + s * 19 - w * (1 - i * 0.05), top + step * (i + s * 0.16));
   }
   g.lineTo(x, floor);
   for (let i = n - 1; i > 0; i--) {
     const s = flip * (i % 2 ? 1 : -1);
-    g.lineTo(x + s * 14 + w * (1 - i * 0.05), top + step * (i - s * 0.16));
+    g.lineTo(x + s * 19 + w * (1 - i * 0.05), top + step * (i - s * 0.16));
   }
   g.lineTo(x + w, top);
   g.closePath();
@@ -1098,7 +1122,7 @@ function boltPath(g: G, x: number, top: number, floor: number, w: number, flip: 
 
 const SEAT = 392; // height of the thunder god's cloud over the floor
 
-function drawThunder(g: G, o: Shot): void {
+function drawThunder(g: G, o: Shot, _t: number, s: State): void {
   const { arm, life, box } = SHOTS.thunder;
   const [hw, hh] = box!;
   const top = o.y - hh;
@@ -1129,7 +1153,7 @@ function drawThunder(g: G, o: Shot): void {
     put(g, boltMark(), o.x, floor - 14 - 5 * Math.abs(Math.sin(o.age * 0.35)), 0, 0.7 + 0.5 * k);
   } else {
     const left = clamp01((life + 1 - o.age) / 6);
-    const w = hw * 0.68 * (a < 2 ? 1.25 : 0.35 + 0.65 * left);
+    const w = hw * 0.78 * (a < 2 ? 1.2 : 0.35 + 0.65 * left);
     const flip = ((a / 3) | 0) % 2 ? side : -side;
     boltPath(g, o.x, top, floor + 4, w, flip);
     stamp(g, '#FFD02E', 5.5, 8);
@@ -1147,8 +1171,15 @@ function drawThunder(g: G, o: Shot): void {
     g.closePath();
     stamp(g, '#FFF2A0', 4, 5);
   }
-  // The god drums faster and faster, then strikes with both sticks at once.
-  const come = inOut(o, 9, 5);
+  // Bolts on the same spot share one god: the oldest bolt has him, and he stays for the next.
+  let stay = false;
+  for (const p of s.shots) {
+    if (p.kind !== 'thunder' || p.age < 0 || p.owner !== o.owner || Math.abs(p.x - o.x) > 170) continue;
+    if (p.n < o.n) return;
+    if (p.n > o.n) stay = true;
+  }
+  // He drums faster and faster, then strikes with both sticks at once.
+  const come = o.n > 0 && stay ? 1 : stay ? outBack(clamp01((o.age + 1) / 9)) : inOut(o, 9, 5);
   const beat = Math.sin(o.age * (0.7 + 0.012 * o.age));
   const y = floor - SEAT + (a >= 0 && a < 4 ? 7 : 0) + Math.sin(o.age * 0.2) * 2;
   put(g, thunderGod(), o.x, y, 0, come * (1 + (a >= 0 && a < 5 ? 0.06 : 0)), come);
@@ -1240,7 +1271,7 @@ export const SHOTS_A: ShotArt = {
   raincloud: drawRainCloud,
   fireball(g, o) {
     const d = heading(o);
-    const k = Math.min(1, (o.age + 3) / 6, (SHOTS.fireball.life + 2 - o.age) / 8) * (1 + (o.pw - 1) * 0.62);
+    const k = Math.min(1, (o.age + 3) / 6, (SHOTS.fireball.life + 2 - o.age) / 8) * (1 + (o.pw - 1) * 0.45);
     const pulse = Math.sin(o.age * 0.7) * 0.04;
     const a = Math.atan2(o.vy, o.vx);
     put(g, fireBody(), o.x, o.y, a, k * (1 + pulse), k * (1 - pulse) * ((o.age >> 2) & 1 ? -1 : 1));
@@ -1262,8 +1293,8 @@ export const SHOTS_A: ShotArt = {
   },
   puppethead(g, o, _t, s) {
     const f = s.fighters[o.owner];
-    if (f && isUp(f) && f.char === 'roi') {
-      // Still on its spring.
+    if (f && isUp(f) && f.char === 'roi' && f.act === ATTACK) {
+      // Still on its spring; once he moves again a new head has grown.
       const x0 = f.x;
       const y0 = f.y - 50;
       const dx = o.x - x0;
@@ -1336,7 +1367,7 @@ function runny(g: G, x: number, y: number, r: number, reverse = false): void {
   const n = 9;
   const at = (i: number): [number, number] => {
     const a = (i / n) * TAU + 0.3;
-    const d = r * (0.86 + 0.24 * NOISE[((i % n) + n) % n + 7]!);
+    const d = r * (0.8 + 0.34 * NOISE[((i % n) + n) % n + 7]!);
     return [x + Math.cos(a) * d, y + Math.sin(a) * d];
   };
   for (let j = 0; j <= n; j++) {
@@ -1366,7 +1397,7 @@ function drawBlast(g: G, b: Blast): void {
   if (b.egg) {
     // Sunny side up.
     const k = outBack(clamp01((a + 1.5) / 8));
-    const hole = clamp01((a - 11) / 13) ** 1.3;
+    const hole = clamp01((a - 8) / 12) ** 1.3;
     if (hole < 1) {
       g.beginPath();
       runny(g, x, y, r * 1.06 * k);
@@ -1378,8 +1409,8 @@ function drawBlast(g: G, b: Blast): void {
       g.fillStyle = '#FFFDF6';
       g.fill();
     }
-    const last = 1 - clamp01((a - 14) / 11) ** 2;
-    if (last > 0.02) put(g, yolk(), x, y - Math.max(0, a - 12) * 2.2, Math.sin(a * 0.5) * 0.2, k * last * (r / 84) * 1.05);
+    const last = 1 - clamp01((a - 11) / 11) ** 2;
+    if (last > 0.02) put(g, yolk(), x, y - Math.max(0, a - 9) * 2.2, Math.sin(a * 0.5) * 0.2, k * last * (r / 84) * 1.05);
     return;
   }
   const k = outCubic(clamp01((a + 1.5) / 6));
@@ -1479,7 +1510,7 @@ export function createShotFxA(): FxLayer {
         break;
       case 'fireball':
         if (a % (o.pw > 1.5 ? 2 : 3) === 0) {
-          const k = 1 + (o.pw - 1) * 0.62;
+          const k = 1 + (o.pw - 1) * 0.45;
           lick(o.x - Math.sign(o.vx) * rnd(26, 40) * k, o.y + rnd(-16, 16) * k, rnd(0.4, 0.62) * k, 20).under = true;
         }
         break;
@@ -1535,7 +1566,7 @@ export function createShotFxA(): FxLayer {
       case 'lantern': return spray([petal], 7, o.x, o.y, 2, 5, 1, 34, 0.1);
       case 'crust': return spray([crumb], done ? 5 : 9, o.x, o.y, 3, 7, 1.1, 28, 0.42, -Math.PI, 0);
       case 'fireball': {
-        const k = 1 + (o.pw - 1) * 0.62;
+        const k = 1 + (o.pw - 1) * 0.45;
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * TAU;
           const b = lick(o.x + Math.cos(a) * 10, o.y + Math.sin(a) * 10, rnd(0.55, 0.8) * k, rnd(16, 26), 0);
@@ -1564,7 +1595,7 @@ export function createShotFxA(): FxLayer {
         b.y = e.y;
         b.r = e.r;
         b.age = 0;
-        b.life = b.egg ? 27 : 13;
+        b.life = b.egg ? 23 : 13;
         if (b.egg) {
           spray(shells, 7, e.x, e.y, 6, 12, 1.15, 40, 0.45, -Math.PI + 0.1, -0.1);
           spray([plume], 4, e.x, e.y - 20, 3, 7, 0.9, 52, 0.06, -Math.PI + 0.4, -0.4);
@@ -1646,7 +1677,7 @@ export function createShotFxA(): FxLayer {
         g.fillRect(0, 0, w, h);
       };
       tint('#2E2358', gloom * 0.2);
-      tint('#FF7A2E', heat * 0.09);
+      tint('#FF7A2E', heat * 0.06);
       tint('#FFFBE0', flash * flash * 0.24);
       if (rush > 0 && !calm.matches) {
         // Speed lines along both edges as the dragon comes in.

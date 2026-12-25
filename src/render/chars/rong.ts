@@ -3,7 +3,7 @@
 
 import type { Hit, Move } from '../../game/moves.ts';
 import { C, type CharArt, type Mood, type Pen, type Rig, type XY } from '../contracts.ts';
-import { TAU, blob, clamp, crescent, frame, line, shutEyes, tear } from './meo.ts';
+import { TAU, blob, clamp, crescent, frame, line, phase, shutEyes, tear } from './meo.ts';
 
 type G = CanvasRenderingContext2D;
 
@@ -166,8 +166,7 @@ function jetPath(g: G, len: number, w: number, a: number, b: number, c: number):
 
 function jet(g: G, x: number, y: number, rot: number, len: number, w: number, t: number): void {
   if (len < 6) return;
-  // Three drawings a second would flicker like a candle; ten feels like a burner.
-  const n = Math.floor(t * 20);
+  const n = Math.floor(t * 20); // redrawn 20 times a second: smooth tongues would look like cloth
   const flick = (i: number): number => Math.sin(n * 2.4 + i * 2.1) * len * 0.07;
   frame(g, x, y, rot, () => {
     g.beginPath();
@@ -395,8 +394,8 @@ function head(p: Pen, r: Rig, f: Face): void {
     const q = f.puff * (1 + Math.sin(t * 40) * 0.03);
     const glow = f.puff > 0.8 ? '#FFB02E' : f.puff > 0.45 ? '#FF9A45' : '#FFA680';
     for (const [x, s] of [[-13, 1], [36, 0.8]] as const) {
-      p.shape(glow, (g) => g.ellipse(x, 11, (7 + 9 * q) * s, 6.5 + 8 * q, 0, 0, TAU), 3.8);
-      p.detail((g) => blob(g, f.puff > 0.45 ? HOT : '#FFD3B8', x - 3 * s, 8 - q * 3, (2 + 3.6 * q) * s, 1.6 + 2.8 * q, -0.4));
+      p.shape(glow, (g) => g.ellipse(x + (s === 1 ? -4 : 3) * q, 11, (7 + 12 * q) * s, 6.5 + 11 * q, 0, 0, TAU), 3.8);
+      p.detail((g) => blob(g, f.puff > 0.45 ? HOT : '#FFD3B8', x - (s === 1 ? 7 : 1) * q - 2, 8 - q * 5, (2 + 3.6 * q) * s, 1.6 + 2.8 * q, -0.4));
     }
   }
 
@@ -718,10 +717,7 @@ function curlCloud(g: G, x: number, y: number, s: number, side: number): void {
 }
 
 function strike(g: G, r: Rig, h: Hit, m: Move): void {
-  // Progress through this hit alone; r.hit runs over all hits of the move and is 0 after the last.
-  const first = m.hits[0]!.a;
-  const last = m.hits[m.hits.length - 1]!.b;
-  const k = r.hit > 0 ? clamp((first + r.hit * (last - first + 1) - h.a) / (h.b - h.a + 1)) : 1;
+  const k = phase(r, h, m);
   const e = out(k);
   const f = 0.35 + 0.65 * Math.min(1, (1 - k) * 2.4);
 
@@ -753,7 +749,7 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
     }
     case FLIP: {
       // Heels over head, the tail comes down like a carrying pole.
-      const a = -Math.PI * 1.12 + e * Math.PI * 1.2;
+      const a = -Math.PI * 0.82 + e * Math.PI * 1.05;
       swoosh(g, 0, -40, h.r * 1.72, a - 1.5, a - 0.12, 15 * f, '#D6FBEC');
       whip(g, 0, -40, h.r * 1.55, a, 0.75, 1, 11);
       return;
@@ -814,12 +810,11 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
         const q = (r.t * 3 + i / 2) % 1;
         const w = Math.sin(q * Math.PI);
         g.save();
-        g.translate(h.x - 4, h.y - 34 + q * 70);
+        g.translate(h.x - 8, h.y + 16 + q * 44);
         g.scale(1, 0.34);
         swoosh(g, 0, 0, h.r * 1.12, 0.15, Math.PI - 0.15, 16 * w, i ? GOLD : MINT);
         g.restore();
       }
-      for (const side of [-1, 1]) lick(g, h.x + side * 14, h.y - h.r * 0.98, -Math.PI / 2 + side * 0.35, 0.55, MANE, TIP);
       return;
     }
     case COIL: {

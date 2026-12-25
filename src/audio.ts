@@ -1024,14 +1024,14 @@ const BURSTS: Partial<Record<ShotKind, (v: Voice) => void>> = {
   },
 };
 
-/** Speech bubbles: a pop, then one small phrase for each. [degree, seconds, glide] */
+/** Speech bubbles: a pop, then one small phrase for each, in the order of the emotes. [degree, seconds, glide] */
 const EMOTES: readonly (readonly (readonly [n: number, d: number, to: number])[])[] = [
-  [[8, 0.07, 1.12], [10, 0.12, 1.12]], // up: cheerful
-  [[7, 0.07, 0.94], [5, 0.15, 0.8]], // down: grumpy
-  [[10, 0.05, 1], [10, 0.05, 1], [12, 0.1, 1]], // knocking: look here
-  [[5, 0.09, 1.5], [10, 0.13, 0.75]], // a sigh with a hump
-  [[12, 0.05, 1.2], [10, 0.05, 1.2], [8, 0.05, 1.2], [10, 0.09, 1.2]], // giggle
-  [[3, 0.2, 2.2]], // huh?
+  [[12, 0.05, 0.85], [11, 0.05, 0.85], [10, 0.09, 0.8]], // ha ha ha
+  [[7, 0.11, 0.8], [5, 0.17, 0.72]], // hu hu
+  [[8, 0.04, 1.15], [8, 0.04, 1.15], [12, 0.13, 0.82]], // cluck cluck, kaaa: "gà quá!"
+  [[5, 0.09, 1.3], [7, 0.17, 1.35]], // pretty please?
+  [[2, 0.05, 0.9], [2, 0.05, 0.9], [1, 0.16, 0.75]], // grrr
+  [[8, 0.08, 1], [10, 0.08, 1], [12, 0.16, 1.03]], // aww
 ];
 
 /** A tape running at full speed: chirps rising (dir 1) or falling (-1), and a clunk to stop. */
