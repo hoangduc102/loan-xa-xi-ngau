@@ -19,7 +19,7 @@ import { createSkillFx, warmSkills } from './render/skill-fx.ts';
 import { drawSkillShot } from './render/skill-shots.ts';
 import { createStage } from './render/stage.ts';
 import { createStatusFx, drawStatus } from './render/status.ts';
-import { createWorld } from './render/three/world.ts';
+import { createWorld, type World } from './render/three/world.ts';
 import { drawWeapon } from './render/weapons.ts';
 import { usingTouch } from './touch.ts';
 
@@ -30,9 +30,9 @@ const HAND_W_TALL = 1240; // the same for a phone held upright
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const g = canvas.getContext('2d')!;
 const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
-// ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
-let world = new URLSearchParams(location.search).has('2d') ? null : createWorld(worldCanvas);
-let stage: Stage | null = world ? null : createStage();
+// One of the two, once buildStage() has run; until then there is only the mat behind the menu.
+let world: World | null = null;
+let stage: Stage | null = null;
 const effects = createEffects();
 const layers: FxLayer[] = [createItemFx(), createSkillFx(), createShotFxA(), createShotFxB(), createStatusFx()];
 
@@ -52,11 +52,19 @@ export function showMatch(p: Play): void {
   for (const l of layers) l.clear();
 }
 
-/** Bakes the sprites of skills and items while the player is still choosing. */
-export function warmUp(): void {
-  setTimeout(warmItems, 700);
-  setTimeout(warmSkills, 1200);
-  setTimeout(() => void world?.prepare(), 2000);
+/**
+ * Builds the scenery. That takes a moment, a long one on a phone, so the menu is on screen first.
+ * Afterwards the sprites of skills and items are baked, and the other arenas built, while the
+ * player is still choosing (`idle`).
+ */
+export function buildStage(idle: () => boolean): void {
+  // ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
+  world = new URLSearchParams(location.search).has('2d') ? null : createWorld(worldCanvas);
+  if (!world) stage = createStage();
+  resize();
+  setTimeout(warmItems, 300);
+  setTimeout(warmSkills, 600);
+  setTimeout(() => void world?.prepare(idle), 1200);
 }
 
 /** Feeds what happened and moves the effects and the camera on. `ticks` may be fractional. */
@@ -127,7 +135,8 @@ export function draw(t: number): void {
   if (world) {
     world.render(view, state, t);
     g.clearRect(0, 0, w, h);
-  } else stage!.back(g, view, t, state);
+  } else if (stage) stage.back(g, view, t, state);
+  else return g.clearRect(0, 0, w, h);
 
   const z = view.zoom;
   g.setTransform(z, 0, 0, z, w / 2 - view.x * z, h / 2 - view.y * z);

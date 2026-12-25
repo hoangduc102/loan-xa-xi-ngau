@@ -7,7 +7,7 @@ import {
 } from '../game/types.ts';
 import { CHARS } from './chars/index.ts';
 import { C, type Pen, type Rig } from './contracts.ts';
-import { dots, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
+import { dots, line, oval, put, sprite, type Paint, type Sprite, inTurns } from './props.ts';
 import { bait, bamboo, pan, pistol } from './weapons.ts';
 
 type G = CanvasRenderingContext2D;
@@ -1578,9 +1578,7 @@ export function newItemIcon(g: G, kind: number, size: number): void {
 
 /** Bakes everything here, so that nothing has to be drawn mid-match. */
 export function warmItems(): void {
-  for (let kind = FIRST; kind <= MORPH; kind++) {
-    itemArt(kind);
-    OTHER[kind]?.[0]();
-  }
-  for (const bake of [halo, badHalo, rays, twinkle, fizz, drop, ...guests]) bake();
+  const jobs: (() => unknown)[] = [halo, badHalo, rays, twinkle, fizz, drop, ...guests];
+  for (let kind = FIRST; kind <= MORPH; kind++) jobs.push(() => itemArt(kind), () => OTHER[kind]?.[0]());
+  void inTurns(jobs);
 }

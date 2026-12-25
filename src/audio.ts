@@ -712,8 +712,8 @@ const SHOUTS: Record<CharId, (v: Voice) => void> = {
     vowel(v, 0.62, 0.36, 1.7, [[0, 400], [0.08, 470], [0.36, 360]], 540, 1950, { fm: [9, [[0, 20], [0.36, 110]]] });
   },
   ship(v) { // two fingers, then the horn
-    whistle(v, 0, 0.13, [[0, 1500], [0.06, 2350], [0.13, 2300]], 0.4);
-    whistle(v, 0.17, 0.34, [[0, 1500], [0.09, 2450], [0.2, 2300], [0.34, 1250]], 0.42);
+    whistle(v, 0, 0.13, [[0, 1500], [0.06, 2350], [0.13, 2300]], 0.3);
+    whistle(v, 0.17, 0.34, [[0, 1500], [0.09, 2450], [0.2, 2300], [0.34, 1250]], 0.32);
     honk(v, 0.56, 0.09, 0.42);
     honk(v, 0.69, 0.3, 0.46);
   },
@@ -968,7 +968,7 @@ const PICKS: Record<number, (v: Voice) => void> = {
     v.tone({ at: 0.14, w: 'triangle', lp: 3200, f: [[0, 220], [0.3, 880]], g: 0.5, a: 0.03, hold: 0.18, d: 0.33, am: [24, 0.5] });
     for (let i = 0; i < 3; i++) bell(v, 0.34 + i * 0.045, degree(10 + i * 2), 0.32, 0.3);
   },
-  [SWITCH](v) { for (let i = 0; i < 4; i++) slap(v, i * 0.085, i % 2 ? 0.8 : 1.1, 0.9); }, // lẹp xẹp, lẹp xẹp
+  [SWITCH](v) { for (let i = 0; i < 4; i++) slap(v, i * 0.085, i % 2 ? 0.8 : 1.1, 1.25); }, // lẹp xẹp, lẹp xẹp
   [MORPH](v) { // a mirror that is not sure about you
     for (let i = 0; i < 5; i++) bell(v, i * 0.045, degree(8 + i * 2), 0.32, 0.3);
     v.tone({ at: 0.1, f: [[0, 700], [0.35, 1150]], g: 0.3, a: 0.05, hold: 0.15, d: 0.38, fm: [11, 260] });
@@ -1265,7 +1265,7 @@ const SOUNDS = {
     if (what === 'dark') { // the fuse goes, everything runs down
       clack(v, 0, 420, 1);
       v.noise({ f: 1300, q: 1, g: 0.9, d: 0.04 });
-      v.tone({ at: 0.03, w: 'sawtooth', lp: [[0, 1500], [1, 260]], f: [[0, 240], [0.15, 225], [1, 52]], g: 1, a: 0.015, hold: 0.45, d: 1.1 });
+      v.tone({ at: 0.03, w: 'sawtooth', lp: [[0, 1500], [1, 260]], f: [[0, 240], [0.15, 225], [1, 52]], g: 0.75, a: 0.015, hold: 0.45, d: 1.1 });
       v.tone({ at: 0.03, w: 'triangle', f: [[0, 960], [0.15, 900], [1, 190]], g: 0.28, a: 0.015, hold: 0.3, d: 0.95 });
       v.tone({ at: 1.08, f: [[0, 130], [0.08, 60]], g: 1, d: 0.2 });
       clack(v, 1.08, 330, 0.7);
@@ -1316,8 +1316,8 @@ const SOUNDS = {
     for (const [i, n] of [5, 7, 8, 10, 12, 15].entries()) bell(v, 0.12 + i * 0.06, degree(n), 0.32, 0.4);
   },
   freeze(v) {
-    v.noise({ type: 'highpass', f: [[0, 2500], [0.2, 6500]], g: 0.4, a: 0.05, hold: 0.06, d: 0.26 });
-    for (let i = 0; i < 6; i++) glass(v, i * 0.035, 3700 - i * 300, 0.3, 0.22);
+    v.noise({ type: 'highpass', f: [[0, 2500], [0.2, 5500]], g: 0.28, a: 0.05, hold: 0.06, d: 0.26 });
+    for (let i = 0; i < 6; i++) glass(v, i * 0.035, 3200 - i * 260, 0.3, 0.22);
     v.tone({ at: 0.2, w: 'triangle', lp: 1600, f: [[0, 520], [0.05, 340]], g: 0.8, d: 0.12 }); // solid
   },
   thaw(v) {
@@ -1473,10 +1473,10 @@ const LEVELS: Record<SoundName, readonly [number, number]> = {
   skill: [0.4, 2], ult: [0.4, 3], shout: [0.4, 3], burst: [0.46, 3], tick: [0.42, 2], pass: [0.28, 2], cut: [0.46, 3],
   join: [0.37, 2], map: [0.34, 3], swap: [0.4, 3], warn: [0.34, 3], crow: [0.4, 3], reflect: [0.32, 2],
   steam: [0.26, 1], roll: [0.26, 1], flock: [0.36, 1], hooves: [0.42, 1],
-  counter: [0.44, 3], morph: [0.4, 2], charm: [0.4, 3], freeze: [0.4, 2], thaw: [0.4, 2], emote: [0.3, 1], switch: [0.4, 2],
-  heal: [0.34, 1], arrive: [0.42, 3], lights: [0.38, 3], cracker: [0.34, 0], clang: [0.36, 2], squirt: [0.34, 0], reel: [0.42, 1],
-  lick: [0.36, 0], strike: [0.42, 3], megasnap: [0.5, 3], wave: [0.36, 3], splash: [0.34, 1],
-  rain: [0.26, 1], blaze: [0.3, 1], gush: [0.28, 1], gale: [0.28, 1], whirl: [0.26, 0], moto: [0.28, 1], gas: [0.28, 0], nag: [0.24, 1],
+  counter: [0.44, 3], morph: [0.4, 2], charm: [0.35, 3], freeze: [0.34, 2], thaw: [0.4, 2], emote: [0.2, 1], switch: [0.31, 2],
+  heal: [0.34, 1], arrive: [0.42, 3], lights: [0.38, 3], cracker: [0.28, 0], clang: [0.36, 2], squirt: [0.34, 0], reel: [0.42, 1],
+  lick: [0.17, 0], strike: [0.42, 3], megasnap: [0.5, 3], wave: [0.36, 3], splash: [0.34, 1],
+  rain: [0.3, 1], blaze: [0.3, 1], gush: [0.34, 1], gale: [0.38, 1], whirl: [0.42, 0], moto: [0.28, 1], gas: [0.28, 0], nag: [0.29, 1],
 };
 
 /** Attacks that last: while one is on stage its grain is repeated every so many seconds. */
@@ -1793,7 +1793,7 @@ export const SONGS: Record<SongName, Song> = {
   roofs: {
     bpm: 108, scale: [0, 3, 5, 7, 9], shift: 2, groove: [0, 0.34, 0.06, 0.34],
     harmony: { D: [0, 3, 4, 6], G: [2, 5, 4, 6], F: [1, 3, 3, 5], A: [3, 5, 5, 7] },
-    lead: 'piano', mix: [0.5, 0.42, 0.13, 0.62], bass: 'r..rf..o', long: false, comp: '...h..h.',
+    lead: 'piano', mix: [0.45, 0.39, 0.13, 0.62], bass: 'r..rf..o', long: false, comp: '...h..h.',
     parts: [
       { lead: '..8.7.6. 7..6.5.. ..5.6.7. 5.......', chords: 'DGDG', drum: DUSK_A },
       { lead: '..8.9.8. 7..6.5.3 ..5.6.5. 3.......', chords: 'DGFA', drum: DUSK_A },
@@ -1807,7 +1807,7 @@ export const SONGS: Record<SongName, Song> = {
   terraces: {
     bpm: 124, scale: [0, 2, 5, 7, 10], shift: 3, groove: [0, 0.1, 0, 0.1],
     harmony: { D: [0, 3, 3, 5], C: [4, 7, 5, 7], G: [2, 5, 3, 5], A: [3, 6, 4, 6] },
-    lead: 'flute', mix: [0.5, 0.36, 0.15, 0.58], bass: 'r.r.f.ro', long: false, comp: '.h.h..h.',
+    lead: 'flute', mix: [0.46, 0.35, 0.15, 0.6], bass: 'r.r.f.ro', long: false, comp: '.h.h..h.',
     parts: [
       { lead: '5.8.a.8. 9.8.7... 7.8.7.6. 5......5', chords: 'DCGD', drum: HILL_A },
       { lead: '5.8.a.b. a.9.8... 7.8.9.7. 8.......', chords: 'DCGA', drum: HILL_A },
@@ -1835,7 +1835,7 @@ export const SONGS: Record<SongName, Song> = {
   boss: {
     bpm: 134, scale: [0, 1, 5, 7, 8], groove: [0, 0.06, 0, 0.06],
     harmony: { D: [0, 3, 3, 5], E: [1, 4, 2, 4], G: [2, 5, 4, 5], B: [4, 5, 5, 7], A: [3, 6, 5, 6] },
-    lead: 'tuba', mix: [0.5, 0.36, 0.13, 0.62], bass: 'rrfrrrof', long: false, comp: '..h..h.h',
+    lead: 'tuba', mix: [0.48, 0.33, 0.13, 0.62], bass: 'rrfrrrof', long: false, comp: '..h..h.h',
     parts: [
       { lead: '5.5.6.5. 4.3.5... 6.6.7.6. 5.4.3...', chords: 'DDED', drum: WAR_A },
       { lead: '5.5.6.5. 7.6.5... 9.8.7.6. 8.......', chords: 'DDEA', drum: WAR_A },

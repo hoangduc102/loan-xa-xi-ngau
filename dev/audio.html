@@ -118,14 +118,13 @@
   // ---- offline measuring
   const SR = 48000;
   const RUN_IN = 0.512; // a compressor that has just been made holds everything down for a moment
-  /** Renders what `fill(ctx, kit, dest, start)` starts, without the run-in. `ahead`: it plans everything itself from `start` on. */
-  async function render(sec, fill, { master = true, level = GAME_LEVEL, ahead = false } = {}) {
+  /** Renders what `fill(ctx, kit, dest, i)` starts, without the run-in. Called every `every` seconds, or once. */
+  async function render(sec, fill, { master = true, level = GAME_LEVEL, every = Infinity } = {}) {
     const ctx = new OfflineAudioContext(2, Math.ceil((sec + RUN_IN) * SR), SR);
     const kit = buildKit(ctx);
     const dest = new GainNode(ctx, { gain: level });
     dest.connect(master ? buildMaster(ctx, ctx.destination) : ctx.destination);
-    if (ahead) fill(ctx, kit, dest, RUN_IN);
-    else ctx.suspend(RUN_IN).then(() => { fill(ctx, kit, dest, RUN_IN); ctx.resume(); });
+    for (let i = 0, t = 0; t < sec; t = ++i * every) ctx.suspend(RUN_IN + t).then(() => { fill(ctx, kit, dest, i); ctx.resume(); });
     const all = await ctx.startRendering();
     const skip = Math.round(RUN_IN * SR);
     const out = new AudioBuffer({ numberOfChannels: 2, length: all.length - skip, sampleRate: SR });
@@ -192,9 +191,13 @@
     }
     return rows;
   }
+  /** One bar at a time: thousands of waiting notes make the browser crawl. */
   async function song(name, rounds = 1, opt) {
-    const s = SONGS[name], n = songSteps(s) * rounds;
-    return render(n * stepTime(s) + 1.5, (ctx, kit, dest, start) => { for (let i = 0; i < n; i++) playStep(ctx, kit, dest, s, i, start + 0.02 + i * stepTime(s)); }, { level: MUSIC_LEVEL, ahead: true, ...opt });
+    const s = SONGS[name], n = songSteps(s) * rounds, len = stepTime(s);
+    return render(n * len + 1.5, (ctx, kit, dest, bar) => {
+      const start = RUN_IN + 0.02 + bar * 16 * len;
+      for (let i = 0; i < 16 && bar * 16 + i < n; i++) playStep(ctx, kit, dest, s, bar * 16 + i, start + i * len);
+    }, { level: MUSIC_LEVEL, every: 16 * len, ...opt });
   }
 
   window.lab = { audio, live, catalogue, buildKit, buildMaster, Mixer, SONGS, playStep, songSteps, stepTime, render, metrics, measureAll, song, state, busy, armed, SPECIAL, GROUPS, WATCHED, GRAINS, hit, at, CHARS };

@@ -128,7 +128,7 @@ export function bake(x0: number, y0: number, x1: number, y1: number, paint: Pain
 
 const waiting: (() => void)[] = [];
 
-/** Declares a sprite that is baked on first use, or by `bakeAll`. */
+/** Declares a sprite that is baked on first use, or by `bakeAll`, whichever comes first. */
 export function sprite(x0: number, y0: number, x1: number, y1: number, paint: Paint, look?: Look): () => Sprite {
   let s: Sprite | null = null;
   const get = () => (s ??= bake(x0, y0, x1, y1, paint, look));
@@ -136,10 +136,23 @@ export function sprite(x0: number, y0: number, x1: number, y1: number, paint: Pa
   return get;
 }
 
-/** Bakes everything declared so far, so that nothing has to be drawn mid-match. */
-export function bakeAll(): void {
-  for (const get of waiting) get();
-  waiting.length = 0;
+let baking: Promise<void> | null = null;
+
+/** Does a pile of small jobs in short turns, so that the page stays smooth meanwhile. */
+export async function inTurns(jobs: (() => unknown)[]): Promise<void> {
+  while (jobs.length) {
+    const until = performance.now() + 7;
+    do jobs.shift()!(); while (jobs.length && performance.now() < until);
+    await new Promise((r) => setTimeout(r, 12));
+  }
+}
+
+/**
+ * Bakes everything declared so far, so that nothing has to be drawn mid-match. There are hundreds
+ * of sprites; whoever needs one earlier bakes it on the spot.
+ */
+export function bakeAll(): Promise<void> {
+  return (baking ??= inTurns(waiting).then(() => { baking = null; }));
 }
 
 export function put(g: G, s: Sprite, x: number, y: number, rot = 0, sx = 1, sy = sx): void {

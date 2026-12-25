@@ -48,8 +48,8 @@ export interface World {
   /** Size of the sticker canvas in device pixels, and the share of it to render at (0..1). */
   resize(w: number, h: number, q: number): void;
   render(cam: Camera, s: State, t: number): void;
-  /** Builds the arenas that are not there yet, a little at a time. */
-  prepare(): Promise<void>;
+  /** Builds everything that is not there yet, a little at a time and only while `idle` says so. */
+  prepare(idle: () => boolean): Promise<void>;
 }
 
 /**
@@ -91,25 +91,50 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
   sun.position.set(-500, 900, 900);
   scene.add(sun);
 
-  const [scenery, cake, crates] = [createScenery(), createPlatforms(), createCrates()];
-  for (const p of [scenery, cake, crates]) scene.add(p.root);
-  nearFirst(scene);
-
-  const arenas = new Map<number, Piece>();
-  const spare = new Map<number, Piece>(); // blocks to stand on until an arena has arrived
-  const settle = (into: Map<number, Piece>, map: number, piece: Piece): Piece => {
-    into.set(map, piece);
+  /** Puts a finished part into the scene. */
+  const settle = (piece: Piece): Piece => {
     scene.add(piece.root);
     nearFirst(piece.root);
     return piece;
   };
+  // Every part is big. They come one per frame when somebody is waiting, or ahead of time from
+  // prepare(). Arenas are only built once their file has arrived; until then there are blocks.
+  let scenery: Piece | null = null;
+  let cake: Piece | null = null;
+  let crates: Piece | null = null;
+  const nextPart = (): boolean => {
+    if (!scenery) scenery = settle(createScenery());
+    else if (!cake) cake = settle(createPlatforms());
+    else if (!crates) crates = settle(createCrates());
+    else return false;
+    return true;
+  };
+  const makers = new Map<number, () => Piece>();
+  const arenas = new Map<number, Piece>();
+  const blocks = new Map<number, Piece>();
+  const arenaOf = (map: number): Piece => {
+    const make = makers.get(map);
+    let piece = arenas.get(map);
+    if (!piece && make) {
+      try {
+        arenas.set(map, (piece = settle(make())));
+      } catch (e) {
+        console.warn('arena', map, e); // the blocks will do
+        makers.delete(map);
+      }
+    }
+    if (piece) return piece;
+    piece = blocks.get(map) ?? settle(createBlocks(map));
+    blocks.set(map, piece);
+    return piece;
+  };
   /** Shows what belongs to this map and moves it. */
   const show = (map: number, t: number, s: State) => {
-    const own = map < CAKE_MAPS ? null : arenas.get(map) ?? spare.get(map) ?? settle(spare, map, createBlocks(map));
-    scenery.root.visible = !arenas.has(map);
-    cake.root.visible = !own;
-    for (const list of [arenas, spare]) for (const p of list.values()) p.root.visible = p === own;
-    for (const p of [scenery.root.visible ? scenery : null, own ?? cake, crates]) p?.update?.(t, s);
+    const own = map < CAKE_MAPS ? null : arenaOf(map);
+    if (scenery) scenery.root.visible = !arenas.has(map);
+    if (cake) cake.root.visible = !own;
+    for (const list of [arenas, blocks]) for (const p of list.values()) p.root.visible = p === own;
+    for (const p of [scenery?.root.visible ? scenery : null, own ?? cake, crates]) p?.update?.(t, s);
   };
 
   const camera = new THREE.PerspectiveCamera();
@@ -155,21 +180,67 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       );
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       light(s);
+      nextPart();
       show(arena(s), t, s);
       renderer.render(scene, camera);
     },
-    async prepare() {
-      for (let map = CAKE_MAPS; map < MAPS.length; map++) {
-        if (arenas.has(map)) continue;
-        try {
-          const { create } = await ARENAS[map]!();
-          await new Promise((r) => setTimeout(r, 120)); // let the menu breathe in between
-          const piece = settle(arenas, map, create());
-          piece.root.visible = false;
-          renderer.compile(scene, camera);
-        } catch (e) {
-          console.warn('arena', map, e); // the blocks will do
+    async prepare(idle) {
+      const pause = async (ms: number) => {
+        do await new Promise((done) => setTimeout(done, ms)); while (!idle());
+      };
+      /**
+       * The first look at a model costs a compiled shader and an upload per mesh, together long
+       * enough to be felt when a match moves there. So each mesh is drawn once beforehand, a few
+       * at a time, into a single pixel that the next real frame paints over.
+       */
+      const warm = async (root: THREE.Object3D) => {
+        const parts: THREE.Object3D[] = [];
+        root.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o); });
+        const lone = new THREE.PerspectiveCamera(60, 1, 1, 1e5);
+        lone.position.z = EYE_Z;
+        lone.updateMatrixWorld();
+        lone.layers.set(1);
+        air.layers.enable(1);
+        sun.layers.enable(1);
+        for (let i = 0; i < parts.length; i += 3) {
+          await pause(24);
+          const some = parts.slice(i, i + 3);
+          const was = [root.visible, ...some.map((o) => o.frustumCulled)] as const;
+          root.visible = true;
+          for (const o of some) {
+            o.layers.enable(1);
+            o.frustumCulled = false;
+          }
+          renderer.setScissorTest(true);
+          renderer.setScissor(0, 0, 1, 1);
+          renderer.setViewport(0, 0, 1, 1);
+          renderer.render(scene, lone);
+          renderer.setScissorTest(false);
+          const size = renderer.getSize(new THREE.Vector2());
+          renderer.setViewport(0, 0, size.x, size.y);
+          root.visible = was[0];
+          some.forEach((o, n) => {
+            o.layers.disable(1);
+            o.frustumCulled = was[n + 1]!;
+          });
         }
+      };
+      // The files first: they are small, and a ticket may ask for any arena soon.
+      for (const [map, load] of Object.entries(ARENAS)) {
+        load().then(({ create }) => makers.set(Number(map), create), (e: unknown) => console.warn('arena', map, e));
+      }
+      do await pause(60); while (nextPart());
+      await warm(scenery!.root);
+      await warm(cake!.root);
+      for (let map = CAKE_MAPS; map < MAPS.length; map++) {
+        for (let n = 0; n < 40 && !makers.has(map); n++) await pause(250);
+        await pause(150); // let the menu breathe in between
+        if (!makers.has(map)) continue;
+        const known = arenas.has(map);
+        const piece = arenaOf(map);
+        if (known) continue; // a match has already been there
+        piece.root.visible = false;
+        await warm(piece.root);
       }
     },
   };

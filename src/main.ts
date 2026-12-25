@@ -17,7 +17,7 @@ import { createTouch, goFullscreen, usingTouch } from './touch.ts';
 import type { Choice } from './ui/choice.ts';
 import { nameOf } from './ui/hud.ts';
 import { createUi } from './ui/ui.ts';
-import { adapt, animate, cam, draw, inspect, resize, showMatch, warmUp } from './view.ts';
+import { adapt, animate, buildStage, cam, draw, inspect, resize, showMatch } from './view.ts';
 
 type Screen = 'menu' | 'room' | 'match' | 'result';
 
@@ -331,11 +331,17 @@ function update(now: number): number {
   return dt;
 }
 
+/** Where style.css lets the panels take the full width. */
+const covered = matchMedia('(max-width: 860px), (max-height: 520px) and (orientation: landscape)');
+
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = update(now);
-  draw(clock);
-  adapt(dt);
+  // On a phone the panels cover the whole fight: nothing to draw, and the battery is grateful.
+  if (screen === 'match' || !covered.matches) {
+    draw(clock);
+    adapt(dt);
+  }
   touch.show(screen === 'match' && !paused && !film);
   if (screen === 'match') {
     touch.update(play.state, play.me);
@@ -356,8 +362,8 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 leaveMatch('menu');
-warmUp();
 requestAnimationFrame(frame);
+requestAnimationFrame(() => setTimeout(() => buildStage(() => screen !== 'match'))); // after the first picture of the menu
 
 const back = online.returning();
 const invited = Online.invited();

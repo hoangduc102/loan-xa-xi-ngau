@@ -6,7 +6,7 @@ import type { CharId, ShotKind } from '../game/types.ts';
 import { CHARS as ART } from './chars/index.ts';
 import { C, type FxLayer } from './contracts.ts';
 import { drawPortrait } from './fighter.ts';
-import { bakeAll, dots, line, oval, put, type Sprite } from './props.ts';
+import { bakeAll, dots, inTurns, line, oval, put, type Sprite } from './props.ts';
 import {
   NOISE, bit, carrot, clamp01, cloud, coriander, cucumber, dust, fill, filled, ghosts, hair, outBack, outCubic, path, rice,
   slipper, stamp, star, steamPuff, type Art,
@@ -374,12 +374,10 @@ const skillArt = (char: CharId): Sprite => word('s' + char, () =>
 const shoutArt = (kind: 'meteor' | 'bigbread'): Sprite => word(kind, () => lettering([SHOUTS[kind][0]], [SHOUTS[kind][1]], 1e4, 104, 1.5, 0.07));
 
 function bakeWords(): void {
-  for (const char of Object.keys(THEMES) as CharId[]) {
-    titleArt(char);
-    skillArt(char);
-  }
-  shoutArt('meteor');
-  shoutArt('bigbread');
+  void inTurns([
+    ...(Object.keys(THEMES) as CharId[]).flatMap((char) => [() => titleArt(char), () => skillArt(char)]),
+    () => shoutArt('meteor'), () => shoutArt('bigbread'),
+  ]);
 }
 
 function loadFont(): void {
@@ -395,7 +393,7 @@ function loadFont(): void {
 
 /** Bakes every sprite and word up front, so that nothing has to be drawn mid-match. */
 export function warmSkills(): void {
-  bakeAll();
+  void bakeAll();
   warm = true;
   if (fontReady) bakeWords();
   else loadFont();

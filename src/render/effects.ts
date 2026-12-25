@@ -1186,7 +1186,7 @@ function drawRing(g: G, r: Ring): void {
 }
 
 export function createEffects(): Effects {
-  bakeAll();
+  void bakeAll();
   loadFont();
   return new Fx();
 }
