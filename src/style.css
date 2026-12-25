@@ -664,12 +664,16 @@ kbd {
 /* ---------- phones: played with two thumbs (html.thumbs, set in touch.ts) ---------- */
 
 .thumbs, .thumbs body { overscroll-behavior: none; -webkit-touch-callout: none; }
-.thumbs button, .thumbs input { touch-action: manipulation; }
+.thumbs body, .thumbs body * { touch-action: manipulation; }
+.thumbs body { user-select: none; -webkit-user-select: none; }
+.thumbs .input { user-select: text; -webkit-user-select: text; font-size: max(1em, 16px); } /* iPhones zoom in on smaller fields */
 
 .pads {
   position: fixed; touch-action: none; user-select: none; -webkit-user-select: none; color: var(--ink);
   inset: 0 env(safe-area-inset-right) max(6px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
+.thumbs .pads, .thumbs .pads * { touch-action: none; }
+.pads::before { content: ''; position: fixed; inset: 0; } /* no strip around the edges is left to the browser */
 .pads[hidden] { display: none; }
 .stick {
   position: fixed; width: calc(82px * var(--k)); aspect-ratio: 1; translate: -50% -50%;

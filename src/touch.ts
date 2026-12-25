@@ -203,6 +203,28 @@ export function createTouch(input: Input, pause: () => void): Touch {
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
   root.addEventListener('contextmenu', (e) => e.preventDefault()); // long press
+
+  // ---- keep the browser's own zoom out of a match
+
+  // Safari on iPhones takes two thumbs, or quick taps, for a zoom of the whole page. It ignores
+  // the viewport limits and does not always honour touch-action, so the touches are taken away.
+  const mine = (e: Event) => {
+    if (root.hidden || !e.cancelable) return;
+    if (e.target instanceof Element && e.target.closest('.pause-pad, .notes, .veil')) return; // those need their click
+    e.preventDefault();
+  };
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) {
+    document.addEventListener(type, mine, { passive: false, capture: true });
+  }
+  /** Back to the normal size, should the page be zoomed all the same. */
+  const unzoom = () => {
+    const view = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
+    if (root.hidden || !view || (visualViewport?.scale ?? 1) < 1.02) return;
+    const as = view.content;
+    view.content = `${as}, minimum-scale=1, user-scalable=no`; // a changed tag makes Safari apply it again
+    requestAnimationFrame(() => { view.content = as; });
+  };
+  visualViewport?.addEventListener('resize', () => setTimeout(unzoom, 60));
   stop.addEventListener('click', () => {
     stop.blur();
     pause();
@@ -210,7 +232,10 @@ export function createTouch(input: Input, pause: () => void): Touch {
 
   // ---- touch or keys: whatever was used last
 
-  const refresh = () => { root.hidden = !visible || !usingTouch(); };
+  const refresh = () => {
+    root.hidden = !visible || !usingTouch();
+    unzoom(); // tapping a text field may have zoomed in before the match
+  };
   if (matchMedia('(hover: none) and (pointer: coarse)').matches) setMode(true);
   addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') return;
