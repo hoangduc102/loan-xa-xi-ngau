@@ -178,7 +178,7 @@ export function createHud(kit: Kit) {
         c.tag.className = `tag ${mine ? 'you' : 'bot'}`;
         c.tag.hidden = !role;
         c.skill.hidden = !mine; // the others' cooldown is their own business
-        c.call.textContent = !mine ? 'Coi chừng!' : i === me && pal >= 0 ? 'Bấm T: tuyệt chiêu' : 'Bấm I: tuyệt chiêu';
+        c.call.textContent = !mine ? 'Coi chừng!' : i === me && pal >= 0 ? 'Bấm T: ulti' : 'Bấm I: ulti';
         c.key.textContent = i === me && pal >= 0 ? 'R' : 'U';
         c.dmg = c.left = -1;
         c.char = '';

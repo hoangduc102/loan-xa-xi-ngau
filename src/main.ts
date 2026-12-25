@@ -95,9 +95,12 @@ function introduce(s: State, who: Play['who'], me: number, pal: number): void {
   setCast(me, s.fighters.map((_, i) => nameOf(s, who, i)), s.fighters.map((f) => f.team), s.fighters.length > 2 || online.active || pal >= 0, who.map((w) => w.hat), pal);
 }
 
+let opened = false;
 /** Two computers fight behind the menus. */
 function startDemo(): void {
-  const setup = localSetup(null, '1v1');
+  // The first one starts before the files of the other arenas are here.
+  const setup = localSetup(null, '1v1', opened ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, map: 0 });
+  opened = true;
   const p = new LocalPlay(setup, setup.slots.map(() => 1));
   // Nothing hides the jump to another arena behind the menus, so nobody gets a ticket there.
   p.after = (s) => { s.items = s.items.filter((it) => it.kind !== TICKET); };

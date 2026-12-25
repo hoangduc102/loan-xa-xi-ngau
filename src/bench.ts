@@ -46,6 +46,7 @@ export class Bench implements Play {
   private readonly past: Yard[] = [];
   private drag: Drag | null = null;
   private before: Yard | null = null; // as it was when the finger went down
+  private still: { x: number; y: number; r: number } | null = null; // a tap that trembles is not a drag yet
   private look = { x: 0, y: -80 };
 
   constructor(yard: Yard) {
@@ -144,6 +145,7 @@ export class Bench implements Play {
     }
     if (held) {
       this.before = was;
+      this.still = null;
       this.past.pop(); // up() books the whole move as one step
       this.drag = typeof part === 'number' ? { do: 'trap' } : { do: 'plat', dx: part === 'soft' ? 110 : 180, dy: 0 };
     }
@@ -182,6 +184,7 @@ export class Bench implements Play {
   down(x: number, y: number, near: number): void {
     this.before = this.yard;
     this.drag = this.grab(x, y, near);
+    this.still = { x, y, r: near * 0.3 };
     this.changed();
   }
 
@@ -221,8 +224,9 @@ export class Bench implements Play {
   }
 
   move(x: number, y: number): void {
-    const { drag, picked, yard } = this;
-    if (!drag) return;
+    const { drag, picked, yard, still } = this;
+    if (!drag || (still && Math.hypot(x - still.x, y - still.y) < still.r)) return;
+    this.still = null;
     if (drag.do === 'pan') {
       if (!this.close) return;
       this.look.x = clamp(this.look.x + drag.x - x, -BOX.x, BOX.x);

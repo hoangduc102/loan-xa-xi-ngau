@@ -274,7 +274,7 @@ kbd {
 .for-two b { display: inline-block; margin-bottom: .35em; padding: 0 .5em; }
 .for-two .who-0 { background: #ffb8c6; }
 .for-two .who-1 { background: #bfe0f7; }
-.menu.two .feats { display: none; } /* room for the second player's buttons */
+.menu.two .feats, .menu.two .blurb { display: none; } /* room for the second player's buttons */
 .menu.two .for-one, .two .veil .for-one { display: none; }
 .menu.two .for-two, .two .veil .for-two { display: grid; }
 .turn, .thumbs .guide { display: none; }

@@ -24,6 +24,8 @@ test('platforms: dragged on the grid, never out of the lot, one step to undo', (
   const p = b.yard.plats[2]!;
   assert.deepEqual([p.x0, p.x1, p.y], [240, 440, -260]);
   assert.deepEqual(b.state.plats[2]!.y, -260); // the picture follows
+  drag(b, 300, -250, 304, -247);
+  assert.equal(b.yard.plats[2]!.x0, 240, 'a trembling finger moves nothing');
   drag(b, 300, -250, 5000, -5000);
   assert.deepEqual([b.yard.plats[2]!.x1, b.yard.plats[2]!.y], [BOX.x, BOX.top]);
   b.undo();
