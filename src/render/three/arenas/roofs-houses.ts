@@ -212,22 +212,22 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
 
   // 0: two shops under one terrace of terracotta tiles.
   let y = -g0.y;
-  house(p, g0.x0 + 86, 170, y, { wall: '#9ADCC6', trim: '#FFF6E4', wood: '#4FA08E', win: ['wide', 'door', 'arch', 'arch'], bays: 1, rail: '#5A6FA8' }, 1);
-  house(p, g0.x1 - 85, 168, y, { wall: '#FFC396', trim: '#FFF6E4', wood: '#C96F5E', win: ['arch', 'shutter', 'door', 'arch'], bays: 2, rail: '#8A5A78' }, 2);
+  house(p, g0.x0 + 86, 170, y, { wall: '#9ADCC6', trim: '#FFF6E4', wood: '#4FA08E', win: ['wide', 'door', 'arch', 'arch', 'arch'], bays: 1, rail: '#5A6FA8' }, 1);
+  house(p, g0.x1 - 85, 168, y, { wall: '#FFC396', trim: '#FFF6E4', wood: '#C96F5E', win: ['arch', 'shutter', 'door', 'arch', 'arch'], bays: 2, rail: '#8A5A78' }, 2);
   slab(p, g0.x0, g0.x1, y, '#F2A07C', '#D9785F');
   for (let x = g0.x0 + 34; x < g0.x1 - 4; x += 34) line(p, x, y, 0, 1.6, F * 2, '#D9826A');
   for (let z = -51; z < F; z += 25.6) line(p, (g0.x0 + g0.x1) / 2, y, z, 336, 1.6, '#D9826A');
-  signs.hang(b.bread, [g0.x1 - 85, y - 200, F + 9], 150, 36);
+  signs.hang(b.bread, [g0.x1 - 85, y - 184, F + 9], 150, 36);
   signs.hang(b.coffee, [g0.x0 + 86, y - 40, F + 8], 158, 32);
   p.box([g0.x0 + 86, y - 40, F + 4], [164, 38, 6], '#FFB86B');
-  p.box([g0.x1 - 85, y - 200, F + 5], [156, 42, 6], '#F2607A');
+  p.box([g0.x1 - 85, y - 184, F + 5], [156, 42, 6], '#F2607A');
   pot(p, [-556, y, -48], 1, '#6FBF76', '#FFA53F', 3);
   pot(p, [-600, y, -52], 0.8, '#8ACB7E', '#FF8FB3', 4);
   cooler(p, g0.x1 - 85, y - 316);
 
   // 1: old yellow villa with green shutters under round roof tiles.
   y = -g1.y;
-  house(p, (g1.x0 + g1.x1) / 2, 306, y, { wall: '#FFD67E', trim: '#FFF6E4', wood: '#5FA97C', win: ['shutter', 'door', 'arch', 'arch'], bays: 3, rail: '#5A7F78' }, 4);
+  house(p, (g1.x0 + g1.x1) / 2, 306, y, { wall: '#FFD67E', trim: '#FFF6E4', wood: '#5FA97C', win: ['shutter', 'door', 'arch', 'arch', 'arch'], bays: 3, rail: '#5A7F78' }, 4);
   slab(p, g1.x0, g1.x1, y, '#EE8A70', '#C9604F');
   for (let x = g1.x0 + 15.5; x < g1.x1; x += 15.5) line(p, x, y, -2, 2, F * 2, '#CF6B58');
   for (let x = g1.x0 + 7.75; x < g1.x1; x += 15.5) p.at([x, y - 8.4, F + 3], [Math.PI / 2, 0, 0], 1, () => p.add(new THREE.CylinderGeometry(7.6, 7.6, 7, 9), '#F6A183', THIN));
@@ -238,14 +238,14 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
 
   // 2: karaoke bar and barber, decked with planks.
   y = -g2.y;
-  house(p, g2.x0 + 78, 154, y, { wall: '#C6B0F0', trim: '#FFF6E4', wood: '#7D6BC0', win: ['wide', 'wide', 'arch', 'arch'], bays: 1, rail: '#7D6BC0' }, 7);
-  house(p, g2.x1 - 78, 154, y, { wall: '#9FCFF0', trim: '#FFF6E4', wood: '#4F8FC0', win: ['door', 'shutter', 'arch', 'arch'], bays: 1, rail: '#4F6FA8' }, 5);
+  house(p, g2.x0 + 78, 154, y, { wall: '#C6B0F0', trim: '#FFF6E4', wood: '#7D6BC0', win: ['wide', 'wide', 'arch', 'arch', 'arch'], bays: 1, rail: '#7D6BC0' }, 7);
+  house(p, g2.x1 - 78, 154, y, { wall: '#9FCFF0', trim: '#FFF6E4', wood: '#4F8FC0', win: ['door', 'shutter', 'arch', 'arch', 'arch'], bays: 1, rail: '#4F6FA8' }, 5);
   slab(p, g2.x0, g2.x1, y, '#F6D9A4', '#C98F5E');
   for (let z = -57; z < F; z += 16) line(p, (g2.x0 + g2.x1) / 2, y, z, 304, 1.6, '#DDB27A');
   signs.hang(b.karaoke, [g2.x0 + 78, y - 170, F + 9], 148, 34);
   p.box([g2.x0 + 78, y - 170, F + 5], [154, 40, 6], '#7CF0E4', { glow: 0.8 });
-  signs.hang(b.barber, [g2.x1 - 78, y - 226, F + 9], 142, 34);
-  p.box([g2.x1 - 78, y - 226, F + 5], [148, 40, 6], '#5BB8E8');
+  signs.hang(b.barber, [g2.x1 - 78, y - 182, F + 9], 142, 34);
+  p.box([g2.x1 - 78, y - 182, F + 5], [148, 40, 6], '#5BB8E8');
   // Somebody is singing in there.
   p.ball([g2.x0 + 66, y - 88, F + 5], [11, 12, 1.4], '#8A5A98', 1, FLAT);
   p.ball([g2.x0 + 66, y - 116, F + 5], [17, 20, 1.4], '#8A5A98', 1, FLAT);
@@ -254,7 +254,7 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
 
   // 3: tall and narrow with portholes, tin on top.
   y = -g3.y;
-  house(p, (g3.x0 + g3.x1) / 2, 216, y, { wall: '#FFB4C4', trim: '#FFF6E4', wood: '#C9608A', win: ['round', 'round', 'door', 'arch'], bays: 2, rail: '#C9608A' }, 3);
+  house(p, (g3.x0 + g3.x1) / 2, 216, y, { wall: '#FFB4C4', trim: '#FFF6E4', wood: '#C9608A', win: ['round', 'round', 'door', 'arch', 'arch'], bays: 2, rail: '#C9608A' }, 3);
   slab(p, g3.x0, g3.x1, y, '#86D3CB', '#4FA59F');
   for (let x = g3.x0 + 11; x < g3.x1; x += 22) line(p, x, y, 0, 6, F * 2 + 6, '#6DBEB6');
   signs.hang(b.inn, [(g3.x0 + g3.x1) / 2, y - 176, F + 9], 190, 44);
@@ -269,7 +269,7 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
 
   // 4: a roof somebody has turned into a vegetable patch.
   y = -g4.y;
-  house(p, (g4.x0 + g4.x1) / 2, 176, y, { wall: '#FFE0A8', trim: '#FFF6E4', wood: '#E08A6A', win: ['door', 'shutter', 'arch', 'arch'], bays: 1, rail: '#B0728A' }, 6);
+  house(p, (g4.x0 + g4.x1) / 2, 176, y, { wall: '#FFE0A8', trim: '#FFF6E4', wood: '#E08A6A', win: ['door', 'shutter', 'arch', 'arch', 'arch'], bays: 1, rail: '#B0728A' }, 6);
   slab(p, g4.x0, g4.x1, y, '#A9DB8C', '#B98A62');
   const rnd = rng(6);
   for (let i = 0; i < 16; i++) line(p, g4.x0 + 14 + rnd(0, 150), y, rnd(-60, 60), rnd(8, 20), 2.4, i % 2 ? '#8CC873' : '#C6EBA6');
@@ -293,7 +293,7 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
 
 /** Tank, drying rack and tea stall: soft platforms that never move. */
 function fixtures(p: Pile, signs: Signs, b: Boards): void {
-  const mid = (i: number): V3 => [(GROUND[i]!.x0 + GROUND[i]!.x1) / 2, -GROUND[i]!.y, 0];
+  const mid = (i: number, dy = 0, z = 0): V3 => [(GROUND[i]!.x0 + GROUND[i]!.x1) / 2, dy - GROUND[i]!.y, z];
 
   p.at(mid(5), [0, 0, 0], 1, () => {
     for (const [x, z] of [[-48, -44], [48, -44], [-48, -14], [48, -14]] as const) p.rod([x, -155, z], [x, -44, z], 4, 4, '#8E9CC4', 6);
@@ -305,7 +305,8 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
       p.disc([0, 0.3, 0], 50, 50, '#E4F1FC', 26);
       p.disc([0, 0.5, 0], 17, 17, '#A3C3E4', 18);
     });
-    signs.hang(b.cold, [0, -25, 59.5], 72, 19);
+    signs.hang(b.cold, mid(5, -26, 62), 74, 20);
+    p.box([0, -26, 58], [80, 25, 5], '#7CC4EA', THIN);
     for (const d of [-1, 1]) {
       p.ball([d * 49, -23, 40], [3.4, 4.6, 2], C.ink, 0, FLAT);
       p.ball([d * 58, -31, 30], [4.4, 3, 3], '#FF9DBB', 0, FLAT);
@@ -314,7 +315,9 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
 
   p.at(mid(6), [0, 0, 0], 1, () => {
     const wood = '#DDBE7C';
-    for (let i = 0; i < 9; i++) p.box([0, -3.5, -58 + i * 14], [139, 7, 9.4], i % 2 ? '#F0D595' : '#E6C684', { ink: 0.8 });
+    p.box([0, -3.5, -2], [140, 7, 124], '#F3DA9C');
+    for (let i = 1; i < 9; i++) line(p, 0, 0, -64 + i * 13.8, 136, 2.6, '#CFA968');
+    for (const x of [-52, 52]) line(p, x, 0.1, -2, 4, 120, '#E0BF7C');
     for (const x of [-52, 52]) {
       p.box([x, -10, -2], [7, 6, 118], '#C79F5C', THIN);
       p.rod([x - 16, -150, -50], [x + 7, -8, -36], 4, 3.6, wood, 6);
@@ -339,7 +342,7 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
   p.at(mid(7), [0, 0, 0], 1, () => {
     for (let i = 0; i < 8; i++) p.box([(i - 3.5) * 20, -5, -6], [20, 10, 128], i % 2 ? '#FFF6E4' : '#58BDB4');
     p.box([0, -17, 57], [160, 22, 4], '#58BDB4');
-    signs.hang(b.tea, [0, -17, 59.6], 146, 19);
+    signs.hang(b.tea, mid(7, -17, 59.6), 146, 20);
     for (const x of [-72, 72]) for (const z of [-56, -14]) p.rod([x, -158, z], [x, -8, z], 3.4, 3.4, '#F6E3B4', 6);
     // Counter, ice bucket, glasses of tea, stools that are far too small.
     p.box([0, -132, -44], [104, 52, 26], '#E98A5E');
@@ -359,7 +362,9 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
 
 /** Pallet on a crane; it goes up and down. */
 function pallet(p: Pile, signs: Signs, b: Boards): void {
-  for (let i = 0; i < 7; i++) p.box([0, -4, -54 + i * 17.6], [259, 8, 15.6], i % 2 ? '#F6D08C' : '#EDBF74', { ink: 0.8 });
+  p.box([0, -4, -1], [260, 8, 124], '#F8D796');
+  for (let i = 1; i < 7; i++) line(p, 0, 0, -63 + i * 17.7, 256, 3, '#C98F52');
+  for (const x of [-108, 0, 108]) for (let i = 0; i < 7; i++) p.disc([x, 0.5, -54 + i * 17.7], 2.6, 2.6, '#A9745A', 6);
   for (const x of [-108, 0, 108]) p.box([x, -14, 0], [22, 13, 116], '#C98F52', THIN);
   // Hazard stripes along the edge.
   p.box([0, -14, 57], [258, 15, 5], '#FFDD6B');

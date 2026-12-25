@@ -32,6 +32,8 @@ function hang(b: Batch, h: number, w: number, color: string, tip: string): void 
     b.lathe([[w, -30], [w * 0.92, h * 0.12], [w * 0.52, h * 0.45], [w * 0.3, h * 0.72], [w * 0.2, h * 0.92], [0.001, h]], color, 9);
     b.lathe([[w * 0.335, h * 0.7], [w * 0.24, h * 0.92], [0.001, h * 1.01]], tip, 9, FLAT);
   });
+  // Dollops at the root, so that it grows out of the cream along the arch.
+  for (const [x, y, r] of [[-0.72, 0.1, 0.86], [0.74, 0.06, 0.82], [0, 0.42, 1]] as const) b.ball([x * w, y * w, w * 0.2], r * w, '#FFFFFF', 1);
 }
 
 function eye(b: Batch, x: number, y: number, z: number, s: number, shut: boolean): void {
@@ -129,22 +131,55 @@ function sugar(b: Batch, at: V3, s: number, seed: number, tips: [number, number,
   }
 }
 
-/** Chocolate pouring from a hole high in the wall. */
+// Chocolate fountain: a tower of bowls, each spilling into the wider one below.
+const TOWER: V3 = [-905, FLOOR, -3290];
+/** Curtains of chocolate: upper height and radius, lower height and radius. */
+const FALLS: readonly (readonly [number, number, number, number])[] = [[806, 66, 640, 104], [622, 150, 392, 196], [370, 244, 78, 296]];
+
+function tower(b: Batch): void {
+  const bowl = (y: number, r: number, deep: number): void => {
+    b.lathe([[r * 0.3, y - deep], [r * 0.74, y - deep * 0.72], [r * 0.98, y - deep * 0.2], [r * 1.05, y], [r * 0.99, y + deep * 0.12], [r * 0.9, y]], '#FFFDFE', 26);
+    b.cyl([0, y - 4, 0], r * 0.92, r * 0.92, 6, '#A9705C', 26, FLAT);
+  };
+  b.at(TOWER, [0, 0, 0], 1, () => {
+    bowl(70, 350, 74);
+    bowl(388, 226, 76);
+    bowl(636, 132, 62);
+    b.dome([0, 792, 0], [70, 44, 70], '#B67F6B', 1);
+    b.ball([0, 838, 0], [52, 34, 48], '#FFFFFF', 1);
+    b.ball([0, 868, 0], [34, 26, 32], '#FFFFFF', 1);
+    b.ball([2, 908, 0], 27, '#F58AA2', 1);
+    b.tube([[2, 932, 0], [8, 954, 0], [26, 968, 0]], 3, '#A9C98A', 4, 5);
+    // Strawberries and marshmallows dipped along the rims.
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.46 - 1.38;
+      b.ball([Math.sin(a) * 352, 92, Math.cos(a) * 352], [27, 29, 24], i % 2 ? '#F58AA2' : '#FFFFFF', 1);
+      if (i > 0 && i < 6) b.ball([Math.sin(a) * 228, 404, Math.cos(a) * 228], [20, 21, 18], i % 2 ? '#FFFFFF' : '#F9B4C6', 1);
+    }
+  });
+}
+
 function chocolate(tex: THREE.Texture): THREE.Mesh {
-  const rows: readonly (readonly [number, number, number])[] = [[60, 0, 86], [52, 30, 92], [20, 46, 92], [-120, 52, 98], [-420, 60, 108], [-640, 70, 122], [FLOOR + 2, 96, 150]];
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
-  let v = 0;
-  rows.forEach(([y, z, w], i) => {
-    if (i) v += Math.hypot(y - rows[i - 1]![0], z - rows[i - 1]![1]) / 420;
-    for (let k = 0; k <= 6; k++) {
-      const u = k / 3 - 1;
-      pos.push(-905 + u * w, y, -3480 + z - u * u * 22);
-      uv.push(k / 6, -v);
-      if (i && k) idx.push((i - 1) * 7 + k - 1, i * 7 + k - 1, (i - 1) * 7 + k, (i - 1) * 7 + k, i * 7 + k - 1, i * 7 + k);
-    }
-  });
+  const n = 24;
+  for (const [y0, r0, y1, r1] of FALLS) {
+    // Out over the lip, then straight down.
+    const rows = [[y0, r0 * 0.8], [y0 + 4, r0], [y0 - 14, r0 + (r1 - r0) * 0.5], [(y0 + y1) / 2, r0 + (r1 - r0) * 0.8], [y1, r1]] as const;
+    let v = 0;
+    rows.forEach(([y, r], i) => {
+      if (i) v += Math.hypot(y - rows[i - 1]![0], r - rows[i - 1]![1]) / 420;
+      for (let k = 0; k <= n; k++) {
+        const a = (k / n - 0.5) * Math.PI * 1.3;
+        const q = r * (1 + 0.035 * Math.sin(k * 1.9) * (i / 4));
+        pos.push(TOWER[0] + Math.sin(a) * q, FLOOR + y, TOWER[2] + Math.cos(a) * q);
+        uv.push((k / n) * (r0 / 60), -v);
+        const o = pos.length / 3 - 1;
+        if (i && k) idx.push(o - n - 2, o - 1, o - n - 1, o - n - 1, o - 1, o);
+      }
+    });
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -171,7 +206,7 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
       const x = q.x + ((i + 0.5) / n - 0.5) * 2 * q.half * 0.9 + rnd(-60, 60);
       const long = (i % 3 === 1 ? 330 : i % 3 ? 210 : 140) * (0.72 + k * 0.12);
       const [c, tip] = CREAMS[(i + k) % 4]!;
-      b.at([x, ceiling(q, x) + 70, q.z + 40 + rnd(0, 60)], [0, 0, 0], 1, () => hang(b, long, long * 0.24 + 16, c, tip));
+      b.at([x, ceiling(q, x) + 24, q.z + 40 + rnd(0, 60)], [0, 0, 0], 1, () => hang(b, long, long * 0.24 + 16, c, tip));
     }
   });
 
@@ -194,9 +229,7 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
   ] as const) stand(x, z, turn, s, () => penguin(b, coat, scarf, !!shut, s < 0.9));
 
   for (const [x, z, s] of [[-1080, -2480, 150], [330, -2900, 130], [-1720, -900, 190], [1420, -1080, 180], [780, -2760, 120], [-300, -1700, 96], [1860, -2250, 170], [-2100, -1500, 200], [-560, -1000, 84], [620, -900, 90]] as const) sugar(b, [x, FLOOR, z], s, Math.round(x), tips);
-  // Lip of the chocolate spring, cream splashing at its foot.
-  for (const [x, y, r] of [[-1010, 80, 46], [-960, 112, 50], [-900, 124, 52], [-840, 110, 50], [-796, 76, 46], [-1020, 30, 36], [-788, 26, 36]] as const) b.ball([x, y, -3440], [r, r * 0.8, r * 0.7], '#FFFFFF', 1);
-  for (const [dx, r] of [[-150, 44], [-84, 54], [-10, 60], [66, 54], [140, 44]] as const) b.ball([-905 + dx, FLOOR + r * 0.2, -3352], [r, r * 0.62, r * 0.6], '#FFF8F2', 1, FLAT);
+  tower(b);
   // Marshmallows afloat on the stream.
   for (const [x, z, a] of [[-60, -1040, 0.4], [-150, -820, 1.2], [420, -1720, 0.2], [520, -2060, 1], [40, -2440, 0.6], [-20, -420, 0.8]] as const) b.at([x, FLOOR + 14, z], [0, a, 0.1], 1, () => b.cyl([0, -14, 0], 24, 24, 30, z % 40 ? '#FFFFFF' : '#FFD3E1', 12));
   const land = b.build(1.6, INK);
@@ -210,17 +243,20 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
 
   const tex = canvasTexture(128, 256, (g) => {
     const r = rng(9);
-    g.fillStyle = '#CB9C8A';
+    g.fillStyle = '#BC8772';
     g.fillRect(0, 0, 128, 256);
+    g.fillStyle = '#C6927D';
+    g.fillRect(34, 0, 50, 256);
     g.lineCap = 'round';
-    for (let k = 0; k < 14; k++) {
-      const [x, y, h] = [r(6, 122), r(0, 256), r(50, 130)];
-      g.strokeStyle = k % 3 ? '#DDB6A5' : '#B98776';
-      g.lineWidth = r(6, 13);
+    // A few long glints: it has to look thick and glossy, not like bark.
+    for (let k = 0; k < 7; k++) {
+      const [x, y, h] = [[24, 40, 52, 68, 84, 100, 112][k]!, r(0, 256), r(70, 150)];
+      g.strokeStyle = k % 2 ? '#F0D3C4' : '#D5A48F';
+      g.lineWidth = k % 2 ? 4 : 11;
       for (const dy of [-256, 0, 256]) { g.beginPath(); g.moveTo(x, y + dy); g.lineTo(x, y + dy + h); g.stroke(); }
     }
   });
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
 
   // Frost in the air.
   for (let i = 0; i < 46; i++) tips.push([rnd(-2300, 2300), rnd(-500, 700), rnd(-2600, -420), rnd(9, 20), rnd(20, 60)]);

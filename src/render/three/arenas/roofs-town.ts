@@ -159,6 +159,7 @@ function street(p: Pile, signs: Signs, b: Boards): void {
   p.pale = 0.12;
   p.add(new THREE.PlaneGeometry(9000, 1500).rotateX(-Math.PI / 2).translate(0, STREET, -640), '#B98FC0', FLAT);
   for (const z of [-820, -330]) p.box([0, STREET + 4, z], [8600, 12, 44], '#D9A8C4', FLAT);
+  for (let i = -20; i <= 20; i++) p.box([i * 170, STREET + 1.5, -600], [84, 2, 9], '#F6D6D0', FLAT);
   // Pools of light under the lamps.
   for (let i = -8; i <= 8; i++) {
     p.disc([i * 260 + 60, STREET + 3, -720], 130, 74, '#FFCB8E', 14, { ink: 0, glow: 0.8 });
@@ -170,7 +171,7 @@ function street(p: Pile, signs: Signs, b: Boards): void {
     const h = ACROSS[(i * 3 + 1) % 8]!;
     const k = 5.3;
     p.at([x + (h.w * k) / 2, STREET, ROW + (i % 2) * 26 - 90], [0, 0, 0], k, () => house(p, h));
-    if (i % 2) signs.hang(b.far[(i >> 1) % 5]!, [x + (h.w * k) / 2, STREET + 250 + (i % 3) * 130, ROW + 64], 130, 52);
+    if (i % 2) signs.hang(b.far[(i >> 1) % 5]!, [x + (h.w * k) / 2, STREET + 235 + (i % 3) * 140, ROW + 104], 130, 52);
     x += h.w * k + 8;
   }
   // Stalls with their umbrellas.
@@ -204,9 +205,10 @@ function lanterns(p: Pile): void {
 /** Wires from pole to pole; nobody knows any more which of them still works. */
 function wires(p: Pile): void {
   p.pale = 0;
-  const z = -124;
+  const NEAR = -124;
+  const z = NEAR;
   const dark = '#7A6296';
-  const pole = (x: number, top: number) => {
+  const pole = (x: number, top: number, z = NEAR) => {
     p.rod([x, STREET, z], [x, top, z], 11, 7.5, '#D3C4DE', 8);
     for (const dy of [14, 38]) p.box([x, top - dy, z], [92, 7, 8], '#B79FCB', THIN);
     for (const d of [-1, 1]) for (const dy of [14, 38]) p.ball([x + d * 36, top - dy + 8, z], [5, 6, 5], '#FFF6E4', 0, THIN);
@@ -217,6 +219,8 @@ function wires(p: Pile): void {
   };
   pole(-470, 108);
   pole(350, 86);
+  pole(-1900, 150, NEAR - 720);
+  pole(1900, 130, NEAR - 720);
   const hang = (a: V3, b: V3, sag: number, r = 1.5) => p.tube([0, 0.25, 0.5, 0.75, 1].map((t): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]), r, dark, 12, 3, FLAT);
   for (const [d, dy, sag] of [[-36, 6, 26], [36, 6, 38], [-36, 30, 34], [36, 30, 20]] as const) {
     hang([-470 + d, 108 - dy, z], [350 + d, 86 - dy, z], sag);
@@ -256,7 +260,7 @@ function crane(p: Pile): void {
 
 function kites(p: Pile): void {
   p.pale = 0.12;
-  for (const [x, y, z, s, a, b] of [[-1180, 420, -1700, 1, '#FF8A9C', '#FFE59C'], [1180, 560, -1900, 1.15, '#6FC7D6', '#FFF0D0']] as const) {
+  for (const [x, y, z, s, a, b] of [[-1180, 420, -1700, 1, '#FF8A9C', '#FFE59C'], [1900, 520, -1900, 1.15, '#6FC7D6', '#FFF0D0']] as const) {
     const sway: Look = { sway: 16 };
     p.at([x, y, z], [0, 0, 0.24], s, () => {
       cut(p, [0, 0, 0], (q) => { q.moveTo(0, 96); q.lineTo(68, 12); q.lineTo(0, -96); q.lineTo(-68, 12); }, a, 4, sway);

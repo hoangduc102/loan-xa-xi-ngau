@@ -9,6 +9,7 @@
 // Static frames of the stage. ?f=0,3 picks frames, ?w=1920 sets the width, ?t=2.5 the time.
 import { createStage } from '../src/render/stage.ts';
 import { PLATS } from '../src/game/data.ts';
+import { createState, step } from '../src/game/sim.ts';
 
 const q = new URLSearchParams(location.search);
 const W = Number(q.get('w') ?? 1600);
@@ -25,13 +26,20 @@ const FRAMES = [
   ['rìa phải, cao', 4 / 3, 700, -400, 0.55],
   ['mây trái', 16 / 9, -700, -100, 1.2],
 ];
-// ?map=0|1|2 (&from= &k=) picks the mood, ?gap=120 pulls the slab apart.
+// ?map=0|1|2 (&from= &k=) picks the mood, ?gap=120 pulls the slab apart. ?map=3..6 shows the other
+// arenas, &tick= the match clock that moves their platforms.
 const map = Number(q.get('map') ?? 0);
 const gap = Number(q.get('gap') ?? 0) / 2;
 const state = {
   map, mapFrom: Number(q.get('from') ?? map), mapK: Number(q.get('k') ?? 1),
   plats: [...PLATS, PLATS[0]].map((p, i) => (i === 0 ? { ...p, x0: -620 - gap, x1: -gap } : i === 8 ? { ...p, x0: gap, x1: 620 + gap } : { ...p })),
 };
+if (map > 2) {
+  Object.assign(state, createState([{ char: 'meo', team: 0 }, { char: 'vit', team: 1 }], 1, map));
+  for (let k = Number(q.get('tick') ?? 0); k > 0; k--) step(state, [], []);
+  Object.assign(state, { map, mapFrom: map, mapK: 1 });
+}
+const stands = map > 2 ? state.plats : PLATS;
 const pick = q.get('f')?.split(',').map(Number) ?? FRAMES.map((_, i) => i);
 
 function dummy(g, x, y) { // 88 tall placeholder fighter
@@ -46,7 +54,7 @@ function paint(g, stage, w, h, cam, t, people) {
   stage.back(g, cam, t, state);
   g.setTransform(cam.zoom, 0, 0, cam.zoom, w / 2 - cam.x * cam.zoom, h / 2 - cam.y * cam.zoom);
   stage.platforms(g, t, state);
-  if (people) PLATS.forEach((p, i) => dummy(g, i ? (p.x0 + p.x1) / 2 + 40 : 180, p.y));
+  if (people) stands.forEach((p, i) => dummy(g, i || map > 2 ? (p.x0 + p.x1) / 2 + 40 : 180, p.y));
   g.setTransform(1, 0, 0, 1, 0, 0);
   stage.front(g, cam, t);
 }

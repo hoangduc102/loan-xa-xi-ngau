@@ -2,8 +2,9 @@
 // All art is baked once per size; a frame only copies sprites and strokes a few kite strings.
 
 import { PLATS } from '../game/data.ts';
+import { arena } from '../game/sim.ts';
 import type { State } from '../game/types.ts';
-import { C, INK_W, type Camera, type Stage } from './contracts.ts';
+import { C, INK_W, STICKER_W, type Camera, type Stage } from './contracts.ts';
 import { bake, circle, rng, type G, type P, type Sprite } from './stage/kit.ts';
 import { bakeSlab, bakeSnore } from './stage/slab.ts';
 import { bakeBoat, bakeCloudLeft, bakeCloudRight, bakeIceBar, bakeJelly, bakePia, bakeWafers } from './stage/sweets.ts';
@@ -76,6 +77,80 @@ const bakeStars = (scale: number): Sprite => bake(-860, -400, 1720, 260, scale *
     g.fill();
   }
 });
+
+/** Colours of the arenas that are not the cake: they get plain slabs instead of baked art. */
+interface Look { cap: string; edge: string; body: string; dark: string; soft: string; softDark: string; wash: string }
+const LOOKS: Readonly<Record<number, Look>> = {
+  3: { cap: '#F6CB86', edge: '#E3A95E', body: '#C98550', dark: '#A9683C', soft: '#FF9DB0', softDark: '#F2708A', wash: '#FFEDCF' }, // boats and awnings
+  4: { cap: '#F08A6A', edge: '#D9654C', body: '#FFE2AC', dark: '#EFC27A', soft: '#A6E3F4', softDark: '#5BB8E8', wash: '#EFD2EE' }, // tiled roofs, yellow walls
+  5: { cap: '#B4E07C', edge: '#7EC75F', body: '#DDA868', dark: '#C48A54', soft: '#FFE08A', softDark: '#E7B850', wash: '#E9F7CE' }, // grass, earth, straw
+  6: { cap: '#E2F6FF', edge: '#A6DDF7', body: '#C9A6F0', dark: '#AC8ADF', soft: '#F6CD8E', softDark: '#D79A55', wash: '#E6DEFC' }, // ice, taro, wafers
+};
+const THIN = 24; // a soft platform is drawn this thick
+const DEEP = 300; // anything thicker goes on down past the bottom of the picture
+
+function slabs(g: G, plats: State['plats'], look: Look): void {
+  const shape = (p: State['plats'][number]): void => {
+    g.beginPath();
+    g.roundRect(p.x0, p.y, p.x1 - p.x0, p.h > DEEP ? 2400 : p.h || THIN, p.h ? 16 : 11);
+  };
+  g.lineJoin = g.lineCap = 'round';
+  // All borders first, so that neighbours share one.
+  g.strokeStyle = C.cream;
+  g.lineWidth = STICKER_W + INK_W;
+  for (const p of plats) { shape(p); g.stroke(); }
+  for (let i = 0; i < plats.length; i++) {
+    const p = plats[i]!;
+    const w = p.x1 - p.x0;
+    g.fillStyle = p.h ? look.body : look.soft;
+    shape(p);
+    g.fill();
+    if (p.h) {
+      g.strokeStyle = look.dark;
+      g.lineWidth = 7;
+      g.beginPath();
+      for (let k = 0, y = p.y + 62; y < p.y + Math.min(p.h - 14, 1100); y += 46, k++) {
+        const from = p.x0 + 26 + ((k * 97 + i * 53) % 5) * w * 0.09;
+        g.moveTo(from, y);
+        g.lineTo(from + w * 0.38, y);
+      }
+      g.stroke();
+      // The lid hangs over the front in soft bumps.
+      const n = Math.max(3, Math.round(w / 44));
+      g.beginPath();
+      g.moveTo(p.x0, p.y + 26);
+      g.lineTo(p.x0, p.y + 16);
+      g.quadraticCurveTo(p.x0, p.y, p.x0 + 16, p.y);
+      g.lineTo(p.x1 - 16, p.y);
+      g.quadraticCurveTo(p.x1, p.y, p.x1, p.y + 16);
+      g.lineTo(p.x1, p.y + 26);
+      for (let k = n; k > 0; k--) g.quadraticCurveTo(p.x0 + ((k - 0.5) * w) / n, p.y + (k % 2 ? 50 : 40), p.x0 + ((k - 1) * w) / n, p.y + 26);
+      g.fillStyle = look.cap;
+      g.fill();
+      g.strokeStyle = look.edge;
+      g.lineWidth = 4;
+      g.stroke();
+    } else {
+      g.strokeStyle = look.softDark;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(p.x0 + 9, p.y + THIN - 7);
+      g.lineTo(p.x1 - 9, p.y + THIN - 7);
+      for (let k = 1, m = Math.round(w / 40); k < m; k++) { g.moveTo(p.x0 + (k * w) / m, p.y + 8); g.lineTo(p.x0 + (k * w) / m, p.y + 11); }
+      g.stroke();
+    }
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(p.x0 + 18, p.y + 7);
+    g.lineTo(p.x0 + 18 + w * 0.2, p.y + 7);
+    g.stroke();
+    g.strokeStyle = C.ink;
+    g.lineWidth = INK_W;
+    shape(p);
+    g.stroke();
+  }
+}
 
 const wrap = (v: number, span: number): number => v - Math.floor(v / span + 0.5) * span;
 
@@ -223,6 +298,8 @@ export function createStage(): Stage {
     g.globalCompositeOperation = 'multiply';
     if (dusk > 0.01) wash(g, '#FFC6A8', dusk);
     if (night > 0.01) wash(g, '#6268B4', night);
+    const look = LOOKS[arena(state)];
+    if (look) wash(g, look.wash, 1);
     g.globalCompositeOperation = 'source-over';
     if (night > 0.01) {
       g.globalAlpha = night;
@@ -240,6 +317,11 @@ export function createStage(): Stage {
   }
 
   function platforms(g: G, t: number, s: State): void {
+    const look = LOOKS[arena(s)];
+    if (look) {
+      slabs(g, s.plats, look);
+      return;
+    }
     if (!art) resize(w, h);
     const a = art!;
     for (let i = PLATS.length - 1; i > 0; i--) {

@@ -31,6 +31,12 @@ function icicle(c: Clay, x: number, y: number, z: number, len: number, w: number
   c.add('trim', cord([[x, y + 5, z], [x, y - len * 0.4, z], [x, y - len, z]], (u) => w * (1 - u) ** 0.8, '#CDEDFB', { n: 5, sides: 6 }));
 }
 
+/** Rounded rectangle from its lower left corner, for `puffy`. */
+const tile = (x: number, y: number, w: number, h: number, r: number) => (s: THREE.Shape): void => {
+  s.moveTo(x + r, y);
+  for (const [cx, cy, a] of [[x + w - r, y + r, -0.5], [x + w - r, y + h - r, 0], [x + r, y + h - r, 0.5], [x + r, y + r, 1]] as const) s.absarc(cx, cy, r, a * Math.PI, (a + 0.5) * Math.PI);
+};
+
 const oval = (rx: number, z0: number, z1: number, square: number, n: number): Rim[] => curveRim(Array.from({ length: 16 }, (_, k): P2 => {
   const a = (k / 16) * Math.PI * 2;
   const q = (v: number) => Math.sign(v) * Math.abs(v) ** square;
@@ -65,7 +71,7 @@ function bar(c: Clay, f: Flavour): Relief {
   // Hard crust of ice, running down in icicles.
   const drips: V3[] = [];
   for (let x = -HW + 24; x < HW - 20; x += r(26, 46)) drips.push([x, r(8, 30), r(9, 14)]);
-  c.add('body', sauce(boxRim(HW, BACK, FRONT, 26, xs(HW, 6), 4, 4), pour(12, drips), 7.5, (i, _j, vi) => (i >= 5 ? '#DDF3FF' : vi >= 4 ? '#F6FDFF' : vi >= 3 ? '#BDE6FA' : '#9BD6F4')));
+  c.add('body', sauce(boxRim(HW, BACK, FRONT, 26, xs(HW, 6), 4, 4), pour(12, drips), 7.5, (i, _j, vi) => (i >= 5 ? '#E2F6FF' : vi >= 4 ? '#FFFFFF' : vi >= 3 ? '#C9ECFC' : '#A6DDF7')));
   // Gloss: long streaks on the lid, short ones on the lip.
   for (const [x, z, w, d] of [[-190, 26, 52, 3.4], [-122, 26, 9, 3.4], [-40, -34, 84, 4.4], [66, -34, 10, 4.4], [120, 22, 66, 3.6], [206, 22, 9, 3.4], [-170, -66, 60, 4], [150, -72, 74, 4]] as const) c.add('flat', ball(12, 2), '#FFFFFF', [x, 0.3, z], [0, 0, 0], [w, 0.3, d]);
   // Cracks in the ice.
@@ -91,7 +97,7 @@ function durian(c: Clay): void {
     // Eyes squeezed shut.
     c.add('flat', trace(on, [[d * 40, -54], [d * 26, -62], [d * 40, -70]], 2.6, C.ink, 1));
   }
-  c.add('trim', puffy((s) => s.roundRect(-15, -7, 30, 14, 6), 5, 1.6, 4), '#FFFFFF', [0, -80, z - 1]);
+  c.add('trim', puffy(tile(-15, -7, 30, 14, 6), 5, 1.6, 4), '#FFFFFF', [0, -80, z - 1]);
   const teeth: P2[] = Array.from({ length: 9 }, (_, k): P2 => [-12 + k * 3, k % 2 ? 1.8 : -1.8]);
   c.add('flat', cord(teeth.map(([x, y]): V3 => [x, -80 + y, z + 4.4]), 0.9, C.ink, { n: 16, sides: 3 }));
   c.add('trim', cord([[16, -62, z + 1], [19, -70, z + 2], [18, -78, z + 1]], (u) => 3.6 * Math.sin(Math.PI * (0.05 + u * 0.93) ** 1.7), '#BDE8FA', { n: 5, sides: 6 }));
@@ -122,8 +128,8 @@ function taro(c: Clay): void {
   const wx = 162;
   const wz = crest(on, wx, -68, 34) - 1;
   c.at([wx, -68, wz], [0, 0, -0.06], 1, () => {
-    c.add('trim', puffy((s) => s.roundRect(-44, -27, 88, 54, 14), 7, 2.6, 4), '#CFEFFC');
-    c.add('flat', puffy((s) => s.roundRect(-37, -20, 74, 40, 10), 2, 0.8, 4), '#E6F8FF', [0, 0, 6]);
+    c.add('trim', puffy(tile(-44, -27, 88, 54, 14), 7, 2.6, 4), '#CFEFFC');
+    c.add('flat', puffy(tile(-37, -20, 74, 40, 10), 2, 0.8, 4), '#E6F8FF', [0, 0, 6]);
     const back: V3[] = [[-20, -8, 9], [-16, 7, 10], [0, 12, 10], [15, 4, 10], [14, -9, 9]];
     c.add('trim', cord(back, (u) => 3 + 5.4 * Math.sin(Math.PI * (0.2 + u * 0.72)), '#FF9A73', { n: 9, sides: 7 }));
     for (const [x, y, a] of [[-8, 11, 0.4], [3, 11, 0], [12, 5, -0.8]] as const) c.add('flat', cord([[x - 5 * Math.sin(a), y + 5, 14], [x + 5 * Math.sin(a), y - 5, 15]], 1.1, '#E8643F', { n: 1, sides: 3 }));

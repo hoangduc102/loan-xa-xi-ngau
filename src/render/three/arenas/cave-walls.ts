@@ -72,15 +72,31 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
   }
 
   // The stream of chocolate with its banks of cream.
-  const bed: (readonly [number, number, number])[] = [[-900, -3420, 120], [-820, -3150, 110], [-560, -2820, 104], [-120, -2560, 104], [360, -2300, 104], [560, -2000, 100], [420, -1680, 98], [120, -1400, 96], [-90, -1100, 96], [-120, -760, 98], [10, -380, 104], [130, 60, 112], [60, 620, 120]];
+  const bed: (readonly [number, number, number])[] = [[-905, -3300, 120], [-840, -2980, 110], [-560, -2820, 104], [-120, -2560, 104], [360, -2300, 104], [560, -2000, 100], [420, -1680, 98], [120, -1400, 96], [-90, -1100, 96], [-120, -760, 98], [10, -380, 104], [130, 60, 112], [60, 620, 120]];
   const curve = new THREE.CatmullRomCurve3(bed.map(([x, z, w]) => new THREE.Vector3(x, w, z)));
   const path = curve.getPoints(90).map((p) => [p.x, p.z, p.y] as const);
   const wide = (k: number, plus: number) => path.map(([x, z, w], i) => [x, z, w * k + plus + 9 * Math.sin(i * 0.9)] as const);
   f.ribbon(wide(1, 44), FLOOR + 2, '#C4B2E2');
   f.ribbon(wide(1, 38), FLOOR + 3, '#FFFFFF');
-  f.ribbon(wide(1, 4), FLOOR + 4, '#B98A7C');
-  f.ribbon(wide(1, -5), FLOOR + 5, '#D3A694');
-  f.ribbon(path.map(([x, z, w], i) => [x - 26 + 10 * Math.sin(i * 0.5), z, w * 0.2] as const), FLOOR + 6, '#E2BDAC');
+  f.ribbon(wide(1, 6), FLOOR + 4, '#8F5B4E');
+  f.ribbon(wide(1, -4), FLOOR + 5, '#B67F6B');
+  // Swirls of cream in the chocolate, one long gloss along the left side, puffs on the banks.
+  const r = rng(4);
+  for (let i = 12; i < path.length - 4; i += 9) {
+    const [x, z, w] = path[i]!;
+    const turn = r(0, 6);
+    f.ribbon(Array.from({ length: 22 }, (_, k) => { const a = turn + k * 0.46; const q = w * 0.62 * (1 - k / 24); return [x + Math.cos(a) * q, z + Math.sin(a) * q, 1 + 7 * Math.sin((Math.PI * (k + 1)) / 24)] as const; }), FLOOR + 6, '#D9AF9C');
+  }
+  for (let i = 6; i < path.length - 9; i += 12) f.ribbon(path.slice(i, i + 9).map(([x, z, w], k) => [x - w * 0.74, z, 0.6 + 5 * Math.sin((Math.PI * k) / 8)] as const), FLOOR + 7, '#F3D9CC');
+  for (let i = 3; i < path.length; i++) {
+    const [x, z, w] = path[i]!;
+    const [x1, z1] = path[i - 1]!;
+    const l = Math.hypot(x - x1, z - z1) || 1;
+    for (const d of [-1, 1]) {
+      const [cx, cz, q] = [x + (d * (z1 - z) * (w + 26)) / l, z + (d * (x - x1) * (w + 26)) / l, r(22, 38)];
+      f.fan([cx, FLOOR + 7.5, cz], Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return [cx + Math.cos(a) * q, FLOOR + 7.5, cz + Math.sin(a) * q * 0.8] as const; }), '#FFFFFF');
+    }
+  }
   // Light lying on the floor.
   for (const [x, z, w, d] of [[-700, -1750, 330, 120], [820, -1800, 280, 100], [120, -2450, 330, 110]] as const) f.fan([x, FLOOR + 1.5, z], Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [x + Math.cos(a) * w, FLOOR + 1.5, z + Math.sin(a) * d] as const; }), '#FFFDFF');
 
@@ -100,10 +116,10 @@ function ground(): THREE.Mesh {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, 512, 512);
     g.lineCap = 'round';
-    for (let i = 0; i < 15; i++) {
-      const x = rnd(0, 512);
-      const y = rnd(0, 512);
-      const r = rnd(18, 44);
+    for (let i = 0; i < 12; i++) { // one per field of a loose grid, so that they never overlap
+      const x = (i % 4) * 128 + (Math.floor(i / 4) % 2) * 64 + rnd(44, 84);
+      const y = Math.floor(i / 4) * 171 + rnd(60, 110);
+      const r = rnd(18, 40);
       const turn = rnd(0, 6);
       g.strokeStyle = i % 3 ? '#E9ECFB' : '#DCE4F8';
       g.lineWidth = i % 3 ? 8 : 6;

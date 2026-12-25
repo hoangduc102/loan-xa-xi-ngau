@@ -37,9 +37,9 @@ const MOODS = [
   { top: '#ffe9e2', ground: '#ffc0b4', air: 1.7, sun: '#ffbd8a', power: 1.8, fog: '#FFD3BC' },
   { top: '#8f98ea', ground: '#6a68b4', air: 1.5, sun: '#a9b6ff', power: 1, fog: '#4A4F92' },
   { top: '#fff4e0', ground: '#c9e4d8', air: 1.75, sun: '#ffe2a8', power: 1.9, fog: '#FFE9C9' }, // floating market, early morning
-  { top: '#e6dcff', ground: '#ffb9a0', air: 1.55, sun: '#ffc48a', power: 1.7, fog: '#C9A9E0' }, // roofs at dusk
+  { top: '#efe6ff', ground: '#ffcfc0', air: 1.7, sun: '#ffd6ac', power: 1.7, fog: '#D3B4E4' }, // roofs at dusk
   { top: '#ffffff', ground: '#d6efb0', air: 1.8, sun: '#fff3cf', power: 2, fog: '#DDF3E0' }, // terraces at noon
-  { top: '#d9ecff', ground: '#ffc9e4', air: 1.7, sun: '#e6d6ff', power: 1.4, fog: '#E3D8F7' }, // ice cream cave
+  { top: '#f1f4ff', ground: '#ffdcee', air: 1.85, sun: '#fff3fb', power: 1.8, fog: '#E6DCF9' }, // ice cream cave
 ].map((m) => ({
   ...m, top: new THREE.Color(m.top), ground: new THREE.Color(m.ground), sun: new THREE.Color(m.sun), fog: new THREE.Color(m.fog),
 }));
