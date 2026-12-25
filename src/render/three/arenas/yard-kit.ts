@@ -109,7 +109,7 @@ export class Paper {
     this.fan([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], [0, 0, 1], color);
   }
 
-  /** The same with ends: round at the top (`arch`), or all corners cut (`cut`). */
+  /** The same with a round top, `rise` high. */
   arch(x: number, y: number, w: number, h: number, z: number, color: string, rise = w * 0.42): void {
     const top = Array.from({ length: 9 }, (_, i): V3 => [x + Math.cos((i / 8) * Math.PI) * (w / 2), y + h / 2 + Math.sin((i / 8) * Math.PI) * rise, z]);
     this.fan([[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], ...top], [0, 0, 1], color);

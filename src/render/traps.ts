@@ -460,8 +460,8 @@ export function drawTraps(g: CanvasRenderingContext2D, s: State, t: number): voi
   // It moves on to the next jar every few seconds; that is also where you would come out.
   const round = t / 2.6;
   const where = jars ? Math.floor(round) % jars : 0;
-  const in_ = round % 1;
-  const peep = clamp01(in_ * 7 - 0.6) * clamp01((0.86 - in_) * 9);
+  const part = round % 1;
+  const peep = clamp01(part * 7 - 0.6) * clamp01((0.86 - part) * 9);
   let jarNo = 0;
   for (let n = 0; n < traps.length; n++) {
     const trap = traps[n]!;

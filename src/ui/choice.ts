@@ -32,7 +32,7 @@ export interface Choice {
 /** What a kind of match means with two people at one keyboard. */
 export const LINES_2: Record<Kind, string> = {
   train: 'Người 1 tập chiêu, Người 2 làm bù nhìn', '1v1': 'Hai người đấu tay đôi', boss: 'Hai người với một máy, đập con khổng lồ',
-  '2v2': 'Hai người một đội, đứng cạnh nhau ra đòn đôi', tower: 'Hai người cùng leo, mỗi tầng hai đối thủ', ffa: 'Hai người, hai máy, mạnh ai nấy đánh',
+  '2v2': 'Chung một đội, ra được đòn đôi', tower: 'Hai người cùng leo, mỗi tầng hai đối thủ', ffa: 'Hai người, hai máy, mạnh ai nấy đánh',
 };
 
 export const MAX_NAME = 14;

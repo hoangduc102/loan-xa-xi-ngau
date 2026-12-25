@@ -3,6 +3,7 @@
 import type { Level } from '../game/bot.ts';
 import { CHAR_IDS, CHARS, SHOTS } from '../game/data.ts';
 import type { CharId } from '../game/types.ts';
+import { usingTouch } from '../touch.ts';
 import { isMode, KINDS, LINES_2, saveChoice, type Choice } from './choice.ts';
 import { h, LEVELS, logo, say, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
@@ -107,8 +108,8 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
   const describe = () => {
     const k = KINDS.find((x) => x.kind === pick.kind)!;
     say(caption.children[0] as HTMLElement, k.name);
-    const two = pick.players === 2;
-    caption.children[1]!.textContent = !two ? k.line : k.kind === '2v2' && pick.apart ? 'Hai người khác đội, mỗi người một máy theo phe' : LINES_2[k.kind];
+    const two = pick.players === 2 && !usingTouch(); // two pairs of thumbs do not fit on one phone
+    caption.children[1]!.textContent = !two ? k.line : k.kind === '2v2' && pick.apart ? 'Khác đội, mỗi người một máy theo phe' : LINES_2[k.kind];
     sides.hidden = !two || k.kind !== '2v2';
     sides.textContent = pick.apart ? 'Cho về chung đội' : 'Cho khác đội';
     turn.el.hidden = !two;
