@@ -50,15 +50,14 @@ function leanOf(r: Rig): number {
 
 /** One string going up from (x, y) along (ux, uy), fading out at the top. */
 function thread(g: G, x: number, y: number, len: number, ux = 0, uy = -1): void {
-  const n = 6;
   g.lineCap = 'butt';
   for (const [color, w] of [[C.ink, 4], ['#FFF6DC', 1.9]] as const) {
     g.strokeStyle = color;
     g.lineWidth = w;
-    for (let i = 0; i < n; i++) {
-      const a = (len * i) / n;
-      const b = (len * (i + 1)) / n;
-      g.globalAlpha = i < 2 ? 1 : 1 - (i - 1) / (n - 0.6);
+    for (let i = 0; i < 4; i++) { // a third in full, then three steps fainter
+      const a = i ? len * (0.13 + i * 0.22) : 0;
+      const b = len * (0.35 + i * 0.22);
+      g.globalAlpha = 1 - i * 0.27;
       g.beginPath();
       g.moveTo(x + ux * a, y + uy * a);
       g.lineTo(x + ux * b, y + uy * b);
@@ -486,7 +485,7 @@ function stickAngle(r: Rig, rest: number): number {
 }
 
 /** Undoes the flattening of the shared crouch pose, which is not how a puppet moves. */
-function upright(p: Pen, r: Rig, draw: () => void): void {
+export function upright(p: Pen, r: Rig, draw: () => void): void {
   const f = r.ff[0];
   const winding = r.wind < 1;
   const sx = winding ? (f < 12 ? 1 + (f - 10) * 0.05 : 1.1 + (f - 12) * 0.02) : 1 + ((f - 10) / 7) * 0.2;
@@ -524,6 +523,9 @@ function puppet(p: Pen, r: Rig): void {
   switch (move) {
     case FLIP:
       strings = 0;
+      break;
+    case HEAP:
+      strings = 2;
       break;
     case CLAP: {
       // Clappers meet above the head.
@@ -579,7 +581,7 @@ function puppet(p: Pen, r: Rig): void {
 
   const headless = move === HEAD && r.wind >= 1;
   // At the end of the move a spare head pops up on the spring.
-  const spare = headless && r.hit === 0 ? ramp(r.pf[0], 13, 19) : 0;
+  const spare = headless && r.hit === 0 ? ramp(r.pf[0], 16.5, 19.6) : 0;
 
   const lean = leanOf(r);
   p.detail((g) => {
@@ -613,7 +615,7 @@ function puppet(p: Pen, r: Rig): void {
     arm(p, 1, fx, fy, holds || r.armed || behind);
   };
   // Arms stay behind the big head unless the hand would vanish there.
-  const early = behind || held || move === PULLED || move === SNAP || ((fx - hx) / 33) ** 2 + ((fy - hy) / 30) ** 2 > 1;
+  const early = behind || held || ((move === STICK || move === REVERSE) && r.wind < 1) || move === PULLED || move === SNAP || ((fx - hx) / 33) ** 2 + ((fy - hy) / 30) ** 2 > 1;
   if (early) front();
 
   if (headless) {
@@ -696,9 +698,9 @@ function heap(p: Pen, r: Rig): void {
     ff: [mix(10, -12, leap), mix(-3, -5, leap)],
     fb: [mix(-10, -30, leap), mix(-3, -13, leap)],
     armed: true, // both hands are busy grabbing
+    air: true, // and he has left his pool
   };
-  p.at(0, -30 * leap, 0.34 * leap, () => p.at(0, 30 * leap - 8 * leap, 0, () => puppet(p, lean)));
-  if (r.armed) return;
+  p.at(0, -30 * leap, 0.34 * leap, () => p.at(0, 22 * leap, 0, () => puppet(p, lean)));
 }
 
 function draw(p: Pen, r: Rig): void {
@@ -823,9 +825,11 @@ function splash(g: G, x: number, y: number, R: number, k: number, a0: number, a1
 }
 
 function strike(g: G, r: Rig, h: Hit): void {
-  const k = r.hit || 1;
+  const k = r.hit;
+  if (k <= 0) return;
   const e = 1 - (1 - k) * (1 - k);
-  const f = 0.35 + 0.65 * clamp((1 - k) * 2.2, 0, 1); // thins out towards the end
+  const f = 0.5 + 0.5 * clamp((1 - k) * 2.2, 0, 1); // thins out towards the end
+  g.globalAlpha *= clamp((1 - k) * 5, 0.25, 1);
   const { x, y, r: R } = h;
 
   switch (r.move) {
@@ -914,7 +918,6 @@ function strike(g: G, r: Rig, h: Hit): void {
     case PULLED: {
       // The control cross that hauls him up, and the hole he leaves in the water.
       const top = -168 - Math.sin(k * Math.PI) * 6;
-      g.globalAlpha *= clamp((1 - k) * 4, 0, 1);
       for (const s of [-1, 1]) {
         for (const [c, w] of [[C.ink, 5], ['#FFF6DC', 2.4]] as const) {
           g.strokeStyle = c;
@@ -932,7 +935,6 @@ function strike(g: G, r: Rig, h: Hit): void {
       inked(g, WOOD, 4);
       curve(g, WOOD_HI, 2.8, -32, top - 3, -22, top - 3.6, -12, top - 3);
       curve(g, WOOD_HI, 2.8, 12, top - 3, 22, top - 3.6, 32, top - 3);
-      g.globalAlpha = 1;
       rays(g, 0, -70, 48, 62, -2.7, -0.44, 6, GOLD, 4 * f + 1);
       splash(g, 0, 10, 34, k, 0.25, Math.PI - 0.25, 6, 7);
       return;
@@ -941,8 +943,8 @@ function strike(g: G, r: Rig, h: Hit): void {
       // Swinging round and round on a rope that hangs from nowhere.
       thread(g, 4, -104, 90);
       const a = k * 10;
-      ribbon(g, VEST, x, y + 4, R * 0.96, R * 0.24, a + 3.2, a + 5.4, 12 * f);
-      ribbon(g, WATER, x, y + 22, R * 1.06, R * 0.26, a, a + 2.7, 20 * f);
+      ribbon(g, VEST, x, y + 16, R * 0.96, R * 0.2, a + 3.2, a + 5.4, 12 * f);
+      ribbon(g, WATER, x, y + 30, R * 1.06, R * 0.22, a, a + 2.7, 20 * f);
       splash(g, x, y + 14, R * 1.05, k, a, a + TAU, 5, 6.5);
       return;
     }

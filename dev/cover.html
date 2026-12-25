@@ -1,43 +1,69 @@
 <!doctype html>
 <html lang="vi">
 <meta charset="utf-8" />
-<title>Ảnh bìa</title>
+<title>đang vẽ</title>
 <link rel="stylesheet" href="/src/style.css" />
-<!-- Draws public/cover.jpg (1200x630) and, with ?icon=512, the app icon. Screenshot the window at that size. -->
+<!-- The picture for shared links (public/cover.jpg), 1200 x 630: one lô tô ticket, the name in the middle.
+     /dev/cover.html?icon draws the 512 x 512 app icon instead. -->
 <style>
-  body { margin: 0; overflow: hidden; }
-  canvas { position: absolute; inset: 0; width: 1200px; height: 630px; }
-  #t { position: absolute; left: 0; right: 0; top: 18px; display: grid; justify-items: center; color: #4a2a57; }
-  #t svg { height: 262px; }
+  body { width: 1200px; height: 630px; background: #4a2a57; }
+  .cover { display: grid; grid-template: repeat(3, 1fr) / repeat(6, 1fr); gap: 5px; width: 1200px; height: 630px; padding: 5px; }
+  .cell { position: relative; background: var(--paper); }
+  .cell.b { background: var(--rose); }
+  .cell.hot { background: var(--nghe); }
+  .cell b { position: absolute; left: 10px; top: 8px; font: 400 21px/1 var(--display); opacity: .7; }
+  .cell canvas { position: absolute; inset: 6px 0 0; width: 100%; height: calc(100% - 6px); }
+  .sign-board { grid-area: 2 / 2 / span 1 / span 4; display: grid; place-items: center; background: var(--weave), var(--mat); }
+  .sign-board .logo { height: 186px; }
+  .roll { animation: none !important; }
+  .cell .cap { display: block; right: 8px; bottom: 8px; width: 52px; height: 52px; }
+  .icon-page { width: 512px; height: 512px; display: grid; place-items: center; background: var(--son); }
+  .icon-page .die { width: 360px; transform: rotate(-9deg); }
 </style>
 <body>
-<canvas id="w"></canvas><canvas id="g"></canvas><div id="t"></div>
 <script type="module">
-  import { createWorld } from '/src/render/three/world.ts';
-  import { createState } from '/src/game/sim.ts';
-  import { CHAR_IDS } from '/src/game/data.ts';
-  import { ATTACK, OVER } from '/src/game/types.ts';
-  import { drawFighter } from '/src/render/fighter.ts';
-  import { lettering, fonts } from '/src/ui/dom.ts';
-  const icon = Number(new URLSearchParams(location.search).get('icon'));
-  const g = document.getElementById('g');
-  await fonts;
-  if (icon) {
-    document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${icon}" height="${icon}" style="display:block"><rect width="64" height="64" fill="#FFDD6B"/><g transform="translate(32 33) scale(.72) translate(-32 -32) rotate(-9 32 32)"><rect x="7" y="7" width="50" height="50" rx="14" fill="none" stroke="#fff" stroke-width="13"/><rect x="7" y="7" width="50" height="50" rx="14" fill="#FFF9EF" stroke="#4A2A57" stroke-width="5"/><g fill="#F2506B"><circle cx="19.500" cy="19.500" r="5"/><circle cx="44.500" cy="19.500" r="5"/><circle cx="19.500" cy="44.500" r="5"/><circle cx="44.500" cy="44.500" r="5"/></g><g fill="#4A2A57"><circle cx="24.500" cy="31" r="3.600"/><circle cx="39.500" cy="31" r="3.600"/></g><path d="M27.500 36.500q4.500 5 9 0" fill="none" stroke="#4A2A57" stroke-width="3" stroke-linecap="round"/></g></svg>`;
-  } else {
-    const s = createState([{ char: 'li', team: 0 }, { char: 'vit', team: 1 }], 1);
-    const w = document.getElementById('w'); w.width = g.width = 1200; w.height = g.height = 630;
-    Object.assign(s.plats[5], { y: -2000 }); // the title takes its place
-    const cam = { x: 0, y: -175, zoom: 1.06 };
-    const world = createWorld(w); world.resize(1200, 630, 1); for (let i = 0; i < 40; i++) world.render(cam, s, 3);
-    const c = g.getContext('2d'); c.translate(600 - cam.x * cam.zoom, 315 - cam.y * cam.zoom); c.scale(cam.zoom, cam.zoom);
-    // A brawl from left to right: some strike, some fly, some cheer.
-    const acts = { li: { act: ATTACK, move: 1, af: 9 }, na: { act: ATTACK, move: 0, af: 7 }, meo: { act: ATTACK, move: 1, af: 9, on: -1 }, vit: {}, mon: {}, bot: { act: ATTACK, move: 0, af: 6 }, ma: { on: -1 }, mi: { act: ATTACK, move: 1, af: 8 } };
-    const spots = { li: [-460, 0, 1], na: [-335, 0, 1], meo: [-208, -92, 1], mon: [-62, 0, 1], vit: [92, 0, -1], bot: [214, 0, -1], ma: [330, -52, -1], mi: [450, 0, -1] };
-    for (const id of CHAR_IDS) { const [x, y, face] = spots[id]; const f = { ...createState([{ char: id, team: 0 }], 1).fighters[0], x, y, face, ...acts[id] }; drawFighter(c, f, x, y + 20, { t: 0.27, sub: 0, won: id === 'vit' || id === 'mon', hat: 0, weapon: () => {} }); }
-    document.getElementById('t').append(lettering([{ text: 'Loạn Xạ', fill: '#FF7DA8' }, { text: 'Xí Ngầu', fill: '#A6E3F4' }], 106));
+import { dieFace, logo } from '../src/ui/dom.ts';
+import { drawPortrait } from '../src/render/fighter.ts';
+const at = document.body;
+if (new URLSearchParams(location.search).has('icon')) {
+  const d = document.createElement('div');
+  d.className = 'icon-page';
+  d.append(dieFace(4));
+  at.append(d);
+} else {
+  const who = ['li', 'na', 'hoang', 'rong', 'meo', 'coc', 'ngo', 'cua', 'phin', 'ma', 'roi', 'ship', 'chuon', 'mon'];
+  const mood = { li: 'win', hoang: 'win', rong: 'atk', cua: 'win', roi: 'win', coc: 'atk', ngo: 'atk', mon: 'win' };
+  const page = document.createElement('div');
+  page.className = 'cover';
+  await document.fonts.load('40px Bungee', 'Loạn Xạ Xí Ngầu');
+  let n = 0;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 6; col++) {
+      if (row === 1 && col > 0 && col < 5) {
+        if (col === 1) {
+          const board = document.createElement('div');
+          board.className = 'sign-board';
+          board.append(logo());
+          page.append(board);
+        }
+        continue;
+      }
+      const id = who[n];
+      const cell = document.createElement('div');
+      cell.className = `cell${(row + col) % 2 ? ' b' : ''}${id === 'hoang' ? ' hot' : ''}`;
+      const c = document.createElement('canvas');
+      c.width = 195 * 2;
+      c.height = 200 * 2;
+      drawPortrait(c, id, mood[id] ?? 'idle', 0.26 + n * 0.05);
+      const no = document.createElement('b');
+      no.textContent = String(row * 6 + col + 1).padStart(2, '0');
+      cell.append(no, c);
+      if (id === 'hoang') cell.append(Object.assign(document.createElement('i'), { className: 'cap' }));
+      page.append(cell);
+      n++;
+    }
   }
-  window.ready = true;
+  at.append(page);
+}
+document.title = 'xong';
 </script>
-</body>
-</html>

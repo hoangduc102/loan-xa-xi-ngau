@@ -1,6 +1,6 @@
 // Ú Chôm: a big soft monster made of a rambutan. Head and body are one hairy ball.
 
-import type { Hit, Move } from '../../game/moves.ts';
+import type { Hit } from '../../game/moves.ts';
 import { C, INK_W, type CharArt, type Pen, type Rig } from '../contracts.ts';
 
 type G = CanvasRenderingContext2D;
@@ -192,7 +192,7 @@ function face(g: G, r: Rig): void {
   const relief = burp && r.wind >= 1 && r.hit === 0;
 
   // Cheeks
-  const c = puffed ? 1.5 : 1;
+  const c = puffed ? 1.5 + r.charge * 0.7 : 1;
   blob(g, '#FF9DBB', -11, 13.5, 6 * c, 4 * c);
   blob(g, '#FF9DBB', 29.5, 13, 4.8 * c, 3.9 * c);
 
@@ -229,6 +229,12 @@ function face(g: G, r: Rig): void {
         }
         if (puffed) {
           stroke(g, 3, () => { g.moveTo(5, 13); g.quadraticCurveTo(9, 10, 9, 14); g.quadraticCurveTo(9, 19, 13.5, 15); });
+          // Held back for longer, it starts to leak.
+          for (let i = 0; i < 3 && r.charge > 0.1; i++) {
+            const q = (t * 2.2 + i / 3) % 1;
+            const s = (4 + r.charge * 5) * Math.sin(q * Math.PI);
+            cloud(g, 18 + q * 22, 14 - q * 20 + i * 5, s, i % 2 ? '#C4EA63' : '#FFA3BF', i % 2 ? '#E9FAB4' : '#FFD3E0', i);
+          }
         } else {
           blob(g, C.ink, 13, 14.5, 12.5, 11.5);
           blob(g, MOUTH, 13, 14.5, 9.6, 8.6);
@@ -373,6 +379,9 @@ function arm(p: Pen, sx: number, sy: number, ex: number, ey: number, x: number, 
 // Inner tufts: x, y, direction.
 const TUFTS = [[-28, -12, 3.5], [-31, 7, 3.1], [-22, 23, 2.5], [-13, -27, 4.2], [3, 31, 1.8]] as const;
 
+/** Move numbers, see `Rig.move`. */
+const SLAP = 0, BUMP = 1, FLUFF = 2, STOMP = 3, BURP = 4, HUG = 5, HOP = 6, ROLL = 7, SPIKES = 9, SPREAD = 11, SQUASH = 14, UPPERCUT = 19;
+
 function draw(p: Pen, r: Rig): void {
   if (r.pose === 'dash') {
     // The shared pose dives head first; a belly bump stays upright and leads with the tummy.
@@ -386,6 +395,11 @@ function draw(p: Pen, r: Rig): void {
       pb: [to(r.pb[0], -26), to(r.pb[1], -52)],
     };
     p.at(0, -36 - 2 * k, -0.62 * k, () => p.at(0, 36, 0, () => ball(p, up)));
+  } else if (r.move === HUG && r.hit > 0.4) {
+    // Heaves the victim up, then throws the whole belly after them.
+    const down = clamp((r.hit - 0.74) / 0.08);
+    const a = -0.3 * clamp((r.hit - 0.52) / 0.16) * (1 - down) + 0.24 * down;
+    p.at(0, 0, a, () => ball(p, r));
   } else ball(p, r);
 }
 
@@ -399,25 +413,36 @@ function ball(p: Pen, r: Rig): void {
   const dy = head[1] - body[1];
   const tall = clamp(Math.hypot(dx, dy) / 34, 0.85, 1.15);
   const sy = 0.5 + tall * 0.5;
-  const sx = 1.5 - tall * 0.5;
+  const sx = (1.5 - tall * 0.5) * (1 + r.charge * 0.07);
   const cx = rolling ? 0 : body[0] + dx * 0.85;
   const cy = rolling ? -38 : body[1] + dy * 0.86;
   const rot = rolling ? 0 : Math.atan2(dx - 2, -dy) * 0.5 + r.headRot;
 
   const bristle = mood === 'atk' ? (striking ? 1 : 0.35 + r.wind * 0.25) : mood === 'hurt' ? 0.55 : 0;
   const droop = mood === 'sad' ? 1 : mood === 'dizzy' ? 0.45 : 0;
-  comb(r, 17 + bristle * 8 - droop, bristle, droop);
+  // The moves made of hair push it out further, just before it flies.
+  const fluffed = r.move === SPIKES || r.move === FLUFF || r.move === SPREAD ? clamp((r.wind - 0.6) * 2.5) * (r.wind < 1 || striking ? 1 : 0.4) : 0;
+  comb(r, 17 + bristle * 8 - droop + fluffed * 9, bristle, droop);
 
   // Hands are pushed outwards, clear of the wide ball, and hang lower at rest.
   const wide = (y: number) => 20 + 9 * clamp(1 - Math.abs(y + 56) / 26);
   const low = (y: number) => 8 * clamp((y + 48) / 20);
   // With the hammer the grip must stay on r.pf.
-  const fx = r.pf[0] + (r.armed ? 0 : wide(r.pf[1]));
-  const fy = r.pf[1] + (r.armed ? 0 : low(r.pf[1]));
+  let fx = r.pf[0] + (r.armed ? 0 : wide(r.pf[1]));
+  let fy = r.pf[1] + (r.armed ? 0 : low(r.pf[1]));
   const bx = r.pb[0] - wide(r.pb[1]);
   const by = r.pb[1] + low(r.pb[1]);
+  if (r.move === UPPERCUT && r.wind < 1 && !r.armed) {
+    // Swings up from below instead of across the eyes.
+    const k = clamp((20 - r.pf[0]) / 40);
+    fx += (16 - fx) * k;
+    fy += (-2 - fy) * k;
+  }
 
-  arm(p, cx - 31, cy + 23, Math.min(cx - 38, (cx - 34 + bx) / 2) - Math.max(0, -by - 50) * 0.3, (cy + 23 + by) / 2 + 3, bx, by, true);
+  // For the bear hug the far arm reaches around in front as well.
+  const wrap = r.move === HUG ? clamp((r.pb[0] + 4) / 34) : 0;
+  if (wrap > 0.2) arm(p, cx + 24, cy - 8, cx + 44, cy - 22 * wrap, cx + 38 + 28 * wrap, cy - 14 + 2 * wrap, true);
+  else arm(p, cx - 31, cy + 23, Math.min(cx - 38, (cx - 34 + bx) / 2) - Math.max(0, -by - 50) * 0.3, (cy + 23 + by) / 2 + 3, bx, by, true);
   p.at(cx, cy, rot, () => {
     // Stem and leaf
     const lean = Math.sin(t * 2.1) * 0.1 - r.run * 0.35 + clamp(r.vy * 0.03, -0.35, 0.35);
@@ -494,7 +519,7 @@ function swoosh(g: G, x: number, y: number, rad: number, a0: number, a1: number,
   g.fillStyle = fill;
   g.fill();
   g.strokeStyle = C.ink;
-  g.lineWidth = 3.6;
+  g.lineWidth = clamp(thick * 0.42, 1.6, 3.6); // a thin one must not turn into plain ink
   g.stroke();
 }
 
@@ -516,85 +541,258 @@ function cloud(g: G, x: number, y: number, s: number, fill: string, light: strin
 
 const out = (k: number) => 1 - (1 - k) * (1 - k);
 
-function strike(g: G, r: Rig, h: Hit, m: Move): void {
-  const k = r.hit;
-  if (k <= 0) return;
+/** A heart, for the hug. */
+function heart(g: G, x: number, y: number, s: number, rot: number): void {
+  if (s < 2) return;
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.beginPath();
+  g.moveTo(0, s);
+  g.bezierCurveTo(-s * 1.7, -s * 0.2, -s * 0.9, -s * 1.3, 0, -s * 0.4);
+  g.bezierCurveTo(s * 0.9, -s * 1.3, s * 1.7, -s * 0.2, 0, s);
+  g.closePath();
+  g.fillStyle = LIGHT;
+  g.fill();
+  g.strokeStyle = C.ink;
+  g.lineWidth = 3;
+  g.stroke();
+  g.restore();
+}
+
+/** The print of a paw with three claws, slapped on at (x, y). */
+function paw(g: G, x: number, y: number, s: number, rot: number): void {
+  if (s < 3) return;
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot);
+  g.strokeStyle = C.ink;
+  g.lineWidth = 3.4;
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath();
+    g.ellipse(s * (0.86 - Math.abs(i) * 0.16), i * s * 0.62, s * 0.34, s * 0.25, i * 0.5, 0, TAU);
+    g.fillStyle = CREAM;
+    g.fill();
+    g.stroke();
+  }
+  g.beginPath();
+  g.ellipse(-s * 0.05, 0, s * 0.6, s * 0.7, 0, 0, TAU);
+  g.fillStyle = LIGHT;
+  g.fill();
+  g.stroke();
+  g.restore();
+}
+
+/** Shock running along the ground to both sides: crooked cracks, a wave and what it throws up. */
+function tremor(g: G, reach: number, k: number, f: number, cracks: boolean): void {
+  for (const s of [-1, 1]) {
+    g.save();
+    g.scale(s, 1);
+    if (cracks) {
+      g.beginPath();
+      g.moveTo(14, 0);
+      g.lineTo(reach * 0.42, 7);
+      g.lineTo(reach * 0.55, 1);
+      g.lineTo(reach * 0.95, 9);
+      g.lineTo(reach * 0.62, 10);
+      g.lineTo(reach * 0.5, 15);
+      g.lineTo(18, 6);
+      g.closePath();
+      g.fillStyle = C.ink;
+      g.fill();
+    }
+    swoosh(g, reach - 24, 0, 27, -Math.PI * 0.62, 0.12, 13 * f, LIME);
+    swoosh(g, reach - 42, 0, 19, -Math.PI * 0.62, 0.12, 9 * f, RED);
+    cloud(g, reach - 6, -5, 11 * f, C.cream, '#fff', k);
+    g.restore();
+  }
+}
+
+function strike(g: G, r: Rig, h: Hit): void {
+  if (r.hit <= 0) return;
+  // r.hit runs over all hits of the move; the hug has a second one that starts afresh.
+  const thrown = r.move === HUG && h.r > 60;
+  const k = r.move === HUG ? (thrown ? clamp((r.hit - 0.8) * 5) : clamp(r.hit * 4)) : r.hit;
   const e = out(k);
   const fade = Math.min(1, (1 - k) * 2.2);
+  const f = 0.5 + 0.5 * fade;
+  g.globalAlpha *= clamp((1 - k) * 5, 0.3, 1);
 
-  if (m.pose === 'boo') {
-    // Six puffs fan out from the mouth.
-    for (let i = 5; i >= 0; i--) {
-      const far = 0.35 + (i % 3) * 0.32;
-      const side = i < 3 ? -1 : 1;
-      const d = far * e;
-      const x = 26 + d * (h.x + h.r - 48);
-      const y = h.y + 4 + side * (6 + d * 21) + Math.sin(i * 2.1) * 5;
-      const s = (9 + d * 15) * (0.55 + 0.45 * fade);
-      const pink = i % 2 === 0;
-      cloud(g, x, y, s, pink ? '#FFA3BF' : '#C4EA63', pink ? '#FFD3E0' : '#E9FAB4', i + k);
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = -0.45 + i * 0.45;
-      const d = 34 + e * 66;
-      hair(g, 22 + Math.cos(a) * d, h.y + Math.sin(a) * d, a, 13 * (0.4 + 0.6 * fade), 4, 3);
-    }
-    return;
-  }
-
-  if (m.pose === 'roll') {
-    // Wind arcs circling the ball, and dust kicked up behind.
-    const a = k * TAU * 2;
-    for (let i = 0; i < 3; i++) {
-      const b = a + (i * TAU) / 3;
-      swoosh(g, 0, -38, h.r * 1.42, b, b + 1.15, 9, i % 2 ? LIME : '#FFD0DE');
-    }
-    for (let i = 0; i < 2; i++) {
-      const q = (k * 4 + i * 0.5) % 1;
-      cloud(g, -36 - q * 26, -5 - q * 12, 11 * (1 - q * 0.7), C.cream, '#fff', i);
-    }
-    return;
-  }
-
-  if (m.pose === 'slam' || m.pose === 'sweep') {
-    if (h.r < 50) {
-      // Still falling: wind lines over the back.
-      for (const x of [-34, 0, 34]) swoosh(g, x, h.y - 78, 17, Math.PI * 1.15, Math.PI * 1.85, 7, '#FFD0DE');
+  switch (r.move) {
+    case BURP: {
+      // Six puffs fan out from the mouth.
+      for (let i = 5; i >= 0; i--) {
+        const far = 0.35 + (i % 3) * 0.32;
+        const side = i < 3 ? -1 : 1;
+        const d = far * e;
+        const x = 26 + d * (h.x + h.r - 48);
+        const y = h.y + 4 + side * (6 + d * 21) + Math.sin(i * 2.1) * 5;
+        const s = (9 + d * 15) * (0.55 + 0.45 * fade);
+        const pink = i % 2 === 0;
+        cloud(g, x, y, s, pink ? '#FFA3BF' : '#C4EA63', pink ? '#FFD3E0' : '#E9FAB4', i + k);
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = -0.45 + i * 0.45;
+        const d = 34 + e * 66;
+        hair(g, 22 + Math.cos(a) * d, h.y + Math.sin(a) * d, a, 13 * (0.4 + 0.6 * fade), 4, 3);
+      }
       return;
     }
-    // A stomp throws a low wave to both sides.
-    const q = m.pose === 'slam' ? clamp((k - 0.5) * 2) : k;
-    const f = Math.min(1, (1 - q) * 2);
-    for (const s of [-1, 1]) {
-      const reach = h.r * (0.5 + 0.45 * out(q));
-      g.save();
-      g.scale(s, 1);
-      swoosh(g, reach - 24, 0, 27, -Math.PI * 0.62, 0.12, 13 * (0.35 + 0.65 * f), LIME);
-      swoosh(g, reach - 42, 0, 19, -Math.PI * 0.62, 0.12, 9 * (0.35 + 0.65 * f), RED);
-      cloud(g, reach - 6, -5, 11 * (0.3 + 0.7 * f), C.cream, '#fff', q);
-      hair(g, reach * 0.92, -18 - out(q) * 24, -0.9, 14 * (0.4 + 0.6 * f), 4.4, 3);
-      hair(g, reach * 1.06, -14 - out(q) * 12, -0.4, 13 * (0.4 + 0.6 * f), 4, 3);
-      g.restore();
+    case ROLL: {
+      // Wind arcs circling the ball, and dust kicked up behind.
+      const a = k * TAU * 2;
+      for (let i = 0; i < 3; i++) {
+        const b = a + (i * TAU) / 3;
+        swoosh(g, 0, -38, h.r * 1.42, b, b + 1.15, 9, i % 2 ? LIME : '#FFD0DE');
+      }
+      for (let i = 0; i < 2; i++) {
+        const q = (k * 4 + i * 0.5) % 1;
+        cloud(g, -36 - q * 26, -5 - q * 12, 11 * (1 - q * 0.7), C.cream, '#fff', i);
+      }
+      return;
     }
-    return;
-  }
-
-  // Slap, belly bump and bristling jump: impact arcs facing the blow, hairs flying off.
-  const up = m.pose === 'upper';
-  const a = up ? -Math.PI / 2 : -0.05;
-  const span = up ? 1.05 : 0.95;
-  // The belly bump lands on the ball itself, so its arc sits just outside the hairs.
-  const bump = m.pose === 'dash';
-  const rad = h.r * (0.72 + 0.26 * e) * (bump ? 1.3 : 1);
-  // The rising jump hits around the body; its arc still belongs above the head.
-  const oy = up ? Math.min(h.y, -90) + 4 : h.y;
-  swoosh(g, h.x, oy, rad, a - span, a + span, 13 * (0.3 + 0.7 * fade), LIME);
-  if (!bump) swoosh(g, h.x, oy, rad * 0.62, a - span * 0.9, a + span * 0.9, 9 * (0.3 + 0.7 * fade), '#FFD0DE');
-  const n = up ? 5 : 4;
-  for (let i = 0; i < n; i++) {
-    const b = a + (i / (n - 1) - 0.5) * (up ? 2.5 : 2.2);
-    const d = h.r * (0.6 + 0.5 * e);
-    hair(g, h.x + Math.cos(b) * d, oy + Math.sin(b) * d, b + 0.2, 15 * (0.35 + 0.65 * fade), 4.6, 3);
+    case SLAP: {
+      // Three claws rake down in front.
+      for (let i = 0; i < 3; i++) {
+        const a = 0.15 + e * 0.5 - i * 0.12;
+        swoosh(g, h.x - 44 + i * 17, h.y + 2, 48, a - 1.15 + i * 0.1, a, 9 * f, i === 1 ? LIME : CREAM);
+      }
+      hair(g, h.x + 20 + e * 14, h.y - 26 - e * 8, -0.7, 14 * f, 4.4, 3);
+      hair(g, h.x + 26 + e * 12, h.y + 16 + e * 8, 0.6, 13 * f, 4.2, 3);
+      return;
+    }
+    case UPPERCUT: {
+      // The back of the paw comes up from below and leaves its mark.
+      swoosh(g, h.x - h.r * 1.05, h.y + 6, h.r * (1.9 + 0.1 * e), -1.05 - e * 0.15, 0.75 - e * 0.35, 17 * f, LIME);
+      swoosh(g, h.x - h.r * 1.05, h.y + 6, h.r * 1.45, -0.9 - e * 0.15, 0.7 - e * 0.35, 9 * f, '#FFD0DE');
+      paw(g, h.x + 8, h.y - 8 - e * 12, (17 + e * 7) * f, -0.7);
+      for (let i = 0; i < 3; i++) {
+        const b = -2 + i * 0.62;
+        hair(g, h.x + 8 + Math.cos(b) * h.r * (0.8 + 0.5 * e), h.y - 14 + Math.sin(b) * h.r * (0.8 + 0.5 * e), b, 15 * f, 4.6, 3);
+      }
+      return;
+    }
+    case BUMP: {
+      // Boing: rings that spread off the belly, dust from the heels.
+      for (let i = 0; i < 3; i++) {
+        const rad = h.r * (1.02 + i * 0.3) + e * 8;
+        swoosh(g, h.x, h.y, rad, -0.95 + i * 0.16, 0.95 - i * 0.16, (12 - i * 2.6) * f, [LIME, '#FFD0DE', CREAM][i]!);
+      }
+      for (let i = 0; i < 3; i++) {
+        const q = (k * 2.5 + i / 3) % 1;
+        cloud(g, -44 - q * 28, -5 - q * 12, 12 * (1 - q * 0.65), C.cream, '#fff', i);
+      }
+      return;
+    }
+    case FLUFF: {
+      // A crown of hairs shoots out over the head.
+      for (let i = 0; i < 7; i++) {
+        const b = -Math.PI / 2 + (i - 3) * 0.42;
+        const d = 60 + e * 26 + (i % 2) * 7;
+        hair(g, Math.cos(b) * d, -46 + Math.sin(b) * d, b, (i % 2 ? 19 : 24) * f, 6, 3.4);
+      }
+      swoosh(g, 0, -46, 62 + e * 8, -Math.PI / 2 - 0.95, -Math.PI / 2 + 0.95, 8 * f, '#FFD0DE');
+      return;
+    }
+    case SPREAD: {
+      // Spinning like a chestnut: hairs lie along the circle.
+      const a = k * 7;
+      for (let i = 0; i < 3; i++) {
+        const b = a + (i * TAU) / 3;
+        swoosh(g, h.x, h.y, h.r * 1.12, b, b + 1.05, 12 * f, i === 1 ? '#FFD0DE' : LIME);
+        const c = b + 1.45;
+        hair(g, h.x + Math.cos(c) * h.r * 1.05, h.y + Math.sin(c) * h.r * 1.05, c + 1.2, 19 * f, 5.6, 3.2);
+      }
+      return;
+    }
+    case SPIKES: {
+      // Everything goes off at once, all the way round.
+      for (let i = 0; i < 12; i++) {
+        const b = (i / 12) * TAU + 0.13;
+        const d = 62 + e * 42 + (i % 2) * 8;
+        hair(g, h.x + Math.cos(b) * d, h.y + Math.sin(b) * d, b, (i % 2 ? 22 : 30) * f, 7, 3.6);
+      }
+      for (let i = 0; i < 4; i++) {
+        const b = (i / 4) * TAU + 0.5;
+        swoosh(g, h.x, h.y, h.r * (0.86 + 0.24 * e), b - 0.42, b + 0.42, 11 * f, i % 2 ? '#FFD0DE' : LIME);
+      }
+      return;
+    }
+    case STOMP: {
+      tremor(g, h.r * (0.8 + 0.5 * e), k, f, true);
+      // Pebbles hop, the foot leaves a ring.
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 32;
+        const y = -Math.sin(Math.min(1, k * 1.1) * Math.PI) * (34 + (i % 2) * 14) - 4;
+        g.beginPath();
+        g.roundRect(x - 5, y - 5, 10, 9, 3.6);
+        g.fillStyle = i % 2 ? C.brown : CREAM;
+        g.fill();
+        g.strokeStyle = C.ink;
+        g.lineWidth = 2.8;
+        g.stroke();
+      }
+      return;
+    }
+    case HUG: {
+      if (!thrown) {
+        // Two arms' worth of affection closing from above and below
+        const gap = 1 - e;
+        swoosh(g, h.x - 4, h.y - 10 - gap * 14, 38, -1.9, 0.1, 10 * f, LIME);
+        swoosh(g, h.x - 4, h.y + 10 + gap * 14, 38, -0.1, 1.9, 10 * f, '#FFD0DE');
+        heart(g, h.x + 34 + e * 8, h.y - 34 - e * 14, 9 * f, 0.3);
+        heart(g, h.x + 46 + e * 6, h.y - 8 - e * 10, 6.5 * f, -0.2);
+        return;
+      }
+      tremor(g, h.r * (0.75 + 0.35 * e), k, f, !r.air);
+      for (let i = 0; i < 5; i++) {
+        const b = -Math.PI / 2 + (i - 2) * 0.5 + 0.2;
+        const d = 34 + e * 44;
+        hair(g, h.x + 14 + Math.cos(b) * d, -14 + Math.sin(b) * d, b, 17 * f, 5, 3.2);
+      }
+      return;
+    }
+    case HOP: {
+      // Wobbling rings of air under the behind, one big dent above
+      for (let i = 0; i < 3; i++) {
+        const w = 34 - i * 8 + Math.sin(k * 14 + i * 2) * 4;
+        g.save();
+        g.translate(0, 12 + i * 15 + e * 8);
+        g.scale(1, 0.32);
+        g.beginPath();
+        g.arc(0, 0, w, 0, TAU);
+        g.restore();
+        g.strokeStyle = C.ink;
+        g.lineWidth = 9.6 - i;
+        g.stroke();
+        g.strokeStyle = [LIME, '#FFD0DE', CREAM][i]!;
+        g.lineWidth = 4.4 - i * 0.6;
+        g.stroke();
+      }
+      const oy = Math.min(h.y, -90) + 4;
+      swoosh(g, h.x, oy, h.r * (0.9 + 0.26 * e), -Math.PI / 2 - 1.05, -Math.PI / 2 + 1.05, 14 * f, LIME);
+      for (const s of [-1, 1]) hair(g, h.x + s * h.r * (0.9 + 0.3 * e), oy - 16 - e * 12, -Math.PI / 2 + s * 0.9, 15 * f, 4.6, 3);
+      return;
+    }
+    case SQUASH: {
+      if (h.r < 50) {
+        // Still falling: wind lines over the back.
+        for (const x of [-34, 0, 34]) swoosh(g, x, h.y - 84 - (x ? 0 : 10), 17, Math.PI * 1.15, Math.PI * 1.85, 7, '#FFD0DE');
+        return;
+      }
+      const q = clamp((k - 0.46) * 1.9);
+      const b = Math.min(1, (1 - q) * 2);
+      const reach = h.r * (0.55 + 0.5 * out(q));
+      tremor(g, reach, q, 0.4 + 0.6 * b, true);
+      for (const s of [-1, 1]) {
+        g.save();
+        g.scale(s, 1);
+        hair(g, reach * 0.8, -26 - out(q) * 26, -0.9, 18 * (0.4 + 0.6 * b), 5.4, 3.2);
+        hair(g, reach * 1.02, -18 - out(q) * 12, -0.4, 16 * (0.4 + 0.6 * b), 5, 3.2);
+        g.restore();
+      }
+      return;
+    }
   }
 }
 

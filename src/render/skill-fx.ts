@@ -110,6 +110,109 @@ const shards = [
   line(g, '#FFE2AE', 3, path('M-11 -4C-6 -8 0 -9 6 -9'));
 }), 3.8, 10));
 
+// Souvenirs of the later fighters.
+const roosterFeather = bit(28, (p) => filled(p, '#E0662F', path('M-20 7C-15 -9 3 -14 20 -9C16 -2 16 2 9 5C2 11 -10 13 -20 7Z'), (g) => {
+  fill(g, '#7A3B5E', path('M8 -16L26 -16L26 10L12 8C14 0 12 -8 8 -16Z'));
+  line(g, '#FFC27A', 2.8, path('M-18 7C-6 3 4 -2 14 -6M-4 2L-6 9M4 -2L4 7'));
+}));
+const riceBowl = bit(34, (p) => {
+  for (const x of [6, 12]) p.tube('#B9764A', 3.4, [[x, -8], [x + 13, -26]], 2.8);
+  p.shape('#FFFFFF', path('M-18 -3C-20 -12 -11 -13 -9 -16C-5 -21 4 -21 8 -15C14 -15 19 -10 18 -3Z'));
+  filled(p, '#F4FAFF', path('M-22 -4L22 -4C22 10 14 16 9 17L-9 17C-14 16 -22 10 -22 -4Z'), (g) => {
+    line(g, C.blue, 4, path('M-24 1L24 1'));
+    dots(g, C.blue, [[-8, 8.5, 2.6], [0, 9.5, 2.6], [8, 8.5, 2.6]]);
+  });
+});
+const lightning = bit(28, (p) => p.shape('#FFD84A', path('M7 -19L-13 3L-3 3L-8 20L13 -4L3 -4L12 -19Z')));
+const rainDrop = bit(24, (p) => {
+  p.shape('#7CCBF5', path('M0 -17C2 -9 11 -4 11 4C11 11 6 15 0 15C-6 15 -11 11 -11 4C-11 -4 -2 -9 0 -17Z'));
+  p.detail((g) => fill(g, '#E6F8FF', oval(-4.5, 2, 2.6, 4.4, 0.3)));
+});
+const lick = bit(28, (p) => {
+  const shape = path('M-13 5C-15 -7 -5 -13 -6 -25C6 -19 9 -13 10 -8C12 -10 13 -12 13 -15C17 -7 16 11 7 15C2 18 -4 18 -8 15C-11 12 -13 9 -13 5Z');
+  filled(p, '#FF6B3D', shape, (g) => {
+    g.translate(0, 6);
+    g.scale(0.6, 0.6);
+    fill(g, '#FFDD6B', shape);
+  });
+});
+const pearl = bit(24, (p) => {
+  p.shape('#F7FBFF', oval(0, 0, 12.5));
+  p.detail((g) => {
+    line(g, '#F9B4D2', 3, (h) => h.arc(0, 0, 8, 0.4, 2.2));
+    fill(g, '#A9E6DC', oval(-3, -4, 4.4, 3, -0.6));
+  });
+});
+const claw = bit(30, (p) => filled(p, '#F2684A', path('M-20 9C-21 0 -12 -3 -7 -6C-4 -17 9 -21 19 -14C12 -12 7 -9 7 -5C13 -5 18 -7 22 -4C19 8 8 14 -4 12C-10 17 -18 17 -20 9Z'), (g) => {
+  line(g, '#FFB197', 4, path('M-3 -7C0 -13 6 -15 11 -15'));
+  dots(g, '#C6402F', [[-8, 4, 2], [-1, 7, 1.6], [-13, 8, 1.6]]);
+}));
+const soap = bit(22, (p) => {
+  p.shape('#CFF3FF', oval(0, 0, 12));
+  p.detail((g) => {
+    line(g, '#fff', 3.4, (h) => h.arc(0, 0, 7.4, 3.4, 4.7));
+    line(g, '#FFB3D4', 2.6, (h) => h.arc(0, 0, 8, 0.4, 1.7));
+  });
+});
+const lotus = bit(30, (p) => {
+  for (const [a, color] of [[-1.1, C.pink], [1.1, C.pink], [-0.56, '#FF9DBE'], [0.56, '#FF9DBE'], [0, '#FFC6D9']] as const) {
+    p.at(0, 13, a, () => p.shape(color, path('M0 1C-10 -7 -10 -20 0 -29C10 -20 10 -7 0 1Z')));
+  }
+});
+const koi = bit(30, (p) => {
+  p.shape('#FF7A3C', path('M-9 0L-22 -10C-19 -3 -19 3 -22 10Z'));
+  filled(p, '#FFFFFF', path('M-12 0C-6 -12 10 -13 20 0C10 13 -6 12 -12 0Z'), (g) => {
+    fill(g, '#F2506B', oval(-3, -5, 8, 6, 0.3));
+    fill(g, '#F2506B', oval(10, 6, 6, 4.4));
+    fill(g, C.ink, oval(11.5, -2.4, 2, 2.4));
+  });
+});
+const box = bit(30, (p) => {
+  filled(p, '#DDA261', path('M-17 -14L17 -14C19 -14 20 -13 20 -11L20 13C20 15 19 16 17 16L-17 16C-19 16 -20 15 -20 13L-20 -11C-20 -13 -19 -14 -17 -14Z'), (g) => {
+    fill(g, '#BE8147', path('M-22 6L22 2L22 20L-22 20Z'));
+    fill(g, '#FFF0D2', path('M-5 -16L5 -16L5 -2L-5 -2Z'));
+  });
+  p.detail((g) => fill(g, C.red, path('M11 11C5 7 6 2 9 2C10.5 2 11 3 11 4C11 3 11.5 2 13 2C16 2 17 7 11 11Z')));
+});
+const cone = bit(30, (p) => {
+  filled(p, C.orange, path('M-4 -19C-3 -22 3 -22 4 -19L14 12L-14 12Z'), (g) => {
+    fill(g, C.cream, path('M-20 -8L20 -8L20 0L-20 0Z'));
+  });
+  p.shape(C.orange, path('M-19 11C-20 10 20 10 19 11L20 17C20 18 -20 18 -20 17Z'));
+});
+const bean = bit(26, (p) => p.at(0, 0, -0.5, () => filled(p, '#8A5236', oval(0, 0, 16, 11.5), (g) => {
+  line(g, C.ink, 3, path('M-16 2C-8 -5 6 6 16 -2'));
+  fill(g, '#C08A63', oval(-4, -6, 6, 2.4, -0.2));
+})));
+const ice = bit(26, (p) => p.at(0, 0, 0.2, () => filled(p, '#CDF2FF', path('M-10 -14L10 -14C13 -14 14 -13 14 -10L14 10C14 13 13 14 10 14L-10 14C-13 14 -14 13 -14 10L-14 -10C-14 -13 -13 -14 -10 -14Z'), (g) => {
+  fill(g, '#8FD6F2', path('M-16 8C0 12 9 8 10 -16L20 -16L20 20L-16 20Z'));
+  line(g, '#fff', 3.6, path('M-8 -2L-8 -8L-2 -8'));
+})));
+const bamboo = bit(28, (p) => filled(p, '#8FD06A', path('M-22 6C-12 -10 8 -13 23 -7C13 8 -8 13 -22 6Z'), (g) =>
+  line(g, '#3F9A50', 2.6, path('M-19 5C-6 2 8 -3 19 -6M-6 2L-3 -5M4 -1L8 5'))));
+const dragonfly = bit(30, (p) => {
+  for (const [a, k] of [[-0.5, 1], [0.35, 0.86]] as const) for (const s of [-1, 1]) {
+    p.at(0, -5, s > 0 ? a : Math.PI - a, () => p.shape('#D8F6FF', path('M0 0C8 -8 22 -7 23 -1C22 5 8 5 0 0Z'), 3), k);
+  }
+  p.tube('#E8B04A', 6, [[0, -5], [0, 18]], 3);
+  p.shape(C.red, oval(0, -11, 6.5, 5.5), 3);
+  p.detail((g) => dots(g, C.ink, [[-2.8, -12, 1.6], [2.8, -12, 1.6]]));
+});
+const pong = bit(30, (p) => {
+  cloud('#B8D94F', [[-10, 5, 11], [9, 6, 12], [-1, -7, 12]], (g) => line(g, '#E6F59B', 3.4, (h) => h.arc(-1, -7, 7.5, 3.5, 4.9)))(p);
+  p.detail((g) => {
+    line(g, C.ink, 2.6, path('M-9 -4L-5 -1L-9 2M8 -4L4 -1L8 2'));
+    fill(g, C.ink, oval(-0.5, 6, 2.6, 3));
+  });
+});
+const print = bit(28, (p) => {
+  for (const [x, y] of [[-14, -5], [-6, -14], [6, -14], [14, -5]] as const) {
+    p.tube('#7CBF4A', 5.5, [[0, 5], [x, y]], 3);
+    p.shape('#7CBF4A', oval(x, y, 4.6), 3);
+  }
+  p.shape('#7CBF4A', oval(0, 7, 8.5, 7.5), 3);
+});
+
 interface Theme {
   bits: readonly Art[];
   band: string;
@@ -131,20 +234,22 @@ const THEMES: Record<CharId, Theme> = {
   bot: theme('bot', 5, [rice, steamPuff[0]!, twinkles[3]!]),
   ma: theme('ma', 6, [puffs[0]!, puffs[1]!, ghosts[2]!]),
   mi: theme('mi', 7, [coriander, carrot, cucumber]),
-  ngo: theme('ngo', 0, [feather, flower]),
-  coc: theme('coc', 1, [stars[0]!, puffs[0]!]),
-  rong: theme('rong', 2, [twinkles[3]!, stars[1]!]),
-  cua: theme('cua', 3, [puffs[0]!, stars[0]!]),
-  roi: theme('roi', 4, [ribbon[1]!, stars[1]!]),
-  ship: theme('ship', 5, [twinkles[3]!, stars[0]!]),
-  phin: theme('phin', 6, [steamPuff[0]!, twinkles[3]!]),
-  chuon: theme('chuon', 7, [feather, puffs[1]!]),
-  hoang: theme('hoang', 0, [puffs[0]!, flower]),
+  ngo: theme('ngo', 0, [roosterFeather, riceBowl, roosterFeather]),
+  coc: theme('coc', 1, [lightning, rainDrop]),
+  rong: theme('rong', 2, [lick, pearl]),
+  cua: theme('cua', 3, [claw, soap]),
+  roi: theme('roi', 3, [koi, lotus]),
+  ship: theme('ship', 5, [box, cone]),
+  phin: theme('phin', 6, [bean, ice]),
+  chuon: theme('chuon', 7, [dragonfly, bamboo]),
+  hoang: theme('hoang', 2, [pong, print]),
 };
 
 // ---------------------------------------------------------------- lettering
 
 const FONT = '"Coiny", "Arial Rounded MT Bold", sans-serif';
+/** Bursts drawn here; the newer shots bring their own. */
+const EXPLODES = new Set<ShotKind>(['firework', 'mine', 'meteor', 'bigbread']);
 const SHOUTS = { meteor: ['ĐÙNG!', C.orange], bigbread: ['RỘP RỘP!', C.mung] } as const;
 const nameOf = (char: CharId) => CHARS[char].skill.name;
 
@@ -841,7 +946,7 @@ export function createSkillFx(): FxLayer {
   return {
     add(ev, s) {
       for (const e of ev) {
-        if (e.t === 'burst') explode(e);
+        if (e.t === 'burst' && EXPLODES.has(e.kind)) explode(e);
         else if (e.t === 'skill') {
           const c = cheers[nextCheer]!;
           nextCheer = (nextCheer + 1) % CHEERS;

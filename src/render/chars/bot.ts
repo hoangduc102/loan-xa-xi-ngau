@@ -240,10 +240,17 @@ function mouth(g: G, r: Rig): void {
 
 // ---- pot -------------------------------------------------------------------------------------
 
+/** Move numbers, see `Rig.move`. */
+const KNOCK = 0, WHEELS = 1, LID = 2, HISS = 3, LAUNCH = 4, BOIL = 5, LIFT = 6, CRUST = 7, BEAM = 10, WHIRL = 11, JET = 14;
+
 /** How far the lid stands open, in radians. */
 function lidOpen(r: Rig): number {
   const { t, mood } = r;
   const rattle = Math.sin(t * 47) * 0.05;
+  if (r.charge > 0) return 0.12 + r.charge * 0.3 + rattle * (1 + r.charge * 1.6); // pressure builds up
+  if (r.move === CRUST) return r.wind < 0.6 ? 0.06 : r.hit > 0 || r.wind < 1 ? 0.85 + rattle : 0.3; // the crackers come from inside
+  if (r.move === BEAM) return r.wind < 0.7 ? 0.1 + rattle : 0.5 + rattle * 1.8;
+  if (r.move === HISS) return r.hit > 0 ? 0.2 + rattle * 2.4 : 0.08 + rattle;
   if (r.pose === 'upper') return 0.06 + 0.85 * clamp((-r.pf[1] - 30) / 62) + rattle * 0.5;
   if (r.pose === 'rocket') return r.hit > 0 ? 0.42 + rattle * 1.6 : 0.16 + rattle;
   if (mood === 'atk') return (r.hit > 0 ? 0.26 : 0.1) + rattle;
@@ -378,7 +385,8 @@ function limb(p: Pen, x0: number, y0: number, x1: number, y1: number, ex: number
   p.shape(MINT, (g) => g.arc(ex, ey, 5.2, 0, TAU), 3.4);
 }
 
-function paddle(p: Pen): void {
+/** `heap` 0..1: more and more rice piled on for a charged throw. */
+function paddle(p: Pen, heap = 0): void {
   p.tube('#D9925A', 9.5, [[-4, 0], [15, 0]]);
   p.shape(WOOD, (g) => {
     g.moveTo(12, -4);
@@ -386,7 +394,8 @@ function paddle(p: Pen): void {
     g.bezierCurveTo(36, 14, 16, 12, 12, 4);
     g.closePath();
   });
-  p.detail((g) => inked(g, '#fff', 2.4, () => cloudPath(g, 26, -0.5, 6, 0.4)));
+  if (heap > 0.05) p.shape('#fff', (g) => cloudPath(g, 26, -1, 7 + heap * 11, 0.4), 3.4);
+  else p.detail((g) => inked(g, '#fff', 2.4, () => cloudPath(g, 26, -0.5, 6, 0.4)));
 }
 
 function ladle(p: Pen): void {
@@ -469,7 +478,7 @@ function draw(p: Pen, r: Rig): void {
 function robot(p: Pen, r: Rig): void {
   const { t, head, body } = r;
   const wheels = r.pose === 'dash' && r.wind > 0.7;
-  const thrown = r.move === 4 && r.wind >= 1;
+  const thrown = r.move === LAUNCH && r.wind >= 1;
 
   // Hands swing clear of the wide pot. With the hammer the grip must stay on r.pf.
   const wide = (y: number) => 11 + 10 * clamp(1 - Math.abs(y + 56) / 26);
@@ -480,6 +489,7 @@ function robot(p: Pen, r: Rig): void {
   if (!r.armed) {
     // A raised wind-up goes over the lid instead of across the eyes.
     const over = clamp((12 - fx) / 24) * clamp((-fy - 44) / 12);
+    if (r.move === KNOCK) fy = Math.max(fy, -66); // already high in the shared pose
     fx += wide(fy);
     back = clamp((2 - r.pf[0]) / 13) * (1 - over);
     fy += low(fy) - over * 34 + back * 7;
@@ -519,8 +529,16 @@ function robot(p: Pen, r: Rig): void {
   const sx = body[0] + 18;
   const sy = body[1] - 1;
   limb(p, sx, sy, fx, fy, (sx + fx) / 2 + 4 + Math.max(0, -fy - 42) * 0.42, (sy + fy) / 2 + 5);
-  if (!r.armed && !thrown) p.at(fx, fy, aim(-0.72 - flap + back * 3.3, fx - sx, fy - sy), () => paddle(p));
+  if (!r.armed && !thrown) p.at(fx, fy, aim(-0.72 - flap + back * 3.3, fx - sx, fy - sy), () => paddle(p, r.charge), 1 + r.charge * 0.25);
   hand(p, fx, fy);
+  if (r.charge > 0.3) {
+    // Nearly boiling over
+    for (let i = 0; i < 3; i++) {
+      const q = (t * 2.4 + i / 3) % 1;
+      const s = Math.sin(q * Math.PI) * (6 + r.charge * 6);
+      if (s > 3.6) p.shape('#fff', (g) => cloudPath(g, head[0] - 26 + i * 26, head[1] - 34 - q * 26, s, i), 3);
+    }
+  }
 }
 
 // ---- strike effects --------------------------------------------------------------------------
@@ -557,13 +575,37 @@ function swoosh(g: G, x: number, y: number, rad: number, a0: number, a1: number,
   const am = (a0 + a1) / 2;
   const x0 = x + Math.cos(a0) * rad, y0 = y + Math.sin(a0) * rad;
   const x1 = x + Math.cos(a1) * rad, y1 = y + Math.sin(a1) * rad;
-  inked(g, fill, 3.4, () => {
+  inked(g, fill, clamp(thick * 0.42, 1.6, 3.4), () => { // a thin one must not turn into plain ink
     g.arc(x, y, rad, a0, a1);
     g.quadraticCurveTo(
       2 * (x + Math.cos(am) * (rad - thick)) - (x0 + x1) / 2,
       2 * (y + Math.sin(am) * (rad - thick)) - (y0 + y1) / 2, x0, y0);
     g.closePath();
   });
+}
+
+/** One jet of steam hanging down from (x, y0). */
+function jet(g: G, x: number, y0: number, len: number, w: number, lean: number, fill = '#fff'): void {
+  inked(g, fill, 3.6, () => {
+    g.moveTo(x - w * 0.5, y0);
+    g.quadraticCurveTo(x - w * 1.1, y0 + len * 0.5, x + lean, y0 + len);
+    g.quadraticCurveTo(x + w * 1.1, y0 + len * 0.5, x + w * 0.5, y0);
+    g.closePath();
+  });
+}
+
+/** Flash of friction where a wheel meets the ground. */
+function sparks(g: G, x: number, y: number, k: number, f: number): void {
+  for (const [c, w] of [[C.ink, 7.4], [AMBER, 3.6]] as const) {
+    stroke(g, w, c, () => {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.PI + 0.2 + i * 0.4;
+        const d = 10 + k * 16;
+        g.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+        g.lineTo(x + Math.cos(a) * (d + 14 * f), y + Math.sin(a) * (d + 14 * f));
+      }
+    });
+  }
 }
 
 function strike(g: G, r: Rig, h: Hit, m: Move): void {
@@ -573,22 +615,95 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
   const at = first + r.hit * (m.hits[m.hits.length - 1]!.b - first + 1);
   const k = clamp((at - h.a) / (h.b - h.a + 1));
   const e = 1 - (1 - k) * (1 - k);
-  const f = 0.3 + 0.7 * Math.min(1, (1 - k) * 2);
+  const f = 0.5 + 0.5 * Math.min(1, (1 - k) * 2);
+  if (r.move !== LIFT) g.globalAlpha *= clamp((1 - k) * 5, 0.3, 1);
+  g.lineCap = g.lineJoin = 'round';
 
-  switch (m.pose) {
-    case 'rocket': {
+  switch (r.move) {
+    case KNOCK: {
+      // The paddle comes down flat: arc from above, "ting" where it lands.
+      const a = 0.35 + e * 0.35;
+      swoosh(g, h.x - h.r * 1.3, h.y + 8, h.r * 2.05, a - 1.5, a, 15 * f, WOOD);
+      ting(g, h.x + h.r * 0.55, h.y + h.r * 0.6, h.r * 0.66 * f);
+      for (let i = 0; i < 4; i++) {
+        const b = -2.1 + i * 0.62;
+        const d = h.r * (0.55 + 0.75 * e);
+        grain(g, h.x + 12 + Math.cos(b) * d, h.y + 14 + Math.sin(b) * d, b, f);
+      }
+      return;
+    }
+    case WHEELS: {
+      stroke(g, 5, C.ink, () => { g.moveTo(-26, 1); g.lineTo(-52 - e * 42, 1); g.moveTo(-34, -5); g.lineTo(-50 - e * 22, -5); });
+      sparks(g, -14, -4, k, f);
+      const rad = h.r * (0.95 + 0.2 * e);
+      swoosh(g, h.x, h.y, rad, -0.95, 0.75, 11 * f, MINT);
+      swoosh(g, h.x + 10, h.y, rad * 1.15, -0.7, 0.5, 7 * f, AMBER);
+      for (let i = 0; i < 3; i++) steam(g, -34 - e * 26 - i * 9, -14 - i * 14, (12 - i * 2.4) * f, i);
+      return;
+    }
+    case LID: {
+      // The lid pops: a column of steam and a fountain of rice, higher the second time.
+      const up = h.g ? 10 : 0;
+      steam(g, h.x - 3, h.y + 14 - e * 12 - up, (17 + up * 0.4) * f, 0);
+      steam(g, h.x + 14, h.y + 4 - e * 16 - up, 13 * f, 1);
+      steam(g, h.x - 14, h.y - 2 - e * 16 - up, 12 * f, 2);
+      for (let i = 0; i < 5; i++) {
+        const b = -Math.PI / 2 + (i - 2) * 0.46;
+        const d = h.r * (0.6 + 0.5 * e) + up;
+        grain(g, h.x + Math.cos(b) * d, h.y + 6 + Math.sin(b) * d, b, f);
+      }
+      // The rim still rings.
+      for (const s of [-1, 1]) {
+        const x = h.x + s * (30 + e * 8);
+        swoosh(g, x - s * 14, h.y + 34, 20, s > 0 ? -0.8 : Math.PI - 0.8, s > 0 ? 0.8 : Math.PI + 0.8, 6 * f, h.g ? CORAL : MINT);
+      }
+      return;
+    }
+    case HISS: {
+      // Vents to both sides, rolling away along the floor
+      for (const s of [-1, 1]) {
+        g.save();
+        g.scale(s, 1);
+        inked(g, '#fff', 3.4, () => {
+          g.moveTo(18, -22);
+          g.quadraticCurveTo(38 + e * 10, -24, 48 + e * 24, -12);
+          g.quadraticCurveTo(38 + e * 10, -6, 18, -13);
+          g.closePath();
+        });
+        for (let i = 3; i >= 0; i--) {
+          const d = 30 + i * 13 + e * (12 + i * 9);
+          steam(g, d, -10 - (i % 2) * 11 - e * i * 3, (11 + i * 2.6) * (0.55 + 0.45 * f), i + k * 2);
+        }
+        g.restore();
+      }
+      return;
+    }
+    case BOIL: {
+      const last = h.g === 2;
+      if (!last) {
+        // Bubbling over while he pushes
+        for (let i = 0; i < 5; i++) {
+          const q = (k + i * 0.37) % 1;
+          inked(g, i % 2 ? WATER : '#fff', 3, () => g.arc(h.x - 8 + ((i * 17) % 40), h.y + 24 - q * 58, 4 + (i % 3) * 2.4, 0, TAU));
+        }
+        swoosh(g, h.x, h.y, h.r * (0.9 + 0.16 * e), -0.8, 0.7, 9 * f, h.g ? C.orange : AMBER);
+        return;
+      }
+      swoosh(g, h.x - 8, h.y, h.r * (1.1 + 0.25 * e), -1.1, 1, 17 * f, CORAL);
+      swoosh(g, h.x - 8, h.y, h.r * (0.8 + 0.2 * e), -0.9, 0.8, 9 * f, AMBER);
+      ting(g, h.x + h.r * 0.75, h.y - 2, h.r * 0.72 * f, '#fff');
+      for (let i = 0; i < 4; i++) {
+        const b = -1.3 + i * 0.85;
+        steam(g, h.x + Math.cos(b) * h.r * (0.9 + 0.5 * e), h.y + Math.sin(b) * h.r * (0.9 + 0.5 * e), (12 - i) * f, i);
+      }
+      return;
+    }
+    case LIFT: {
       // Two steam jets under the base, breaking into puffs.
       const flick = Math.sin(r.t * 50) * 3;
       for (const s of [-1, 1]) {
-        const x = s * 10;
-        const len = 30 + flick * s;
-        inked(g, '#fff', 3.4, () => {
-          g.moveTo(x - 5, -2);
-          g.quadraticCurveTo(x - 11, len * 0.5, x + s * 3, len);
-          g.quadraticCurveTo(x + 11, len * 0.5, x + 5, -2);
-          g.closePath();
-        });
-        blob(g, '#BDE9F5', x, 7, 3, 8);
+        jet(g, s * 10, -2, 30 + flick * s, 10, s * 3);
+        blob(g, '#BDE9F5', s * 10, 7, 3, 8);
       }
       for (let i = 0; i < 4; i++) {
         const q = (r.t * 3.2 + i / 4) % 1;
@@ -596,67 +711,35 @@ function strike(g: G, r: Rig, h: Hit, m: Move): void {
       }
       return;
     }
-    case 'spin': {
+    case JET: {
+      // Everything he has, straight down, and it is hot.
+      const flick = Math.sin(r.t * 55) * 4;
+      const len = h.y + h.r + 6;
+      jet(g, 0, -6, len + flick, 34 * f, 0, CORAL);
+      jet(g, 0, -6, len * 0.84 - flick, 22 * f, 0, AMBER);
+      jet(g, 0, -6, len * 0.62 + flick, 12 * f, 0);
+      for (const s of [-1, 1]) {
+        steam(g, s * (20 + e * 22), len - 8 - e * 8, 14 * f, s);
+        steam(g, s * (12 + e * 34), len - 22 - e * 14, 9 * f, s + 1);
+        inked(g, WATER, 2.6, () => dropPath(g, s * (24 + e * 26), len - 26 - e * 22, 4.4 * f));
+      }
+      return;
+    }
+    case WHIRL: {
       // Rings of wind across the front of the hips, below the face.
       const a = 1.35 - e * 1.1;
       g.save();
-      g.translate(h.x, h.y + 6);
+      g.translate(h.x, h.y + 8);
       g.scale(1, 0.4);
-      swoosh(g, 0, 0, h.r * 0.98, a, a + 1.75, 18 * f, MINT);
+      swoosh(g, 0, 0, h.r * 0.98, a, a + 1.75, 20 * f, WOOD);
       swoosh(g, 0, 0, h.r * 0.68, a + 0.1, a + 1.6, 13 * f, '#fff');
       g.restore();
-      for (let i = 0; i < 4; i++) {
-        const b = a + (i / 4) * TAU + 0.4;
-        grain(g, h.x + Math.cos(b) * h.r * 0.85, h.y + Math.sin(b) * h.r * 0.45 - e * 10, b, f);
-      }
-      ting(g, h.x + h.r * 0.8, h.y - 12, 13 * f);
-      return;
-    }
-    case 'slam': {
-      if (h.r < 50) {
-        for (const x of [-32, 32]) swoosh(g, x, h.y - 84, 16, Math.PI * 1.15, Math.PI * 1.85, 7, PALE);
-        return;
-      }
-      for (const s of [-1, 1]) {
-        const d = h.r * (0.42 + 0.46 * e);
-        g.save();
-        g.scale(s, 1);
-        swoosh(g, d - 20, 0, 26, -Math.PI * 0.62, 0.12, 12 * f, MINT);
-        steam(g, d - 2, -8, 14 * f, 1);
-        steam(g, d - 22, -5, 10 * f, 2);
-        grain(g, d * 0.86, -26 - e * 24, -0.7, f);
-        grain(g, d * 1.04, -20 - e * 14, 0.5, f);
-        ting(g, d * 0.96, -48 - e * 12, 11 * f);
-        g.restore();
-      }
-      return;
-    }
-    case 'upper': {
-      // The lid pops: a column of steam and a fountain of rice.
-      steam(g, h.x - 3, h.y + 14 - e * 12, 17 * f, 0);
-      steam(g, h.x + 14, h.y + 4 - e * 16, 13 * f, 1);
-      steam(g, h.x - 14, h.y - 2 - e * 16, 12 * f, 2);
       for (let i = 0; i < 5; i++) {
-        const b = -Math.PI / 2 + (i - 2) * 0.46;
-        const d = h.r * (0.6 + 0.5 * e);
-        grain(g, h.x + Math.cos(b) * d, h.y + 6 + Math.sin(b) * d, b, f);
+        const b = a + (i / 5) * TAU + 0.4;
+        grain(g, h.x + Math.cos(b) * h.r * (0.9 + 0.2 * e), h.y + Math.sin(b) * h.r * 0.45 - e * 10, b, f);
       }
-      ting(g, h.x + 24, h.y - 12, 11 * f);
+      ting(g, h.x + h.r * 0.86, h.y - 12, 13 * f);
       return;
-    }
-    default: {
-      // Paddle knock, wheel charge and boiling headbutt
-      const rad = h.r * (0.74 + 0.24 * e);
-      swoosh(g, h.x, h.y, rad, -0.95, 0.85, 12 * f, m.pose === 'headbutt' ? CORAL : MINT);
-      if (m.pose !== 'jab') {
-        for (let i = 0; i < 3; i++) steam(g, -26 - e * 22 - i * 7, -10 - i * 15, (12 - i * 2) * f, i);
-      }
-      ting(g, h.x + rad * 0.45, h.y - 6, h.r * 0.52 * f);
-      for (let i = 0; i < 3; i++) {
-        const b = -1.25 + i * 0.95;
-        const d = h.r * (0.7 + 0.4 * e);
-        grain(g, h.x + Math.cos(b) * d, h.y + Math.sin(b) * d, b + 0.3, f);
-      }
     }
   }
 }

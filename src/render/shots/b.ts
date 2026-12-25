@@ -6,7 +6,7 @@
 
 import { SHOTS } from '../../game/data.ts';
 import type { Shot, ShotKind, State } from '../../game/types.ts';
-import { C, INK_W, STICKER_W, type FxLayer, type Pen } from '../contracts.ts';
+import { C, type FxLayer, type Pen } from '../contracts.ts';
 import { dots, line, oval, put, sprite, type Paint, type Sprite } from '../props.ts';
 import {
   NOISE, bit, clamp01, cloud, dust, fill, filled, outBack, outCubic, path, rice, slipper, stamp, star, steamPuff, type Art,
@@ -58,14 +58,6 @@ const cheeks = (g: G, x: number, y: number, gap: number, r: number, color = '#FF
 };
 const smile = (g: G, x: number, y: number, r: number, w: number): void =>
   line(g, C.ink, w, (h) => h.arc(x, y, r, 0.25, Math.PI - 0.25));
-
-const ring = (r1: number, r2: number): Path => (g) => {
-  g.arc(0, 0, r1, 0, TAU);
-  g.closePath();
-  g.moveTo(r2, 0);
-  g.arc(0, 0, r2, 0, TAU, true);
-  g.closePath();
-};
 
 // ---------------------------------------------------------------- lettering
 
@@ -155,7 +147,7 @@ const coffeeDrop = drop(COFFEE, '#E9BE92');
 
 // ---------------------------------------------------------------- dummy
 
-const HAIR = '#5E3A66';
+const HAIR = '#5F3F7C';
 
 const dummyArt = (wood: string, low: string): Art => sprite(-52, -104, 52, 14, (p) => {
   p.shape(low, path('M-22 -6C-22 -9 22 -9 22 -6L27 1C28 5 -28 5 -27 1Z'));
@@ -193,7 +185,7 @@ const dummyArt = (wood: string, low: string): Art => sprite(-52, -104, 52, 14, (
     line(g, C.ink, 2, path('M0 -51L0 -47.500'));
   });
 }, { ink: 3.8, border: 11 });
-const dummy = dummyArt('#F2C089', '#D3955E');
+const dummy = dummyArt('#F3BE86', '#D08A4E');
 const dummyHot = dummyArt('#FF9F7A', '#E8604F');
 
 const fuseSpark = [star(8, 13, 6, 1.5), star(8, 13, 6, 1.5, -1.2)].map((shape, i) => bit(22, (p) => {
@@ -296,7 +288,7 @@ function drawString(g: G, o: Shot, s: State): void {
   const ex = o.x - dir * 22;
   const ey = o.y - 6;
   const wave = 15 * (1 - clamp01(o.age / 40)) + 3;
-  const n = 14;
+  const n = 24;
   g.lineCap = g.lineJoin = 'round';
   g.beginPath();
   for (let i = 0; i <= n; i++) {
@@ -404,8 +396,11 @@ const coffeePuddle = sprite(-72, -26, 72, 26, (p) => {
   p.shape(COFFEE, oval(65, -4, 4, 3), 3);
 }, { ink: 3.8, border: 11 });
 
+/** A wavy line climbing from (0, 0), for steam and stench. */
+const wavy = (tall: number, wide: number): [number, number][] =>
+  Array.from({ length: 13 }, (_, i) => [Math.sin((i / 12) * TAU * 0.9) * wide * (0.6 + i / 30), (-tall * i) / 12]);
 const wisp = sprite(-18, -40, 18, 8, (p) => {
-  p.tube('#FFFFFF', 9, [[0, 0], [-9, -9], [0, -16], [8, -23], [1, -31]], 5);
+  p.tube('#FFFFFF', 9.5, wavy(31, -7), 4);
 }, { border: 9, res: 1.6 });
 
 function drawPuddle(g: G, o: Shot): void {
@@ -461,7 +456,7 @@ const toothpick = sprite(-46, -18, 44, 18, (p) => {
     line(g, '#FFF6D2', 2.2, path('M-28 -2L16 -2'));
     fill(g, C.pandan, path('M-15 -7L-6 -7L-6 7L-15 7Z'));
     fill(g, C.leaf, path('M-12 -7L-9.500 -7L-9.500 7L-12 7Z'));
-    fill(g, C.red, path('M22 -7L40 -7L40 7L22 7Z'));
+    fill(g, '#FFF6D2', path('M24 -7L40 -7L40 7L24 7Z'));
   }, 3.4);
 }, { ink: 3.4, border: 9, res: 2 });
 
@@ -482,17 +477,18 @@ function drawDart(g: G, o: Shot): void {
 
 /** A stack of spinning rings from the floor up. Writes nothing but paths, so the caller chooses colours. */
 function funnel(
-  g: G, x: number, floor: number, h: number, wide: number, foot: number, n: number, spin: number, sway: number,
+  g: G, x: number, floor: number, h: number, wide: number, foot: number, n: number, spin: number, sway: number, flare: number,
   colors: readonly string[], lite: string, ink: number, border: number,
 ): void {
   g.lineJoin = g.lineCap = 'round';
   const at = (i: number) => {
     const v = i / (n - 1);
+    const thick = (h / n) * (0.85 + 0.35 * v);
     return {
-      x: x + Math.sin(spin * 0.35 + v * 4.2) * sway * (0.25 + 0.75 * v),
-      y: floor - (h * (i + 0.5)) / n,
-      w: lerp(foot, wide, v ** 1.25) * (1 + 0.06 * Math.sin(spin * 0.8 + i * 1.9)),
-      h: (h / n) * (0.72 + 0.24 * v),
+      x: x + Math.sin(spin * 0.35 + v * 4.2) * sway * (1.1 - 0.6 * v),
+      y: floor + 3 - thick - v * (h - thick * 2),
+      w: lerp(foot, wide, v ** flare) * (1 + 0.06 * Math.sin(spin * 0.8 + i * 1.9)),
+      h: thick,
     };
   };
   g.beginPath();
@@ -501,28 +497,32 @@ function funnel(
     g.moveTo(b.x + b.w, b.y);
     g.ellipse(b.x, b.y, b.w, b.h, 0, 0, TAU);
   }
-  g.strokeStyle = C.cream;
-  g.lineWidth = (ink + border) * 2;
-  g.stroke();
+  for (const [color, w] of [[C.cream, ink + border], [C.ink, ink]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = w * 2;
+    g.stroke();
+  }
+  // One silhouette: closed rings would make a caterpillar of it.
   for (let i = 0; i < n; i++) {
     const b = at(i);
-    const tilt = Math.sin(spin * 0.5 + i) * 0.05;
-    g.beginPath();
-    g.ellipse(b.x, b.y, b.w, b.h, tilt, 0, TAU);
-    g.strokeStyle = C.ink;
-    g.lineWidth = ink * 2;
-    g.stroke();
     g.fillStyle = colors[i % colors.length]!;
-    g.fill();
-    // Streaks racing across the front, right to left.
-    g.strokeStyle = lite;
-    g.lineWidth = b.h * 0.34;
     g.beginPath();
-    for (let j = 0; j < 2; j++) {
-      const a = 0.25 + frac(spin * 0.11 + i * 0.37 + j * 0.5) * 2.3;
-      g.moveTo(b.x + Math.cos(a) * b.w * 0.8, b.y + Math.sin(a) * b.h * 0.5);
-      g.ellipse(b.x, b.y, b.w * 0.8, b.h * 0.5, 0, a, a + 0.5);
+    g.ellipse(b.x, b.y, b.w, b.h, 0, 0, TAU);
+    g.fill();
+  }
+  for (const pass of [0, 1]) {
+    // Dark and light arcs racing across the front, some of them whipping out past the edge.
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const b = at(i);
+      const a = frac(spin * 0.13 + i * 0.41 + pass * 0.45) * 3.4 - 0.5;
+      const w = b.w * (pass ? 0.84 : i % 3 ? 0.98 : 1.22);
+      const y = b.y + b.h * (pass ? -0.1 : 0.35);
+      g.moveTo(b.x + Math.cos(a) * w, y + Math.sin(a) * b.h * 0.55);
+      g.ellipse(b.x, y, w, b.h * 0.55, 0, a, a + (pass ? 0.8 : 1.5));
     }
+    g.strokeStyle = pass ? lite : C.ink;
+    g.lineWidth = pass ? ink * 1.7 : ink * 1.15;
     g.stroke();
   }
   // Looking into the open top.
@@ -577,7 +577,7 @@ function drawTwister(g: G, o: Shot): void {
     const a = o.age * 0.23 + i * Math.PI;
     if (Math.sin(a) < 0) put(g, leafBit[i]!(), o.x + Math.cos(a) * 46, floor - (50 + i * 56) * k, a * 2, k * 0.8);
   }
-  funnel(g, o.x, floor, hh * 2 * k, hw * k, 12 * k, 7, o.age * 0.6, 7, ['#8FE3DC', '#B5F0E6'], '#F4FFFB', 3, 5);
+  funnel(g, o.x, floor, hh * 2 * k, hw * 1.12 * k, 9 * k, 9, o.age * 0.6, 9, 1.5, ['#8FE3DC', '#B5F0E6'], '#F4FFFB', 3, 5);
   const v = 0.66;
   put(g, windFace(), o.x + Math.sin(o.age * 0.21 + v * 4.2) * 6, floor - hh * 2 * v * k, Math.sin(o.age * 0.3) * 0.12, k * o.dir, k);
   for (let i = 0; i < 2; i++) {
@@ -673,14 +673,14 @@ const housefly = [1, 0.45].map((up) => bit(17, (p) => {
 }, 2.8, 5, 2));
 
 const stinkLine = sprite(-14, -40, 14, 8, (p) => {
-  p.tube(GAS_LOW, 7, [[0, 0], [-6, -8], [0, -15], [6, -22], [0, -30]], 5);
+  p.tube(GAS, 9, wavy(30, -5), 3.6);
 }, { border: 7, res: 1.6 });
 
 const stinkCloud = sprite(-74, -68, 74, 66, cloud(GAS, [
   [0, -26, 27], [-30, -12, 24], [30, -14, 23], [-38, 14, 17], [37, 13, 19], [-15, 23, 25], [17, 24, 24], [0, 2, 34],
 ], (g) => {
-  fill(g, GAS_LOW, path('M-60 18C-40 30 -20 24 -4 34C14 26 40 30 58 14L58 60L-60 60Z'));
-  dots(g, GAS, [[-38, 14, 14], [37, 13, 16], [-15, 18, 23], [17, 18, 22]]);
+  dots(g, GAS_LOW, [[-38, 14, 15], [37, 13, 17], [-15, 23, 23], [17, 24, 22]]);
+  dots(g, GAS, [[-35, 6, 15], [34, 5, 17], [-15, 14, 23], [17, 15, 22], [0, 0, 30]]);
   line(g, GAS_LITE, 5, (h) => {
     h.arc(0, -26, 19, 3.7, 5.2);
     h.moveTo(-46, -18);
@@ -720,14 +720,14 @@ function drawStink(g: G, o: Shot): void {
 
 // ---------------------------------------------------------------- tail
 
-const SKIN = '#86C94F';
-const SKIN_LOW = '#569C43';
+const SKIN = '#7ADB3C';
+const SKIN_LOW = '#4DB235';
 
 /** The end that used to be attached, with first aid and a will of its own. */
 const stump = sprite(-26, -26, 28, 26, (p) => {
   p.shape(SKIN, oval(-3, 0, 14, 13.5));
   p.shape('#FFF6EC', path('M-1 -14C8 -14 14 -7 14 0C14 7 8 14 -1 14C3 6 3 -6 -1 -14Z'), 3);
-  p.detail((g) => line(g, '#FF9DB4', 3.4, path('M5 0L11 0M8 -3L8 3')));
+  p.detail((g) => line(g, '#FF7DA8', 4, path('M4.5 1L12 1M8.2 -3L8.2 5')));
   p.at(-3, -12, 0, () => {
     for (const s of [-1, 1]) {
       p.shape('#fff', oval(s * 6.4 + 2, -2, 6.2, 6.8), 3);
@@ -749,8 +749,8 @@ function drawTail(g: G, o: Shot): void {
   for (let i = 0; i <= TAIL_N; i++) {
     const v = i / TAIL_N;
     // Thick end in front; the tip curls up and whips from side to side.
-    tailX[i] = o.x + d * k * (15 - 58 * v + 10 * v * v + Math.sin(beat * 0.5 - v * 3) * 5 * v);
-    tailY[i] = o.y + k * (9 - 34 * v * v * (0.75 + 0.25 * Math.sin(beat)) + Math.sin(beat - v * 5.2) * 9 * (0.15 + v) - hop * 12 * v);
+    tailX[i] = o.x + d * k * (17 - 66 * v + 8 * v * v + Math.sin(beat * 0.5 - v * 3) * 5 * v);
+    tailY[i] = o.y + k * (9 - 42 * v * v * (0.75 + 0.25 * Math.sin(beat)) + Math.sin(beat - v * 5.2) * 9 * (0.15 + v) - hop * 12 * v);
   }
   const edge = (i: number, s: number): void => {
     const a = Math.max(0, i - 1);
@@ -863,12 +863,14 @@ const friedFish = sprite(-44, -26, 44, 26, (p) => {
   p.detail((g) => line(g, C.ink, 2.8, path('M23 -6L29 -1M29 -6L23 -1')));
 }, { ink: 3.6, border: 10, res: 1.6 });
 
-/** A thick bow with its belly towards d, tapering to nothing at both ends. */
-function bow(g: G, x: number, y: number, d: number, h: number, belly: number, thick: number): void {
+/** A fat crescent whose front reaches x and whose tips trail 96 behind it. */
+function crescent(g: G, x: number, y: number, d: number, h: number, thick: number): void {
+  const c = x - d * 96;
   g.beginPath();
-  g.moveTo(x - d * belly, y - h);
-  g.bezierCurveTo(x + d * belly * 0.62, y - h * 0.52, x + d * belly * 0.62, y + h * 0.52, x - d * belly, y + h);
-  g.bezierCurveTo(x + d * (belly * 0.62 - thick * 1.35), y + h * 0.5, x + d * (belly * 0.62 - thick * 1.35), y - h * 0.5, x - d * belly, y - h);
+  g.ellipse(c, y, 96, h, 0, d > 0 ? -Math.PI / 2 : Math.PI * 1.5, d > 0 ? Math.PI / 2 : Math.PI / 2, d < 0);
+  g.quadraticCurveTo(c + d * 6, y + h * 0.98, c + d * 4, y + h * 0.9);
+  g.ellipse(c, y, 96 - thick, h * 0.86, 0, Math.PI / 2, d > 0 ? -Math.PI / 2 : Math.PI * 1.5, d > 0);
+  g.quadraticCurveTo(c + d * 6, y - h * 0.98, c, y - h);
   g.closePath();
 }
 
@@ -882,16 +884,15 @@ function drawShout(g: G, o: Shot): void {
   const pulse = o.age * 0.55;
   // The echo first, the loudest wave last.
   for (let j = 3; j >= 0; j--) {
-    const h = hh * k * (1.02 - j * 0.13) + Math.sin(pulse - j * 1.3) * 7;
-    const x = o.x + d * (hw * 0.42 - j * 33 + Math.sin(pulse - j * 1.1) * 4);
-    bow(g, x, o.y, d, h, 46 - j * 4, 27 - j * 4.5);
-    stamp(g, VOICE[j]!, 4.5 - j * 0.5, 6 - j);
+    const h = hh * k * (1 - j * 0.11) + Math.sin(pulse - j * 1.3) * 7;
+    crescent(g, o.x + d * (hw - j * 33 + Math.sin(pulse - j * 1.1) * 4), o.y, d, h, 42 - j * 5);
+    stamp(g, VOICE[j]!, 4.6 - j * 0.4, 7 - j);
   }
   // A bright line along the front.
   g.beginPath();
-  g.arc(o.x + d * (hw - 176), o.y, 172, d > 0 ? -0.55 : Math.PI - 0.55, d > 0 ? 0.35 : Math.PI + 0.35);
+  g.ellipse(o.x + d * (hw - 96), o.y, 84, hh * k * 0.9, 0, d > 0 ? -0.95 : Math.PI + 0.95, d > 0 ? 0.1 : Math.PI - 0.1, d < 0);
   g.strokeStyle = '#FFB3C0';
-  g.lineWidth = 6;
+  g.lineWidth = 7;
   g.stroke();
   const throb = 1 + 0.07 * Math.sin(o.age * 0.9);
   put(g, SHOUT[0]!(), o.x - d * 5, o.y - 116 * k, -0.08 + Math.sin(pulse) * 0.06, k * throb);
@@ -904,8 +905,8 @@ function drawShout(g: G, o: Shot): void {
 
 // ---------------------------------------------------------------- megaclaw
 
-const SHELL = '#F2683F';
-const SHELL_LOW = '#CB4630';
+const SHELL = '#F56F3D';
+const SHELL_LOW = '#D2502F';
 const SHELL_LITE = '#FFB083';
 
 /** Right half of the pincer; its hinge is at (0, 0) and it points up. */
@@ -956,7 +957,7 @@ const rubble = [
 /** Top of the solid ground under a point, or null over a gap. */
 const floorBelow = (s: State, x: number, y: number): number | null => {
   let top = Infinity;
-  for (const p of s.plats) if (p.h > 0 && x > p.x0 && x < p.x1 && p.y >= y - 30 && p.y < top) top = p.y;
+  for (const p of s.plats) if (p.h > 0 && x >= p.x0 && x <= p.x1 && p.y >= y - 30 && p.y < top) top = p.y;
   return top === Infinity ? null : top;
 };
 
@@ -965,12 +966,11 @@ function drawMegaclaw(g: G, o: Shot, s: State): void {
   const [hw, hh] = spec.box!;
   const arm = spec.arm!;
   const ground = floorBelow(s, o.x, o.y);
-  const floor = ground ?? 760;
   const k = clamp01(o.age / arm);
   const rise = outCubic(clamp01((o.age - 12) / 19));
   const down = clamp01((o.age - spec.life + 8) / 9) ** 2;
-  const deep = floor - o.y + 210;
-  const y = o.y + deep * (1 - rise + down);
+  // It comes up in front of the island, out of the water, so its face stays in view.
+  const y = o.y + 620 * (1 - rise + down);
   const shut = clamp01((o.age - arm + 2) / 4);
   const crunch = o.age >= arm && o.age < arm + 9 ? Math.sin((o.age - arm) * 2.4) * 3 * (1 - (o.age - arm) / 9) : 0;
 
@@ -981,7 +981,7 @@ function drawMegaclaw(g: G, o: Shot, s: State): void {
     for (let i = 0; i < 20; i++) {
       const a = (i / 20) * TAU;
       const q = i & 1 ? 0.7 : 0.95 + 0.15 * noise(i + 3);
-      const [px, py] = [o.x + Math.cos(a) * wide * q, floor + 5 + Math.sin(a) * 19 * q * clamp01(k * 2)];
+      const [px, py] = [o.x + Math.cos(a) * wide * q, ground + 5 + Math.sin(a) * 19 * q * clamp01(k * 2)];
       if (i) g.lineTo(px, py);
       else g.moveTo(px, py);
     }
@@ -1009,26 +1009,19 @@ function drawMegaclaw(g: G, o: Shot, s: State): void {
     g.setLineDash([]);
   }
   if (rise > 0) {
-    g.save();
-    if (ground !== null) {
-      g.beginPath();
-      g.rect(o.x - 260, o.y - 700, 520, floor + 8 - (o.y - 700));
-      g.clip();
-    }
     const x = o.x + crunch;
-    for (let v = y + 132; v < floor + 20; v += 82) put(g, clawArm(), x + Math.sin(v * 0.01 + o.age * 0.1) * 5, v, 0, 1);
+    for (let v = y + 132; v < 720; v += 82) put(g, clawArm(), x + Math.sin(v * 0.01 + o.age * 0.1) * 5, v, 0, 1);
     const gape = o.age < arm ? 0.62 + 0.08 * Math.sin(o.age * 0.5) : 0;
     const open = lerp(gape + 0.06, 0, outBack(shut));
     put(g, pincer(), x + 44, y + 70, open, 1);
     put(g, pincer(), x - 44, y + 70, -open, -1, 1);
     put(g, clawPalm(), x, y + 104, 0, 1 + (shut === 1 && o.age < arm + 6 ? 0.06 : 0), 1);
-    g.restore();
   }
   if (ground !== null) {
     for (let i = 0; i < 6; i++) {
       const v = frac(o.age * 0.06 + noise(i + 11));
       const side = i & 1 ? 1 : -1;
-      put(g, rubble[i & 1]!(), o.x + side * (78 + noise(i) * 44) * clamp01(k * 2), floor - 2 - Math.sin(v * Math.PI) * 22 * k * (1 - down), v * 3 + i, (0.6 + 0.5 * noise(i + 30)) * clamp01(k * 3) * (1 - down) + 0.01);
+      put(g, rubble[i & 1]!(), o.x + side * (78 + noise(i) * 44) * clamp01(k * 2), ground - 2 - Math.sin(v * Math.PI) * 22 * k * (1 - down), v * 3 + i, (0.6 + 0.5 * noise(i + 30)) * clamp01(k * 3) * (1 - down) + 0.01);
     }
   }
 }
@@ -1095,7 +1088,7 @@ function drawCarp(g: G, o: Shot): void {
   const spec = SHOTS.carp;
   const d = o.vx < 0 ? -1 : 1;
   const which = o.n % 8 === 7 ? 3 : o.n % 3;
-  const size = which === 3 ? 1.02 : 0.86;
+  const size = which === 3 ? 1.1 : 0.94;
   // A rope of water along the way it came. The path is a parabola, so it can be worked out backwards.
   const n = jetX.length - 1;
   const long = Math.min(o.age, 17);
@@ -1408,7 +1401,7 @@ function drawFlood(g: G, o: Shot): void {
     put(g, coffeeDrop(), o.x + d * (hw - 34 + v * 60), o.y - 84 - Math.sin(v * Math.PI) * (26 + 20 * noise(i)) + v * 60, d * (v * 2.6 - 0.6), 0.6 + 0.7 * noise(i + 8));
   }
   put(g, screamer(), o.x - d * (128 + heave * 6), floor - 62 - Math.abs(Math.sin(o.age * 0.17)) * 26, o.age * 0.11 * d, 0.95);
-  put(g, coffeeWave[(o.age >> 3) & 1]!(), o.x, floor - 64 + 64 * (1 - 1), d * heave * 0.012, d * (1 + heave * 0.012), 1 - heave * 0.03);
+  put(g, coffeeWave[(o.age >> 3) & 1]!(), o.x, floor - 64, d * heave * 0.012, d * (1 + heave * 0.012), 1 - heave * 0.03);
   put(g, surfer(), o.x - d * (26 - Math.sin(o.age * 0.13) * 16), o.y - 74 + heave * 6, d * (-0.34 + heave * 0.1), d * 1.08, 1.08);
   // Froth boiling along the floor.
   for (let i = 0; i < 8; i++) {
@@ -1515,13 +1508,13 @@ function drawStorm(g: G, o: Shot): void {
       const a = o.age * it.speed * 1.25 + it.from;
       const depth = Math.sin(a);
       if (depth >= 0 !== front) continue;
-      const w = lerp(34, hw + 26, it.at ** 1.1) * k;
+      const w = lerp(40, hw + 30, it.at) * k;
       const size = it.k * (0.84 + 0.24 * depth) * k;
       put(g, it.art(), o.x + Math.cos(a) * w, floor - tall * it.at + depth * 12 + Math.sin(a * 2) * 6, Math.sin(o.age * 0.1 + it.from) * it.tumble * 0.6 + (it.tumble >= 1 ? a * it.tumble : 0), size);
     }
   };
   lug(false);
-  funnel(g, o.x, floor, tall, hw * k, 22 * k, 11, o.age * 0.62, 13, ['#B49BE6', '#CDB9F2', '#9FD6EE'], '#F3EDFF', 4.5, 7);
+  funnel(g, o.x, floor, tall, hw * 1.04 * k, 30 * k, 14, o.age * 0.62, 15, 1.05, ['#B49BE6', '#CDB9F2', '#9FD6EE'], '#F3EDFF', 4.5, 7);
   // Loose strands of wind around the outside.
   g.lineCap = 'round';
   for (let i = 0; i < 5; i++) {
@@ -1590,13 +1583,11 @@ function gasPath(g: G, x: number, y: number, rx: number, ry: number, floor: numb
   g.beginPath();
   g.moveTo(px(a0, 0.95), py(a0, 0.95));
   for (let i = 0; i < n; i++) {
-    const a = a0 + ((i + 0.5) / n) * span;
     const b = a0 + ((i + 1) / n) * span;
     const c = a0 + (i / n) * span;
     const q = 1 + fat * (0.1 + 0.045 * Math.sin(age * 0.15 + i * 2.1) + 0.05 * noise(i));
     const step = span / n;
     g.bezierCurveTo(px(c + step * 0.05, q), py(c + step * 0.05, q), px(b - step * 0.05, q), py(b - step * 0.05, q), px(b, 0.95), py(b, 0.95));
-    void a;
   }
   g.closePath();
 }
@@ -1635,8 +1626,8 @@ function drawStinkbomb(g: G, o: Shot, s: State): void {
   g.fillStyle = flash ? '#FFFFE0' : '#DFF28E';
   g.fill();
   g.globalAlpha = 1;
-  const up = floor === null ? 0 : ry * 0.5;
-  put(g, gasFace(), o.x + Math.sin(o.age * 0.05) * 14, y - up, Math.sin(o.age * 0.07) * 0.06, grow * (1 + late * 0.16), grow * (1 + late * 0.16 + throb * 2));
+  const up = floor === null ? 0 : ry * 0.51;
+  put(g, gasFace(), o.x + Math.sin(o.age * 0.05) * 14, y - up, Math.sin(o.age * 0.07) * 0.06, k * (0.92 + late * 0.1), k * (0.92 + late * 0.1 + throb));
   // Bubbles rising through it, each with its own opinion.
   for (let i = 0; i < 13; i++) {
     const v = frac(o.age * (0.006 + 0.005 * noise(i + 50)) * (1 + late * 0.6) + noise(i));
@@ -1718,7 +1709,7 @@ const crown = sprite(-76, -66, 76, 22, (p) => {
   });
 }, { ink: 4, border: 12, res: 1.3 });
 
-const NAMES = { dummy: word('BÙM!', C.orange, 74), parcel: word('HOÀN HÀNG!', C.mung, 50), stinkbomb: word('THÚI QUÁ!', '#D8F07C', 120, 1.1), megaclaw: word('KẸP!', C.orange, 62) };
+const NAMES = { dummy: word('BÙM!', C.orange, 74), parcel: word('HOÀN HÀNG!', C.mung, 50), stinkbomb: word('THÚI QUÁ!', '#D8F07C', 84), megaclaw: word('KẸP!', C.orange, 62) };
 
 /** Slime on the screen itself. */
 const lensSplat = [
@@ -1835,15 +1826,17 @@ export function createShotFxB(): FxLayer {
     }
   };
 
+  const up0 = -Math.PI; // the upper half: from left over the top to right
+  const up1 = 0;
+
   /** A shot hit something and is gone. */
   const splash = (t: Track) => {
-    const up = -Math.PI;
     if (t.kind === 'icecube') {
       spray(iceShard, 7, t.x, t.y, 0, TAU, 3, 9, 1, 34, 0.4, 8);
       spray([frost], 4, t.x, t.y, 0, TAU, 1, 4, 0.9, 34, 0.02, 14);
-    } else if (t.kind === 'dart') spray(splinter, 3, t.x, t.y, up, 0, 3, 7, 0.6, 26, 0.4);
-    else if (t.kind === 'spit') spray([slimeDrop], 11, t.x, t.y, up - 0.4, 0.4, 3, 10, 1, 34, 0.42, 8);
-    else if (t.kind === 'booger') spray([slimeDrop], 5, t.x, t.y, up, 0, 2, 7, 0.7, 28, 0.4);
+    } else if (t.kind === 'dart') spray(splinter, 3, t.x, t.y, up0, up1, 3, 7, 0.6, 26, 0.4);
+    else if (t.kind === 'spit') spray([slimeDrop], 11, t.x, t.y, up0 - 0.4, up1 + 0.4, 3, 10, 1, 34, 0.42, 8);
+    else if (t.kind === 'booger') spray([slimeDrop], 5, t.x, t.y, up0, up1, 2, 7, 0.7, 28, 0.4);
     else if (t.kind === 'string') spray([redRag], 3, t.x, t.y, 0, TAU, 2, 5, 0.6, 26, 0.3);
     else if (t.kind === 'minifly') spray(splinter, 3, t.x, t.y, 0, TAU, 2, 6, 0.55, 26, 0.3);
   };
@@ -1896,8 +1889,6 @@ export function createShotFxB(): FxLayer {
         break;
     }
   };
-  const up0 = -Math.PI;
-  const up1 = 0;
 
   const drawBlast = (g: G, b: Blast) => {
     const a = b.age;
@@ -1906,7 +1897,7 @@ export function createShotFxB(): FxLayer {
     if (b.kind === 'crown') {
       const v = a / b.life;
       const h = Math.sin(Math.min(1, v * 1.15 + 0.12) * Math.PI);
-      if (h > 0.02) put(g, crown(), x, y, 0, 0.7 + 0.6 * outCubic(v), h * 1.25);
+      if (h > 0.14) put(g, crown(), x, y, 0, 0.7 + 0.6 * outCubic(v), h * 1.25);
       return;
     }
     const say = a < 9 ? outBack((a + 1) / 10) : 1 - clamp01((a - b.life + 11) / 10) ** 2;
@@ -1918,7 +1909,7 @@ export function createShotFxB(): FxLayer {
         boom(g, x, y, 9, r * (0.5 + 0.6 * outCubic(v)), r * 0.42 * (1 - v), b.turn);
         stamp(g, C.mung, 4 * (1 - v) + 1, 6 * (1 - v));
       }
-      if (say > 0.02) put(g, NAMES.megaclaw(), x, y - 44 - Math.min(18, a), -0.1 + shake, say);
+      if (say > 0.02) put(g, NAMES.megaclaw(), x, y - 88 - Math.min(18, a), -0.1 + shake, say);
       return;
     }
     if (b.kind === 'stinkbomb') return drawToxic(g, b, say, shake);
