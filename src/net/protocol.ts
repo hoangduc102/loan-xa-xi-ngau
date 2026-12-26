@@ -9,18 +9,18 @@ import { CHAR_IDS } from '../game/data.ts';
 import { MAPS, YARD } from '../game/maps.ts';
 import { INPUT_MASK, type CharId, type Rules, type Slot, type State } from '../game/types.ts';
 import { tidy, type Yard } from '../game/yard.ts';
-import { MODES, readOptions, type Mode, type Options } from './types.ts';
+import { MODES, readOptions, type Chosen, type Mode, type Options } from './types.ts';
 
 declare const __BUILD__: string;
 /** Changes whenever the rules change: two different builds cannot play the same match. */
 export const BUILD = typeof __BUILD__ === 'undefined' ? 'dev' : __BUILD__;
 
-export interface WireSeat { human: boolean; name: string; char: CharId; hat: number; host: boolean; online: boolean }
-export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; hats: number[]; seed: number; map: number; yard: Yard | null; rules: Rules }
+export interface WireSeat { human: boolean; name: string; char: Chosen; hat: number; host: boolean; online: boolean }
+export interface WireSetup { slots: Slot[]; names: string[]; humans: boolean[]; hats: number[]; masks: boolean[]; seed: number; map: number; yard: Yard | null; rules: Rules }
 
 export type ToHost =
-  | { t: 'hi'; v: string; id: string; name: string; char: CharId; hat: number }
-  | { t: 'me'; name: string; char: CharId; hat: number }
+  | { t: 'hi'; v: string; id: string; name: string; char: Chosen; hat: number }
+  | { t: 'me'; name: string; char: Chosen; hat: number }
   | { t: 'sit'; seat: number }
   | { t: 'sync' } // lost the thread: send the whole state
   | { t: 'bye' };
@@ -46,6 +46,7 @@ export function cleanName(v: unknown): string {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const isChar = (v: unknown): v is CharId => CHAR_IDS.includes(v as CharId);
+const isChosen = (v: unknown): v is Chosen => v === null || isChar(v);
 /** Accessories are only pictures: anything unknown simply is not drawn. */
 const hatOf = (v: unknown): number => (isInt(v, 0, 255) ? v : 0);
 
@@ -53,9 +54,9 @@ export function readToHost(v: unknown): ToHost | null {
   if (!isObject(v)) return null;
   switch (v['t']) {
     case 'hi':
-      if (!isChar(v['char']) || typeof v['id'] !== 'string' || !/^[\w-]{8,40}$/.test(v['id'])) return null;
+      if (!isChosen(v['char']) || typeof v['id'] !== 'string' || !/^[\w-]{8,40}$/.test(v['id'])) return null;
       return { t: 'hi', v: String(v['v']).slice(0, 40), id: v['id'], name: cleanName(v['name']), char: v['char'], hat: hatOf(v['hat']) };
-    case 'me': return isChar(v['char']) ? { t: 'me', name: cleanName(v['name']), char: v['char'], hat: hatOf(v['hat']) } : null;
+    case 'me': return isChosen(v['char']) ? { t: 'me', name: cleanName(v['name']), char: v['char'], hat: hatOf(v['hat']) } : null;
     case 'sit': return isInt(v['seat'], 0, 3) ? { t: 'sit', seat: v['seat'] } : null;
     case 'sync': return { t: 'sync' };
     case 'bye': return { t: 'bye' };
@@ -81,6 +82,7 @@ function readSetup(v: unknown): WireSetup | null {
     names: slots.map((_, i) => cleanName((v['names'] as unknown[])[i])),
     humans: slots.map((_, i) => (v['humans'] as unknown[])[i] === true),
     hats: slots.map((_, i) => hatOf(Array.isArray(v['hats']) ? (v['hats'] as unknown[])[i] : 0)),
+    masks: slots.map((_, i) => Array.isArray(v['masks']) && (v['masks'] as unknown[])[i] === true),
     rules: { lives: r['lives'], crates: r['crates'], events: r['events'] === true, endless: false },
   };
 }
@@ -92,7 +94,7 @@ export function readToGuest(v: unknown): ToGuest | null {
       if (!MODES.includes(v['mode'] as Mode) || !isInt(v['level'], 0, 2) || !Array.isArray(v['seats']) || !isInt(v['you'], -1, 3)) return null;
       const seats: WireSeat[] = [];
       for (const s of (v['seats'] as unknown[]).slice(0, 4)) {
-        if (!isObject(s) || !isChar(s['char'])) return null;
+        if (!isObject(s) || !isChosen(s['char'])) return null;
         seats.push({ human: s['human'] === true, name: cleanName(s['name']), char: s['char'], hat: hatOf(s['hat']), host: s['host'] === true, online: s['online'] === true });
       }
       return { t: 'room', mode: v['mode'] as Mode, level: v['level'] as Level, options: readOptions(v['options']), seats, you: v['you'], playing: v['playing'] === true };

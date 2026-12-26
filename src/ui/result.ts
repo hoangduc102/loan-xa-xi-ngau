@@ -7,9 +7,10 @@ import { HATS } from '../render/hats.ts';
 import type { Choice } from './choice.ts';
 import { best, TRIES, untilNext } from '../daily.ts';
 import { createSignature, dare, throwRow, type DayResult } from './daily.ts';
-import { h, LEVELS, say, sign, TINT } from './dom.ts';
+import { h, LEVELS, say, sign, still, TINT } from './dom.ts';
 import { inTeams, nameOf, sideOf } from './hud.ts';
 import type { Kit } from './kit.ts';
+import { actor, spot } from './menu.ts';
 import { shareResult } from './share.ts';
 import type { UiActions } from './ui.ts';
 
@@ -18,7 +19,7 @@ export interface Tower { floor: number; top: number; tries: number }
 
 const ROWS: readonly (readonly [string, (f: Fighter) => number])[] = [
   ['Hạ gục', (f) => f.kos],
-  ['Sát thương gây ra', (f) => Math.round(f.dealt)],
+  ['Sát thương', (f) => Math.round(f.dealt)],
   ['Hòm đã đập', (f) => f.opened],
 ];
 
@@ -76,10 +77,29 @@ function verdict(d: DayResult): string {
   return total >= 11 ? 'Ra tay cũng ngon đó.' : 'Khởi động vậy thôi, lượt sau gieo tiếp.';
 }
 
+/** Colours of the confetti, and their outlines. */
+const PAPER = [['#ff6e9e', '#b72a5e'], ['#ffdb6e', '#c98a17'], ['#9be3c4', '#3e9c7c'], ['#cdb0f5', '#8a62c6'], ['#93dcef', '#3f9dbd']] as const;
+
+/** Where everybody stands, in percent of the stage, and how big: winners in front, the others behind on the right. */
+function places(up: number, down: number): { x: number; s: number }[] {
+  const front = [[], [36], [22, 48], [17, 38, 59], [14, 38, 62, 86]][up]!.map((x) => ({ x: down ? x : x + 14 * Number(up < 3), s: [1, 1, 0.74, 0.6, 0.52][up]! }));
+  const back = [[], [80], [71, 89], [61, 75, 88]][Math.min(3, down)]!.map((x) => ({ x, s: down > 2 ? 0.38 : 0.48 }));
+  return [...front, ...back];
+}
+
 export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => void, harder: () => void, toast: (text: string) => void) {
   const title = h('h2', 'sr');
   const headline = h('div', 'headline');
-  const stamp = h('span', 'stamp', 'Kinh!'); // what people shout when their lô tô ticket is full
+  const cast = [0, 1, 2, 3].map(() => actor(kit));
+  const stage = h('div', 'actors', cast.map((c) => c.el));
+  const confetti = h('div', 'confetti', Array.from({ length: 26 }, (_, i) => {
+    const e = h('i');
+    const [c, d] = PAPER[i % PAPER.length]!;
+    const vars = { x: `${((i * 0.7549 + 0.1) % 1) * 100}%`, c, d, t: `${2.6 + (i * 0.37) % 1.8}s`, w: `${-((i * 0.57) % 3)}s`, turn: `${(i % 2 ? 1 : -1) * (400 + i * 23)}deg` };
+    for (const [k, v] of Object.entries(vars)) e.style.setProperty(`--${k}`, v);
+    return e;
+  }), { 'aria-hidden': 'true' });
+  const stamp = h('span', 'stamp', 'Kinh!'); // what people shout when they win at lô tô
   const slips = h('div', 'slips');
   const line = h('p', 'cheer');
   const sides = [0, 1, 2, 3].map(() => {
@@ -95,7 +115,7 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
 
   let shown: { st: State; who: readonly Who[]; me: number; online: { host: boolean } | null; tower: Tower | null; day: DayResult | null } | null = null;
   const SHARE = 'Khoe kết quả';
-  const share = kit.button('', SHARE, () => {
+  const share = kit.button('mint', SHARE, () => {
     if (!shown) return;
     shareResult(shown.st, shown.who, shown.me, shown.online ? null : shown.tower ? `tháp tầng ${shown.tower.floor}` : LEVELS[pick.level], a.portrait, shown.day)
       .catch(() => 'Không tạo được ảnh, thử lại nhé')
@@ -110,7 +130,7 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
     else if (shown?.tower) a.climb();
     else start();
   });
-  const send = kit.button('', 'Thách bạn bè', () => {
+  const send = kit.button('mint', 'Thách bạn bè', () => {
     if (!shown?.day) return;
     const { day: d } = shown.day.puzzle;
     void dare(pick.name, d, best(d) ?? shown.day.thrown).then((said) => { if (said) toast(said); });
@@ -122,12 +142,12 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
   const day = h('div', 'day-result');
   const signature = createSignature(kit, 'result-name', pick);
 
-  const el = h('section', 'panel result', [h('div', 'scroll', [
-    title, headline, line, day,
-    h('div', 'ticket score', [h('table', '', [h('caption', 'sr', 'So sánh các bên'), cols, thead, tbody]), stamp]),
+  const el = h('section', 'panel result', [h('div', 'scene', [title, confetti, headline, spot(), stage, stamp]), h('div', 'cake', [h('div', 'scroll', [
+    line, day,
+    h('div', 'score', [h('table', '', [h('caption', 'sr', 'So sánh các bên'), cols, thead, tbody])]),
     slips, signature.el,
     h('div', 'stack duo', [again, wait, send, share, change, room]),
-  ])]);
+  ])])]);
 
   return {
     el,
@@ -142,14 +162,35 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
       const won = !draw && (st.winner === st.fighters[me]!.team || (pal >= 0 && st.winner === st.fighters[pal]!.team));
       const winner = draw ? '' : sideOf(st, who, st.winner);
       title.textContent = draw ? 'Hòa nhau!' : `${winner} thắng!`;
-      const words = draw ? ['Hòa nhau!'] : tower && won ? (tower.floor < tower.top ? [`Qua tầng ${tower.floor}!`] : ['Lên tới đỉnh!']) : [winner, 'thắng!'];
-      headline.replaceChildren(sign(words, won ? 'won' : ''));
+      const words = draw ? ['Hòa nhau!'] : tower ? [won ? (tower.floor < tower.top ? `Qua tầng ${tower.floor}!` : 'Lên tới đỉnh!') : `Kẹt tầng ${tower.floor}!`]
+        : pal >= 0 && st.fighters[me]!.team !== st.fighters[pal]!.team ? [winner, 'thắng!'] : [won ? 'Thắng rồi!' : 'Thua mất rồi!'];
+      const shout = (lines: readonly string[]) => {
+        headline.replaceChildren(sign(lines));
+        headline.classList.toggle('long', Math.max(...lines.map((x) => x.length)) > 11);
+      };
+      shout(words);
+      // Winners big in front, whoever lost cries behind them.
+      const order = st.fighters.map((_, i) => i).slice(0, cast.length).sort((a, b) => Number(st.fighters[b]!.team === st.winner) - Number(st.fighters[a]!.team === st.winner));
+      const up = draw ? n : order.filter((i) => st.fighters[i]!.team === st.winner).length;
+      const at = places(up, n - up);
+      cast.forEach((c, k) => {
+        const i = order[k];
+        c.el.hidden = i === undefined;
+        if (i === undefined) return;
+        const f = st.fighters[i]!;
+        const glad = !draw && k < up;
+        c.show(f.char, who[i]?.hat ?? 0, draw ? 'idle' : glad ? 'win' : 'sad');
+        c.el.className = `actor${glad ? ' glad' : ''}${k >= up || (draw && k >= n / 2) ? ' flip' : ''}`;
+        c.el.style.setProperty('--x', `${at[k]!.x}%`);
+        c.el.style.setProperty('--s', String(at[k]!.s * (f.boss ? 1.3 : 1)));
+      });
+      confetti.hidden = !won || still.matches;
       line.textContent = tower && won
         ? (tower.floor < tower.top ? `Còn ${tower.top - tower.floor} tầng nữa là tới đỉnh tháp.` : `Hạ cả trùm trên đỉnh. Cả thảy ${tower.tries} lượt đánh.`)
         : tower ? `Kẹt ở tầng ${tower.floor}. Đánh lại tầng này, không phải leo từ đầu.` : comment(st, who, me, pal);
       if (thrown) {
         title.textContent = `Được ${thrown.thrown.total} điểm`;
-        headline.replaceChildren(sign([`${thrown.thrown.total} điểm!`], won ? 'won' : ''));
+        shout([`${thrown.thrown.total} điểm!`]);
         line.textContent = verdict(thrown);
         day.replaceChildren(throwRow(thrown.thrown));
       }
@@ -213,6 +254,7 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
     },
     frame() {
       if (!shown) return;
+      for (const c of cast) if (!c.el.hidden) c.frame();
       const n = Math.min(shown.st.fighters.length, sides.length);
       for (let i = 0; i < n; i++) kit.paint(sides[i]!.p);
     },

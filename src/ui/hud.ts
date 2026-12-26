@@ -1,16 +1,18 @@
-// The cards of a match, for 2 to 4 fighters. Each one is the fighter's square from the lô tô
-// ticket, with the damage on a wooden lô tô number and the lives as dots of a dice.
+// The cards of a match, for 2 to 4 fighters: a round portrait, the damage in fat letters, a
+// cherry for every life, and syrup that fills up for the ultimate.
 
 import { BUFF_TICKS, CHARS, ENERGY_FULL, GUARD_MAX, ITEM_NAMES, SKILL_COOLDOWN, WEAPON_USES } from '../game/data.ts';
-import { BUN, CHARM, CHILI, DEAD, GUN, HAMMER, OUT, OVER, PAN, ROD, STUN, type CharId, type Fighter, type State } from '../game/types.ts';
+import { BUN, CHARM, CHILI, DEAD, GUN, HAMMER, OUT, OVER, PAN, READY, ROD, STUN, type CharId, type Fighter, type State } from '../game/types.ts';
 import type { Who } from '../net/types.ts';
 import type { Mood } from '../render/contracts.ts';
+import { LIFT } from '../render/mystery.ts';
 import { WEAPON_ICONS } from '../render/weapons.ts';
+import { MYSTERY } from './choice.ts';
 import { h, icon, ICONS, say, still, TEAMS, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
 
-const INK_RGB = [0x4a, 0x2a, 0x57];
-const ORANGE_RGB = [0xc4, 0x4f, 0x08];
+const INK_RGB = [0x8a, 0x3b, 0x62];
+const ORANGE_RGB = [0xd9, 0x56, 0x14];
 const RED_RGB = [0xd6, 0x1f, 0x2c];
 const heat = (d: number): string => {
   const [from, to, k] = d < 60 ? [INK_RGB, ORANGE_RGB, d / 60] : [ORANGE_RGB, RED_RGB, Math.min(1, (d - 60) / 60)];
@@ -44,7 +46,7 @@ export function createHud(kit: Kit) {
     const tag = h('span', 'tag');
     const num = h('b');
     const token = h('div', 'token', [num], { title: 'Số càng to càng dễ văng' });
-    const lives = h('div', 'dots lives', [], { role: 'img' });
+    const lives = h('div', 'lives', [], { role: 'img' });
     const chip = (picture: string, label: string, timed: boolean) => {
       const value = timed ? h('span', 'time', [h('i')]) : h('span', 'count');
       const pic = h('span', 'chip-pic', [icon(picture)]);
@@ -63,16 +65,16 @@ export function createHud(kit: Kit) {
     const energy = h('div', 'energy', [juice, call]);
     const cool = h('i');
     const key = h('span', '', 'U');
-    const skill = h('div', 'cool', [cool, key], { 'aria-hidden': 'true' });
+    const skillName = h('b');
+    const skill = h('div', 'cool', [cool, key, skillName], { 'aria-hidden': 'true' });
     const el = h('div', 'card', [
       h('div', 'face-tile', [p.el]),
-      token,
-      h('div', 'mid', [h('div', 'line', [name, tag]), lives, h('div', 'power', [energy, skill])]),
-      h('div', 'chips', [weapon.el, chili.el, bun.el, guard.el, charm.el]),
+      h('div', 'bar', [h('div', 'mid', [h('div', 'line', [name, tag]), lives, energy]), token]),
+      h('div', 'chips', [skill, weapon.el, chili.el, bun.el, guard.el, charm.el]),
     ], { role: 'group' });
     return {
-      el, p, name, tag, num, token, lives, weapon, chili, bun, guard, charm, juice, call, energy, cool, skill, key,
-      dmg: -1, left: -1, power: -1, ready: -1, kind: -1, char: '' as CharId | '', hat: 0,
+      el, p, name, tag, num, token, lives, weapon, chili, bun, guard, charm, juice, call, energy, cool, skill, skillName, key,
+      dmg: -1, left: -1, power: -1, ready: -1, kind: -1, char: '' as CharId | '', masked: false, hat: 0,
     };
   });
   type Card = (typeof cards)[number];
@@ -92,11 +94,15 @@ export function createHud(kit: Kit) {
     c.bar!.style.transform = `scaleX(${v / 40})`;
   };
   const update = (c: Card, f: Fighter, i: number, st: State) => {
-    if (f.char !== c.char) {
+    // Until the cover comes off, the card does not tell either.
+    const masked = !!people[i]?.masked && st.phase === READY && st.phaseT < LIFT;
+    if (f.char !== c.char || masked !== c.masked) {
       // Also in the middle of a match: masks and mirrors change who is who.
       c.char = f.char;
-      const name = nameOf(st, people, i);
+      c.masked = masked;
+      const name = masked && !people[i]!.name ? MYSTERY : nameOf(st, people, i);
       say(c.name, name);
+      c.skillName.textContent = masked ? '???' : CHARS[f.char].skill.name;
       c.el.style.setProperty('--tint', TINT[f.char]);
       c.el.setAttribute('aria-label', i === mineIs && palIs < 0 ? `Bạn: ${name}` : name);
     }
@@ -149,9 +155,10 @@ export function createHud(kit: Kit) {
     const mood: Mood = st.phase === OVER ? (st.winner === f.team ? 'win' : 'sad')
       : f.act === DEAD || f.act === OUT ? 'sad'
       : f.act === STUN ? 'hurt' : 'idle';
-    if (mood !== c.p.mood || f.char !== c.p.char) {
+    const face = masked ? null : f.char;
+    if (mood !== c.p.mood || face !== c.p.char) {
       kit.now = st.tick / 60;
-      kit.show(c.p, f.char, mood, c.hat);
+      kit.show(c.p, face, mood, c.hat);
     }
   };
 
@@ -183,7 +190,7 @@ export function createHud(kit: Kit) {
         c.dmg = c.left = -1;
         c.char = '';
         c.hat = who[i]?.hat ?? 0;
-        kit.show(c.p, f.char, 'idle', c.hat);
+        kit.show(c.p, who[i]?.masked ? null : f.char, 'idle', c.hat);
         update(c, f, i, st);
       }
       wings[0].replaceChildren(...sides[0]);

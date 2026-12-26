@@ -75,7 +75,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
   stop.type = 'button';
   stop.setAttribute('aria-label', 'Tạm dừng');
   stop.append(el('i', ''), el('i', ''));
-  root.append(base, ...buttons.map((x) => x.b), stop);
+  root.append(el('div', 'deck'), base, ...buttons.map((x) => x.b), stop);
   root.hidden = true;
   document.querySelector('#ui')!.before(root);
   let size = 1;

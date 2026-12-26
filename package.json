@@ -11,15 +11,15 @@
     "typecheck": "tsc"
   },
   "devDependencies": {
+    "@fontsource/baloo-2": "^6.0.0",
+    "@fontsource/cherry-bomb-one": "^6.0.0",
     "@fontsource/coiny": "^5.3.1",
-    "@fontsource/mali": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },
   "dependencies": {
-    "@fontsource/bungee": "^5.3.1",
     "three": "^0.188.0",
     "trystero": "^0.27.0"
   }

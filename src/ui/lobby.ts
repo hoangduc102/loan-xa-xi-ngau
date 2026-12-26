@@ -3,10 +3,11 @@
 import type { Level } from '../game/bot.ts';
 import { CHARS } from '../game/data.ts';
 import { MODE_NAMES, SEATS, type Mode, type RoomView, type Seat } from '../net/types.ts';
-import { cleanName, isMode, KINDS, MAX_NAME, saveChoice, type Choice } from './choice.ts';
-import { h, icon, ICONS, LEVELS, say, still, TEAMS, TINT } from './dom.ts';
+import { cleanName, isMode, KINDS, MAX_NAME, saveChoice, type Choice, MYSTERY } from './choice.ts';
+import { h, icon, ICONS, LEVELS, logo, say, still, TEAMS, TINT } from './dom.ts';
 import type { Kit, Pic } from './kit.ts';
 import { ruleControls, rulesInWords } from './rules.ts';
+import { actor, spot } from './menu.ts';
 import type { UiActions } from './ui.ts';
 
 /** The faces of the dice that can be played in a room. */
@@ -143,11 +144,11 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
     const key = `${s.human}|${s.name}|${s.char}|${s.you}|${s.host}|${s.online}|${s.hat}|${host}`;
     if (key === c.key) return;
     c.key = key;
-    const name = s.name || CHARS[s.char].name;
+    const name = s.name || (s.char ? CHARS[s.char].name : MYSTERY);
     const off = s.human && !s.online;
     c.el.className = `seat${s.human ? '' : ' free'}${s.you ? ' you' : ''}${off ? ' off' : ''}`;
     c.el.setAttribute('aria-label', name);
-    c.face.style.setProperty('--tint', TINT[s.char]);
+    c.face.style.setProperty('--tint', s.char ? TINT[s.char] : '');
     say(c.name, name);
     c.name.title = name;
     c.name.hidden = s.you;
@@ -194,19 +195,21 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
 
   const startButton = kit.button('primary', 'Bắt đầu', () => a.startRoom());
   const wait = h('p', 'wait', [], { role: 'status' });
-  const el = h('main', 'panel lobby', [h('div', 'scroll', [
-    title,
-    kit.soundButton('square'),
-    h('section', 'invite', [
-      h('div', 'code-row', [codeEl, h('p', 'hint', 'Đọc mã này cho bạn bè, hoặc gửi link:')]),
-      h('div', 'link-row', [linkEl, copyButton]),
+  const me = actor(kit);
+  const plate = h('h2', 'plate');
+  const el = h('main', 'panel lobby', [h('div', 'scene', [title, logo(), spot(), h('div', 'actors', [me.el]), plate]), h('div', 'cake', [h('div', 'scroll', [
+    h('div', 'papers', [ // a column of its own on a phone on its side
+      h('section', 'invite', [
+        h('div', 'code-row', [codeEl, h('p', 'hint', 'Đọc mã này cho bạn bè, hoặc gửi link:')]),
+        h('div', 'link-row', [linkEl, copyButton]),
+      ]),
+      settings, rules, guide,
+      h('p', 'hint', 'Máy của mọi người nối thẳng với nhau, nên chỉ gửi link cho người bạn quen.'),
     ]),
     seatsEl,
     row.el,
-    settings, rules, guide,
     h('div', 'go', [kit.button('', 'Rời phòng', () => a.quit()), startButton, wait]),
-    h('p', 'hint', 'Máy của mọi người nối thẳng với nhau, nên chỉ gửi link cho người bạn quen.'),
-  ])]);
+  ])]), kit.soundButton('square')]);
 
   return {
     el,
@@ -222,6 +225,8 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
       next.seats.forEach((s, i) => { if (chairs[i]) seat(chairs[i], s, next.host); });
 
       row.set(pick.char);
+      me.show(pick.char, pick.hat);
+      say(plate, pick.char ? CHARS[pick.char].name : MYSTERY);
       const game = GAMES.find((g) => g.kind === next.mode)!;
       say(caption.children[0] as HTMLElement, game.name);
       caption.children[1]!.textContent = game.line;
@@ -248,6 +253,7 @@ export function createLobby(kit: Kit, a: UiActions, pick: Choice) {
     frame() {
       row.frame();
       if (still.matches) return;
+      if (me.el.offsetParent) me.frame();
       const n = shape ? SEATS[shape] : 0;
       for (let i = 0; i < n; i++) kit.paint(chairs[i]!.p);
     },

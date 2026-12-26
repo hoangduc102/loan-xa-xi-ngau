@@ -85,7 +85,7 @@ Khoảng nửa phút một lần có viên xí ngầu gieo giữa màn hình. M�
 
 ## Hai người một máy
 
-Trên máy tính, ở menu chọn "Mấy người chơi máy này: Hai". Mỗi người một nắp chai trên tờ lô tô, dùng phím đi của mình để dời.
+Trên máy tính, ở menu chọn "Mấy người chơi máy này: Hai". Mỗi người một trái (anh đào, việt quất) đặt trên bánh, dùng phím đi của mình để dời.
 
 | Việc | Người 1 | Người 2 |
 | --- | --- | --- |
@@ -129,11 +129,13 @@ Tay cầm cắm vào là chơi được: một tay cầm thì của Người 2, 
 
 Giữ thêm một hướng khi đánh thì ra đòn khác: ngang, lên, xuống. Đang ở trên không thì một số đòn lại khác nữa. Muốn xem hết thì vào Tập luyện.
 
-Trên điện thoại: tay trái đặt ngón ở đâu thì cần điều khiển hiện ở đó, tay phải có 6 nút Đánh, Nhảy, Chiêu, Né, Skill, Ulti. Trượt ngón từ nút này sang nút kia được. Nút bong bóng nói ở góc phải để chọn biểu cảm. Xoay ngang máy thì sân to hơn.
+Trên điện thoại: tay trái đặt ngón ở đâu thì cái bánh vòng hiện ở đó, kéo nó để đi; tay phải có 6 viên kẹo Đánh, Nhảy, Chiêu, Né, Skill, Ulti. Trượt ngón từ nút này sang nút kia được. Viên bánh nếp mặt cười để chọn biểu cảm. Xoay ngang máy thì sân to hơn.
 
 Toàn màn hình: máy Android tự mở khi vào đánh, hoặc bấm nút khung vuông cạnh nút loa. iPhone không cho trang web tự làm vậy, nên game chỉ cách thêm vào màn hình chính (làm một lần), từ đó mở như app, không còn thanh trình duyệt.
 
 ## Nhân vật
+
+Không biết chọn ai thì chọn **Bé Bí Ẩn**: một đứa trốn dưới cái lồng bàn, thò hai chân với cặp mắt. Vào trận lồng bàn mới bay đi và lộ ra là ai, mỗi trận một đứa khác. Trong phòng online bạn bè cũng không biết trước.
 
 | Tên | Loại | Lối chơi | Kỹ năng | Tuyệt chiêu |
 | --- | --- | --- | --- | --- |
@@ -212,9 +214,10 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 
 ## Phong cách hình
 
+- Giao diện là một tiệm bánh biết cười: mặt bàn hồng phủ nước cốt dừa, nút là bánh kẹo có mặt, mức khó đếm bằng trái anh đào, sát thương là số chữ kem, thắng thì hô "Kinh!", nhiệm vụ là phiếu bé ngoan, kiểu chơi là bánh nếp có hạt mè xếp như mặt xí ngầu, cần điều khiển là cái bánh vòng.
+- Ở menu, nhân vật bạn chọn đứng to phía trước; phía sau có hai bé đánh nhau thật, nhạt màu và chỉ ở chỗ trống để không che chữ hay nút.
 - Nhân vật và đồ vật là miếng sticker cắt tay: nét mực tím mận, màu kẹo phẳng. Đồ vật viền trắng, nhân vật viền theo màu người chơi hoặc màu đội. Nền nhạt, nhân vật đậm và rõ.
 - Loạn trong luật, gọn trong hình: chuyện của mình thì to và có chữ, chuyện giữa những người khác thì nhỏ và im; camera chỉ dời khi thật cần.
-- Giao diện là một đêm chơi Tết trên chiếu cói: chọn nhân vật trên tờ lô tô và đánh dấu bằng nắp chai, kiểu chơi là sáu mặt xí ngầu, cái gì đếm được thì đếm bằng chấm, sát thương là số trên hạt lô tô gỗ, tiêu đề là chữ bảng hiệu vẽ tay, thắng thì hô "Kinh!", nhiệm vụ là phiếu bé ngoan.
 
 ## Quyền riêng tư
 

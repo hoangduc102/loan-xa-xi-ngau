@@ -35,7 +35,8 @@ Tạo tài khoản miễn phí ở [GoatCounter](https://www.goatcounter.com/), 
 | `src/render/` | vẽ nhân vật (`chars/`), sân 3D (`three/`, dùng Three.js, bốn sân địa hình và bục của sân tự xây trong `three/arenas/`), sân 2D dự phòng (`stage/`), đạn (`shots/`), món đồ, trạng thái, phụ kiện, hiệu ứng |
 | `src/input.ts`, `src/touch.ts`, `src/fullscreen.ts` | bàn phím (một hoặc hai người), tay cầm, nút cảm ứng, toàn màn hình |
 | `src/bench.ts`, `src/ui/workshop.ts`, `src/ui/yards.ts` | xưởng xây sân: kéo thả, khay đồ, kho sân |
-| `src/ui/`, `src/style.css` | menu, thẻ trong trận, tập luyện, tủ đồ, phòng chơi, kết quả |
+| `src/ui/`, `src/style.css`, `src/art/` | menu, thẻ trong trận, tập luyện, tủ đồ, phòng chơi, kết quả; hình bánh kẹo |
+| `src/stand.ts` | cái sân sau lưng menu, có hai máy đánh nhau nhè nhẹ ở chỗ trống |
 | `src/audio.ts` | âm thanh và nhạc, tạo bằng code |
 | `src/net/` | chơi online: chủ phòng (`host.ts`), khách (`guest.ts`, `prediction.ts`), kết nối (`trystero.ts`) |
 | `src/online.ts`, `src/play.ts` | mở và vào phòng; ba kiểu trận: đấu máy, chủ phòng, khách |
@@ -55,7 +56,9 @@ Tạo tài khoản miễn phí ở [GoatCounter](https://www.goatcounter.com/), 
 | --- | --- | --- |
 | [Three.js](https://github.com/mrdoob/three.js) | dựng map 3D | MIT |
 | [Trystero](https://github.com/dmotz/trystero) | ghép phòng online không cần server | MIT |
-| [Bungee](https://fontsource.org/fonts/bungee), [Coiny](https://fontsource.org/fonts/coiny), [Mali](https://fontsource.org/fonts/mali) | chữ | OFL 1.1 |
+| [Cherry Bomb One](https://fontsource.org/fonts/cherry-bomb-one), [Baloo 2](https://fontsource.org/fonts/baloo-2), [Coiny](https://fontsource.org/fonts/coiny) | chữ | OFL 1.1 |
 | [Vite](https://github.com/vitejs/vite), [TypeScript](https://github.com/microsoft/TypeScript) | công cụ dựng web | MIT, Apache 2.0 |
 
-Nhân vật, map, món đồ, hiệu ứng, âm thanh và nhạc đều tự làm bằng code.
+Bản Cherry Bomb One trên mạng vẽ thiếu nét ngang của chữ Đ, nên `src/fonts/cherry-bomb-dd.woff2` cắt riêng chữ Ð của chính phông đó để thay (OFL 1.1, giữ nguyên giấy phép).
+
+Nhân vật, map, món đồ, hình bánh kẹo của giao diện (`src/art/`), hiệu ứng, âm thanh và nhạc đều tự làm bằng code.

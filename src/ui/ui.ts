@@ -1,8 +1,8 @@
 // Everything that is DOM: the screens and which of them is showing.
 //
-// The look: a woven sedge mat with the things of a New Year's game night on it. Characters are
-// squares of a lô tô ticket marked with a bottle cap, the kinds of match are the six faces of a
-// xí ngầu, whatever is counted is counted in dots of a dice, headlines are painted shop signs.
+// The look: a bakery that smiles. The table is a pink cake with coconut cream running over its
+// edge, characters lie on biscuits marked with a cherry, the kinds of match are rice cakes with
+// sesame seeds in the order of a xí ngầu, headlines are icing, and buttons are sweets with a face.
 //
 // menu.ts, rules.ts, closet.ts, friends.ts, lobby.ts, hud.ts, training.ts, emotes.ts, result.ts
 // and trouble.ts are the screens, kit.ts the controls they share, dom.ts signs, dice and icons.
@@ -14,7 +14,7 @@ import type { Dare } from '../daily.ts';
 import { YARD } from '../game/maps.ts';
 import type { CharId, State } from '../game/types.ts';
 import { pack, type Yard } from '../game/yard.ts';
-import type { Mode, Options, RoomTrouble, RoomView, Who } from '../net/types.ts';
+import type { Chosen, Mode, Options, RoomTrouble, RoomView, Who } from '../net/types.ts';
 import { mercy, played, winsInARow, type Quest } from '../progress.ts';
 import type { Mood } from '../render/contracts.ts';
 import { canFill, shouldExplain, toggleFull } from '../fullscreen.ts';
@@ -55,9 +55,11 @@ export interface UiActions {
   toggleSound(): boolean; // returns true when sound is now on
   portrait(canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, hat?: number): void; // fills the canvas
   click(): void; // UI sound
+  /** Where the character of a screen stands on the page, and between which edges the arena is free to see. */
+  feet(at: { x: number; y: number; width: number; free: readonly [number, number] }): void;
   host(pick: Readonly<Choice>): void; // open a room
   join(code: string, pick: Readonly<Choice>): void;
-  setMe(name: string, char: CharId, hat: number): void; // while in a room
+  setMe(name: string, char: Chosen, hat: number): void; // while in a room
   setRoom(mode: Mode, level: Level, options: Options): void; // host only
   sit(seat: number): void; // move to a seat held by a computer
   kick(seat: number): void; // host only
@@ -75,6 +77,7 @@ export interface Ui {
   menu(): void; // show the start screen
   /** Hides the screens and builds the HUD for 2 to 4 fighters; `me` is the player's index. */
   match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean; pal: number; trial: Yard | null; daily: boolean }): void;
+  cover(): number; // share of the width, from the left, that a sheet hides during a match
   hud(s: State): void; // called every frame; touches the DOM only when a value changed
   /** The lesson of the first match, null for none; called every frame. */
   coach(a: Advice | null): void;
@@ -146,6 +149,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     start,
     yards: () => dialog(yards),
     daily: () => dialog(day),
+    moved: () => stance(),
     friends() {
       go('friends');
       friends.open();
@@ -303,9 +307,24 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     film.hidden = true;
     if (hud.el.hidden) training.close();
     pauseEl.hidden = next !== 'pause';
-    root.classList.toggle('side', hud.el.hidden && next !== 'bench'); // a panel covers the left part
+    root.classList.toggle('side', hud.el.hidden && next !== 'bench'); // a table on the right
     clearTimeout(focusTimer);
+    stance();
   }
+  /** Tells the arena where on the page somebody is standing in it. */
+  function stance(): void {
+    const panel = PANELS.find(([name]) => name === screen)?.[1];
+    const s = panel?.querySelector<HTMLElement>('.spot');
+    if (!panel || !s?.offsetParent) return;
+    const r = s.getBoundingClientRect();
+    const [scene, who] = ['.scene', '.actor'].map((q) => panel.querySelector(q)!.getBoundingClientRect());
+    const beside = who!.left + who!.width * 0.86;
+    a.feet({
+      x: r.left + r.width / 2, y: r.bottom, width: Number(getComputedStyle(s).getPropertyValue('--ground')) * innerWidth,
+      free: [panel.classList.contains('two') ? scene!.left : beside, scene!.right],
+    });
+  }
+  addEventListener('resize', () => requestAnimationFrame(stance));
   function setTrouble(what: RoomTrouble | null): void {
     if (what === trouble.what && what !== 'connecting') return;
     trouble.set(what, joining);
@@ -378,6 +397,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       else training.close();
     },
 
+    cover: () => training.cover,
     hud(st) {
       hud.update(st);
       if (!training.el.hidden) training.update(st, 0);

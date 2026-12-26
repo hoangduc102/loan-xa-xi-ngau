@@ -1,10 +1,10 @@
-// The match of the day: a leaf of the tear-off calendar in the menu, and the page behind it with
-// today's terms, the three xí ngầu, and the week's board of flags.
+// The match of the day: a biscuit with today's date in the menu, and the page behind it with
+// today's terms, the three cubes of sugar, and a cup cake for every day of the week.
 
 import { best, dareLink, dateOf, inGlyphs, left, puzzleOf, row, today, TRIES, untilNext, week, weekday, WEEKDAYS, type Dare, type Puzzle, type Throw } from '../daily.ts';
 import { CHARS } from '../game/data.ts';
 import { cleanName, MAX_NAME, saveChoice, type Choice } from './choice.ts';
-import { dieFace, h, say, sign, TINT } from './dom.ts';
+import { dieFace, h, icon, ICONS, say, sign } from './dom.ts';
 import type { Kit } from './kit.ts';
 
 /** What a finished match of the day adds to the result screen. */
@@ -16,11 +16,19 @@ export interface DayResult {
   rival: Dare | null;
 }
 
-const flag = (): Element => {
+/** Paper cases, Monday first, with their outlines. */
+const CASES = [['#FF9EC0', '#D4517F'], ['#FFD966', '#D49A1E'], ['#B9E58C', '#6FA63F'], ['#93DCEF', '#3F9DBD'], ['#CDB0F5', '#8A62C6'], ['#FFBE8A', '#D97C35'], ['#FF9EC0', '#D4517F']] as const;
+/** A cup cake: with a flag once that day was played, with a candle while it is today. */
+function cup(day: number, total: number, now: boolean): Element {
+  const [c, d] = CASES[day]!;
   const t = document.createElement('template');
-  t.innerHTML = '<svg class="flag" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 22V3" stroke="#4A2A57" stroke-width="2.6" stroke-linecap="round"/><path d="M7 3.5h14l-4 4.700 4 4.800H7Z" fill="#E0362C" stroke="#4A2A57" stroke-width="2" stroke-linejoin="round"/></svg>';
+  t.innerHTML = `<svg class="cup" viewBox="0 0 50 72" aria-hidden="true">${total
+    ? `<path d="M24 40V5" stroke="#A8692B" stroke-width="3" stroke-linecap="round"/><path d="M25 5h23l-5 8.500 5 8.500H25Z" fill="#F2446F" stroke="#A61C48" stroke-width="2.2" stroke-linejoin="round"/><text x="34" y="18" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="12.5" fill="#fff">${total}</text>`
+    : ''}<path d="M9 48h32l-5 21q-11 3-22 0Z" fill="${c}" stroke="${d}" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 52l2 15M25 52v16M32 52l-2 15" stroke="${d}" stroke-width="1.8" opacity=".6"/>
+    <path d="M7 48c-4-8 3-12 6-11 0-8 9-11 14-7 7-2 11 3 10 8 6 0 8 6 5 10-7 4-28 4-35 0Z" fill="${now ? '#FFF1B8' : '#FFFDF8'}" stroke="${now ? '#E0A21C' : '#E59AB4'}" stroke-width="2.5" stroke-linejoin="round"/>
+    ${now && !total ? '<path d="M25 31V15" stroke="#73B9E8" stroke-width="5"/><path d="M25 14q-5-5 0-11 5 6 0 11Z" fill="#FFB02E" stroke="#E07B12" stroke-width="1.8"/>' : ''}</svg>`;
   return t.content.firstElementChild!;
-};
+}
 
 /** Three xí ngầu in a row, each with what it stands for. */
 export function throwRow(t: Throw | null, asks: readonly string[] = []): HTMLElement {
@@ -67,23 +75,19 @@ export function createSignature(kit: Kit, id: string, pick: Choice) {
   };
 }
 
-/** The leaf that hangs in the menu. */
+/** The biscuit with today's date in the menu. */
 export function createLeaf(kit: Kit, open: () => void) {
-  const number = h('b');
-  const foot = h('span', 'leaf-foot');
-  const el = h('button', 'leaf', [h('span', 'leaf-top', 'Đề hôm nay'), number, foot], { type: 'button' });
-  el.addEventListener('click', () => {
-    el.blur();
-    kit.click();
-    open();
-  });
+  const number = h('b', 'date');
+  const foot = h('span', 'left');
+  const el = kit.tile('Đề hôm nay', ICONS.day, open);
+  el.querySelector('.top')!.append(number, foot);
   return {
     el,
     refresh() {
       const [got, n] = [best(), left()];
       say(number, String(dateOf(today()).d));
-      foot.replaceChildren(...(got ? [document.createTextNode(`${got.total} điểm`)]
-        : [h('span', 'dots', Array.from({ length: TRIES }, (_, i) => h('i', i < n ? 'on' : '')))]));
+      foot.textContent = got ? String(got.total) : ''; // today's score on a little flag
+      foot.hidden = !got;
       el.setAttribute('aria-label', got ? `Đề hôm nay, đang được ${got.total} điểm` : `Đề hôm nay, còn ${n} lượt`);
       el.classList.toggle('fresh', n === TRIES);
     },
@@ -92,14 +96,10 @@ export function createLeaf(kit: Kit, open: () => void) {
 
 export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(text: string): void }, close: () => void) {
   const mine = kit.pic();
-  const mineTile = h('div', 'podium', [mine.el]);
-  const foes = [0, 1, 2].map(() => {
-    const p = kit.pic();
-    return { p, tile: h('div', 'podium', [p.el]) };
-  });
-  const faces = h('div', 'day-faces', [mineTile, h('span', 'versus', 'gặp'), ...foes.map((f) => f.tile)]);
-  const [dayName, dayNumber, month] = [h('span', 'leaf-top'), h('b'), h('span', 'leaf-foot')];
-  const [you, them, where, odd] = [h('b'), h('span'), h('span'), h('span', 'odd')];
+  const foes = [0, 1, 2].map(() => kit.pic());
+  const faces = h('div', 'day-faces', [mine.el, h('span', 'versus', 'gặp'), ...foes.map((f) => f.el)]);
+  const [dayName, dayNumber, month] = [h('span'), h('b'), h('span')];
+  const [you, them, where, odd] = [h('b'), h('span', 'term'), h('span', 'term'), h('span', 'term')];
   const rivalLine = h('p', 'rival');
   const dice = h('div', 'day-dice');
   const board = h('ul', 'board', [], { 'aria-label': 'Bảng cắm cờ tuần này' });
@@ -109,22 +109,27 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
     const t = best();
     if (t) void dare(pick.name, today(), t).then((said) => { if (said) a.toast(said); });
   });
-  const shut = kit.button('', 'Đóng', close);
+  const shut = h('button', 'btn square shut', [icon(ICONS.cross)], { type: 'button', 'aria-label': 'Đóng' });
+  shut.addEventListener('click', () => {
+    shut.blur();
+    kit.click();
+    close();
+  });
   const signature = createSignature(kit, 'daily-name', pick);
   const el = h('div', 'veil', [h('div', 'dialog daily-dialog', [
     h('h2', 'sr', 'Đề hôm nay', { id: 'daily-title' }),
     sign(['Đề hôm nay']),
     h('div', 'day', [
-      h('div', 'leaf page', [dayName, dayNumber, month]),
+      h('div', 'page', [dayName, dayNumber, month]),
       h('div', 'day-terms', [
         faces,
-        you, h('span', '', [them, document.createTextNode(', '), where]), odd,
+        you, h('div', 'terms', [odd, them, where]),
       ]),
     ]),
     rivalLine, dice,
     h('div', 'board-row', [board, streak]),
     signature.el,
-    h('div', 'stack', [go, send, shut]),
+    h('div', 'stack', [go, send]), shut,
   ], { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'daily-title' })]);
   let rival: Dare | null = null;
 
@@ -142,18 +147,15 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
       say(dayNumber, String(d));
       say(month, `tháng ${m}`);
       say(you, `Bạn là ${CHARS[p.char].name}`);
-      say(them, `Gặp ${p.who}`);
-      say(where, `ở ${p.place}`);
+      say(them, p.who[0]!.toUpperCase() + p.who.slice(1));
+      say(where, p.place);
       say(odd, p.twist.name);
       kit.show(mine, p.char, 'idle', pick.hat);
-      mineTile.style.setProperty('--tint', TINT[p.char]);
       faces.classList.toggle('many', p.foes.length > 2);
       foes.forEach((f, i) => {
         const foe = p.foes[i];
-        f.tile.hidden = !foe;
-        if (!foe) return;
-        kit.show(f.p, foe.char, 'idle', 0);
-        f.tile.style.setProperty('--tint', TINT[foe.char]);
+        f.el.hidden = !foe;
+        if (foe) kit.show(f, foe.char, 'idle', 0);
       });
       rivalLine.hidden = !rival;
       if (rival) {
@@ -162,25 +164,26 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
           : got.total > rival.total ? `Bạn đã vượt ${rival.name} (${rival.total} điểm).` : `${rival.name} được ${rival.total} điểm, bạn đang có ${got.total}.`;
       }
       dice.replaceChildren(
-        h('p', 'day-total', got ? [document.createTextNode('Cao nhất hôm nay '), h('b', '', `${got.total} điểm`)] : [document.createTextNode('Xong trận gieo ba viên, cộng chấm')]),
+        h('p', 'day-total', got ? [document.createTextNode('Cao nhất hôm nay '), h('b', '', `${got.total} điểm`)] : [document.createTextNode('Xong trận gieo ba viên đường, cộng chấm')]),
         throwRow(got, ['Thắng, càng nhanh càng nhiều chấm', 'Ăn ít đòn, giữ được mạng', p.task.ask]),
       );
       const flags = week(day);
-      board.replaceChildren(...flags.map((total, i) => h('li', i === weekday(day) ? 'now' : '', [
-        h('span', '', i === 6 ? 'CN' : `T${i + 2}`), ...(total ? [flag(), h('b', '', String(total))] : []),
-      ])));
+      board.replaceChildren(...flags.map((total, i) => h('li', `${i === weekday(day) ? 'now' : ''} ${total ? 'won' : ''}`, [
+        cup(i, total, i === weekday(day)), h('span', '', i === 6 ? 'CN' : `T${i + 2}`),
+      ], { 'aria-label': `${WEEKDAYS[i]!}: ${total ? `${total} điểm` : 'chưa đánh'}` })));
       const r = row(day);
       streak.textContent = !n ? `Hết ba lượt. Đề mới sau ${untilNext()}.` : r > 1 ? `${r} ngày liền` : got ? 'Cắm cờ rồi, mai ghé tiếp nhé' : 'Đánh mỗi ngày để cắm cờ';
       go.hidden = !n;
       say(go, `Gieo lượt ${TRIES - n + 1} trong ${TRIES}`);
       send.hidden = !got;
       send.classList.toggle('primary', !n);
-      shut.classList.toggle('wide', !got || !n);
+      send.classList.toggle('mint', !!n);
+      send.classList.toggle('wide', true);
       signature.show(!!got);
     },
     frame() {
       kit.paint(mine);
-      foes.forEach((f) => { if (!f.tile.hidden) kit.paint(f.p); });
+      foes.forEach((f) => { if (!f.el.hidden) kit.paint(f); });
     },
   };
 }

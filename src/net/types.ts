@@ -5,6 +5,9 @@ import { MAPS, YARD } from '../game/maps.ts';
 import { unpack, type Yard } from '../game/yard.ts';
 import type { CharId, Rules, Slot } from '../game/types.ts';
 
+/** What somebody picked; null: a surprise, drawn anew when each match begins. */
+export type Chosen = CharId | null;
+
 export type Mode = '1v1' | '2v2' | 'ffa' | 'boss';
 export const MODES: readonly Mode[] = ['1v1', '2v2', 'ffa', 'boss'];
 export const MODE_NAMES: Record<Mode, string> = { '1v1': '1 đấu 1', '2v2': '2 đấu 2', ffa: 'Loạn đả', boss: 'Đánh trùm' };
@@ -64,12 +67,13 @@ export interface Who {
   human: boolean;
   you: boolean;
   hat: number; // accessory they wear, 0 for none
+  masked?: boolean; // nobody knew who they would be: they start under a cover
 }
 
 export interface Seat {
   human: boolean; // false: the computer fills this seat
   name: string;
-  char: CharId;
+  char: Chosen;
   hat: number;
   you: boolean;
   host: boolean;

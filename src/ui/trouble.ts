@@ -109,7 +109,7 @@ export function createTrouble(kit: Kit, pick: Choice, fix: (way: Remedy) => void
         b.el.classList.toggle('primary', at === 0);
       }
       kit.show(me, pick.char, 'sad');
-      face.style.setProperty('--tint', TINT[pick.char]);
+      face.style.setProperty('--tint', pick.char ? TINT[pick.char] : '');
       (buttons.find((b) => b.el.classList.contains('primary') && !b.el.hidden)?.el ?? cancel).focus({ preventScroll: true });
     },
     toast(message: string) {

@@ -1,7 +1,7 @@
 // Six things to say in a match without typing. Keys 1 to 6, or the balloon button on a phone.
 
 import { EMOTES } from '../render/status.ts';
-import { h, icon, ICONS } from './dom.ts';
+import { h } from './dom.ts';
 
 export function createEmotes(a: { emote(n: number): void }) {
   const strip = h('div', 'emote-strip', EMOTES.map((e, i) => {
@@ -17,7 +17,7 @@ export function createEmotes(a: { emote(n: number): void }) {
     return b;
   }));
   strip.hidden = true;
-  const toggle = h('button', 'emote-toggle', [icon(ICONS.talk)], { type: 'button', 'aria-label': 'Biểu cảm', title: 'Biểu cảm (phím 1 tới 6)' });
+  const toggle = h('button', 'emote-toggle', [h('i', 'face')], { type: 'button', 'aria-label': 'Biểu cảm', title: 'Biểu cảm (phím 1 tới 6)' });
   toggle.addEventListener('click', () => {
     toggle.blur();
     strip.hidden = !strip.hidden;

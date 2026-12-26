@@ -10,7 +10,7 @@ import { ATK, DODGE, JUMP, SKILL, SPC, ULT, type CharId, type Ev, type State } f
 import type { Link } from './link.ts';
 import { BUILD, cleanName, hashState, readInputs, readToHost, writeTicks, type ToGuest, type WireSeat, type WireSetup } from './protocol.ts';
 import {
-  brainOf, DEFAULT_OPTIONS, lineup, placeOf, MODE_NAMES, rulesOf, SEATS, type MatchSetup, type Mode, type Options, type RoomView,
+  brainOf, DEFAULT_OPTIONS, lineup, placeOf, MODE_NAMES, rulesOf, SEATS, type Chosen, type MatchSetup, type Mode, type Options, type RoomView,
 } from './types.ts';
 
 const PRESSES = ATK | SPC | DODGE | JUMP | SKILL | ULT;
@@ -23,7 +23,7 @@ interface Player {
   id: string; // stays the same when the page reloads
   peer: string | null; // null while disconnected; the host's own is ''
   name: string;
-  char: CharId;
+  char: Chosen;
   hat: number;
 }
 
@@ -64,7 +64,7 @@ export class HostRoom {
   private hash = 0;
   private hashTick = 0;
 
-  constructor(link: Link, code: string, name: string, char: CharId, hat: number, mode: Mode, level: Level, on: HostEvents, now: () => number = () => performance.now()) {
+  constructor(link: Link, code: string, name: string, char: Chosen, hat: number, mode: Mode, level: Level, on: HostEvents, now: () => number = () => performance.now()) {
     this.link = link;
     this.code = code;
     this.mode = mode;
@@ -110,7 +110,7 @@ export class HostRoom {
     this.on.changed();
   }
 
-  setMe(name: string, char: CharId, hat: number): void {
+  setMe(name: string, char: Chosen, hat: number): void {
     this.me.name = cleanName(name);
     this.me.char = char;
     this.me.hat = hat;
@@ -186,7 +186,7 @@ export class HostRoom {
     }
   }
 
-  private welcome(peer: string, m: { v: string; id: string; name: string; char: CharId; hat: number }): void {
+  private welcome(peer: string, m: { v: string; id: string; name: string; char: Chosen; hat: number }): void {
     if (m.v !== BUILD) return this.link.send(peer, { t: 'no', why: 'version' } satisfies ToGuest);
     let p = this.seats.find((q) => q && q !== this.me && q.id === m.id);
     if (p) {
@@ -229,7 +229,7 @@ export class HostRoom {
 
   start(): MatchSetup {
     const robots = [...CHAR_IDS].sort(() => Math.random() - 0.5);
-    const taken = new Set(this.seats.filter((p) => p).map((p) => p!.char));
+    const taken = new Set<Chosen>(this.seats.filter((p) => p).map((p) => p!.char));
     this.robots = this.robots.map(() => {
       const c = robots.find((r) => !taken.has(r)) ?? robots[0]!;
       taken.add(c);
@@ -238,12 +238,19 @@ export class HostRoom {
     // People who vanished while the last match ran do not get a place in the next one.
     this.seats = this.seats.map((p) => (p && p.peer === null ? null : p));
 
-    const slots = lineup(this.mode, this.seats.map((p, i) => p?.char ?? this.robots[i]!));
+    // Whoever left it to chance finds out now, together with everybody else.
+    const secret = (): CharId => {
+      const c = robots.find((r) => !taken.has(r)) ?? robots[0]!;
+      taken.add(c);
+      return c;
+    };
+    const slots = lineup(this.mode, this.seats.map((p, i) => (p ? p.char ?? secret() : this.robots[i]!)));
     const setup: WireSetup = {
       slots,
       names: slots.map((s, i) => this.seats[i]?.name ?? CHARS[s.char].name),
       humans: slots.map((_, i) => !!this.seats[i]),
       hats: slots.map((_, i) => this.seats[i]?.hat ?? 0),
+      masks: slots.map((_, i) => this.seats[i]?.char === null),
       seed: Math.floor(Math.random() * 2 ** 32),
       ...placeOf(this.options),
       rules: rulesOf(this.options),
@@ -262,7 +269,7 @@ export class HostRoom {
     });
     this.publish();
     const me = this.seats.indexOf(this.me);
-    return { ...setup, me, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === me, hat: setup.hats[i]! })) };
+    return { ...setup, me, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === me, hat: setup.hats[i]!, masked: setup.masks[i]! })) };
   }
 
   /** Leaves the finished match behind; late joiners may now take part again. */

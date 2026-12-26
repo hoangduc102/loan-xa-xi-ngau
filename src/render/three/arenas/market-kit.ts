@@ -439,12 +439,12 @@ export class Signs {
   }
 }
 
-const FONTS = ['40px "Coiny"', '700 40px "Mali"'];
+const FONTS = ['40px "Coiny"', '800 40px "Baloo 2"'];
 const LETTERS = 'Phở Bánh Mì ế ữ ợ';
 
-/** Shop lettering, fitted into `w`. The font has no proper capital V, so those words are set in Mali. */
+/** Shop lettering, fitted into `w`. The font has no proper capital V, so those words are set in Baloo 2. */
 export function letters(g: G, text: string, x: number, y: number, size: number, w: number, color: string, edge = ''): void {
-  const font = (s: number) => (text.includes('V') ? `700 ${s * 0.92}px "Mali", sans-serif` : `${s}px "Coiny", "Arial Rounded MT Bold", sans-serif`);
+  const font = (s: number) => (text.includes('V') ? `800 ${s * 0.96}px "Baloo 2", sans-serif` : `${s}px "Coiny", "Arial Rounded MT Bold", sans-serif`);
   g.font = font(size);
   const wide = g.measureText(text).width;
   if (wide > w) g.font = font((size * w) / wide);
