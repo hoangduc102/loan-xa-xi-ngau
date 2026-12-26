@@ -13,6 +13,8 @@ Game đối kháng dễ thương chơi thẳng trên trình duyệt, máy tính 
 - Xưởng xây sân: tự kéo bục, đặt bẫy, gửi link cho bạn bè.
 - Chơi với máy hoặc với bạn bè qua link mời, không tốn tiền server.
 - 14 phiếu bé ngoan (nhiệm vụ), mỗi phiếu đổi được một phụ kiện.
+- Đề hôm nay: mỗi ngày một trận chung cho mọi người, chấm bằng ba viên xí ngầu, thách bạn bè qua link.
+- Người mới có sáu bài học ngắn ngay trong trận đầu, và máy biết nhẹ tay khi thua liền.
 
 ## Sáu mặt xí ngầu
 
@@ -29,11 +31,34 @@ Mặt 2, 3, 4, 6 chơi được trong phòng với bạn bè. Chỗ trống do m
 
 Luật tự chọn: số mạng (1, 3, 5), hòm quà (không, vừa, ngập sân), có hay không chuyện bất ngờ, đánh ở sân nào.
 
+## Đề hôm nay
+
+Tờ lịch ở menu. Mỗi ngày (tính theo giờ Việt Nam) ra một đề: nhân vật, sân, đối thủ, một chuyện lạ ("Ai cũng khổng lồ", "Ai cũng cầm búa kẹo"...) và một việc cần làm. Ai mở game ngày đó cũng gặp đúng đề đó. Đầu tuần hiền, càng về cuối tuần càng khó, Chủ Nhật gặp trùm.
+
+Đánh xong gieo ba viên xí ngầu, cộng chấm lại là điểm, từ 3 tới 18:
+
+| Viên | Chấm theo |
+| --- | --- |
+| 1 | thắng thì 4 tới 6 chấm, càng nhanh càng nhiều; thua thì 1 tới 3, tùy hạ được bao nhiêu mạng |
+| 2 | ăn ít đòn, giữ được mạng |
+| 3 | việc của ngày: đập hòm, đánh trúng khi đang nhảy, dùng kỹ năng, tung tuyệt chiêu, hoặc chuỗi đòn |
+
+- Mỗi ngày ba lượt, vào đánh là tính một lượt, lấy lượt cao nhất.
+- Đánh ngày nào cắm cờ ngày đó trên bảng tuần, như bảng bé ngoan hồi mẫu giáo.
+- "Thách bạn bè" gửi link kèm điểm của mình. Điểm nằm trong link, không có server nên không có bảng xếp hạng chung.
+
+## Trận đầu tiên
+
+Ai chưa chơi bao giờ thì đối thủ đầu tiên đứng yên chờ, và có thẻ chỉ sáu việc, đếm bằng sáu mặt xí ngầu: đi, nhảy hai lần, đánh, ra chiêu, hất văng khỏi sân, tung tuyệt chiêu. Trên điện thoại, nút cần bấm sáng lên. Rớt ra ngoài thì thẻ nhắc cách nhảy về. Bấm "Bỏ qua" là thôi.
+
+Máy có ba mức. Mức Dễ đánh xong biết lùi lại nhường một nhịp và hay hụt chân khi rớt sân. Thua hai trận liền ở mức Dễ hay Vừa thì máy bắt đầu nhẹ tay, thua nữa thì nhẹ thêm; thắng lại thì thôi. Thắng hai trận liền thì game rủ lên mức cao hơn.
+
 ## Luật
 
 - Trúng đòn thì số trên hạt lô tô tăng, số càng to càng dễ văng xa.
 - Văng khỏi sân là mất một mạng. Hết mạng là thua.
 - Đang ở ngoài sân vẫn cứu được: nhảy trên không, rồi giữ lên và bấm chiêu.
+- Đang ra đòn hay né trên mặt đất thì bám mép sân, không tự lao ra ngoài. Đòn nào nhảy chồm lên thì vẫn bay ra được.
 - Cú hạ gục cuối cùng được chiếu lại chậm. Bấm nút nào cũng bỏ qua được.
 
 ## Đòn đôi
@@ -190,6 +215,10 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 - Nhân vật và đồ vật là miếng sticker cắt tay: nét mực tím mận, màu kẹo phẳng. Đồ vật viền trắng, nhân vật viền theo màu người chơi hoặc màu đội. Nền nhạt, nhân vật đậm và rõ.
 - Loạn trong luật, gọn trong hình: chuyện của mình thì to và có chữ, chuyện giữa những người khác thì nhỏ và im; camera chỉ dời khi thật cần.
 - Giao diện là một đêm chơi Tết trên chiếu cói: chọn nhân vật trên tờ lô tô và đánh dấu bằng nắp chai, kiểu chơi là sáu mặt xí ngầu, cái gì đếm được thì đếm bằng chấm, sát thương là số trên hạt lô tô gỗ, tiêu đề là chữ bảng hiệu vẽ tay, thắng thì hô "Kinh!", nhiệm vụ là phiếu bé ngoan.
+
+## Quyền riêng tư
+
+Game không hỏi tài khoản, không dùng cookie. Tiến độ, tên, sân tự xây chỉ nằm trên máy người chơi. Nếu bật đếm lượt chơi, game gửi cho GoatCounter vài chữ cố định (mở trang, vào trận kiểu gì, xong bài học, điểm của đề) và nội dung lỗi nếu có; không gửi tên, mã phòng hay sân. Trình duyệt nào bật "không theo dõi" thì không đếm.
 
 ## Chi phí
 

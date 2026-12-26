@@ -97,6 +97,7 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
     const p = kit.pic();
     return { p, tile: h('div', 'podium', [p.el]) };
   });
+  const faces = h('div', 'day-faces', [mineTile, h('span', 'versus', 'gặp'), ...foes.map((f) => f.tile)]);
   const [dayName, dayNumber, month] = [h('span', 'leaf-top'), h('b'), h('span', 'leaf-foot')];
   const [you, them, where, odd] = [h('b'), h('span'), h('span'), h('span', 'odd')];
   const rivalLine = h('p', 'rival');
@@ -116,7 +117,7 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
     h('div', 'day', [
       h('div', 'leaf page', [dayName, dayNumber, month]),
       h('div', 'day-terms', [
-        h('div', 'day-faces', [mineTile, h('span', 'versus', 'gặp'), ...foes.map((f) => f.tile)]),
+        faces,
         you, h('span', '', [them, document.createTextNode(', '), where]), odd,
       ]),
     ]),
@@ -146,6 +147,7 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
       say(odd, p.twist.name);
       kit.show(mine, p.char, 'idle', pick.hat);
       mineTile.style.setProperty('--tint', TINT[p.char]);
+      faces.classList.toggle('many', p.foes.length > 2);
       foes.forEach((f, i) => {
         const foe = p.foes[i];
         f.tile.hidden = !foe;
@@ -160,7 +162,7 @@ export function createDaily(kit: Kit, pick: Choice, a: { play(): void; toast(tex
           : got.total > rival.total ? `Bạn đã vượt ${rival.name} (${rival.total} điểm).` : `${rival.name} được ${rival.total} điểm, bạn đang có ${got.total}.`;
       }
       dice.replaceChildren(
-        h('p', 'day-total', got ? [document.createTextNode('Cao nhất hôm nay '), h('b', '', `${got.total} điểm`)] : [document.createTextNode('Đánh xong gieo ba viên, cộng chấm lấy điểm')]),
+        h('p', 'day-total', got ? [document.createTextNode('Cao nhất hôm nay '), h('b', '', `${got.total} điểm`)] : [document.createTextNode('Xong trận gieo ba viên, cộng chấm')]),
         throwRow(got, ['Thắng, càng nhanh càng nhiều chấm', 'Ăn ít đòn, giữ được mạng', p.task.ask]),
       );
       const flags = week(day);

@@ -18,6 +18,10 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 
 Đẩy mã lên một repo công khai trên GitHub, vào Settings > Pages, chọn Source là GitHub Actions. Từ đó mỗi lần đẩy lên nhánh `main`, GitHub tự test, build và đăng (`.github/workflows/deploy.yml`).
 
+## Đếm lượt chơi (tùy chọn)
+
+Tạo tài khoản miễn phí ở [GoatCounter](https://www.goatcounter.com/), lấy phần tên trong địa chỉ `<tên>.goatcounter.com`, rồi vào Settings > Secrets and variables > Actions > Variables của repo, thêm biến `COUNTER` bằng tên đó và chạy lại workflow. Không có biến này thì game không gửi gì ra ngoài. Gửi những gì: `src/stats.ts`.
+
 ## Mã nguồn
 
 | Chỗ | Việc |
@@ -36,6 +40,9 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 | `src/net/` | chơi online: chủ phòng (`host.ts`), khách (`guest.ts`, `prediction.ts`), kết nối (`trystero.ts`) |
 | `src/online.ts`, `src/play.ts` | mở và vào phòng; ba kiểu trận: đấu máy, chủ phòng, khách |
 | `src/tower.ts`, `src/replay.ts`, `src/progress.ts` | leo tháp, chiếu lại cú cuối, nhiệm vụ và phiếu bé ngoan |
+| `src/daily.ts`, `src/ui/daily.ts` | đề hôm nay: ra đề theo ngày, ba viên xí ngầu, bảng cắm cờ, link thách |
+| `src/coach.ts`, `src/ui/coach.ts` | sáu bài học của trận đầu |
+| `src/stats.ts` | đếm lượt chơi và lỗi |
 | `src/view.ts` | camera, thứ tự vẽ, tự giảm chất lượng trên máy yếu |
 | `src/main.ts` | ghép các phần |
 | `dev/` | trang vẽ ảnh bìa (`cover.html`) và xem thử từng phần khi đang `npm run dev`; `clip.html` chiếu một chiêu thành dải phim |

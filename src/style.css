@@ -723,6 +723,7 @@ kbd {
 .throw li:nth-child(1) .die { transform: rotate(-6deg); }
 .throw li:nth-child(2) .die { transform: rotate(4deg); }
 .throw li:nth-child(3) .die { transform: rotate(-3deg); }
+.odd-day .chip:has(.time) { display: none; } /* what everybody has all the time needs no clock */
 .day-dice { display: grid; gap: 10px; }
 .day-total { font-weight: 700; }
 .day-total b { padding: 0 .4em; background: var(--nghe); }
@@ -914,9 +915,12 @@ kbd {
   .daily-dialog { gap: 11px; padding: 16px 20px 18px; font-size: 14.5px; }
   .daily-dialog .sign { font-size: 2.3em; }
   .day { gap: 14px; }
-  .day-faces { flex-wrap: wrap; gap: 5px; }
+  .day-faces { gap: 5px; }
+  .day-faces.many { gap: 4px; font-size: .84em; }
   .day-faces .podium { width: 42px; height: 44px; }
   .day-faces .podium:first-child { width: 58px; height: 62px; }
+  .day-faces.many .podium { width: 34px; height: 37px; }
+  .day-faces.many .podium:first-child { width: 50px; height: 54px; }
   .leaf.page { width: 88px; min-height: 104px; }
   .throw { gap: 7px; }
   .throw .die { width: 50px; }

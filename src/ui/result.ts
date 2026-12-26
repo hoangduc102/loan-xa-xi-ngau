@@ -159,7 +159,7 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
       slips.replaceChildren(...earned.map((q) => h('p', 'slip-new', [h('b', '', 'Phiếu bé ngoan'), document.createTextNode(` ${q.text}. Được tặng: `), h('b', '', HATS[q.hat]?.name ?? 'một món đồ')])));
       if (wins) {
         const up = LEVELS[pick.level + 1]!;
-        slips.append(h('p', 'slip-new ready', [h('b', '', `Thắng ${wins} trận liền!`), document.createTextNode(' Hết trò rồi đúng không? '), kit.button('small', `Lên mức ${up}`, harder)]));
+        slips.append(h('p', 'slip-new ready', [h('b', '', `Thắng ${wins} trận liền!`), document.createTextNode(' Máy mức này hết cửa rồi. '), kit.button('small', `Lên mức ${up}`, harder)]));
       }
       slips.hidden = !slips.childElementCount;
 
