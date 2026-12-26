@@ -725,11 +725,11 @@ function drawNight(g: G, s: State, t: number): void {
 // ---------------------------------------------------------------- the ticket that wipes from one arena to the next
 
 const PLACE_BIG = PLACES.map((paint) => sprite(-46, -46, 46, 46, paint, { ink: 4, border: 11, res: 4.6 }));
-const MALI = '"Mali", sans-serif';
+const BODY = '"Baloo 2", sans-serif';
 const fare = print('', () => bake(-250, -30, 250, 30, (p) => {
   p.shape(C.cream, (g) => g.roundRect(-226, -20, 452, 40, 20));
   p.detail((g) => {
-    g.font = `700 23px ${MALI}`;
+    g.font = `700 23px ${BODY}`;
     g.fillStyle = C.ink;
     g.textAlign = 'right';
     g.fillText('VÉ ĐỔI CHỖ', -47, 8);
@@ -745,9 +745,9 @@ const stamp = print('', () => bake(-90, -90, 90, 90, (p) => {
     line(g, C.red, 3, oval(0, 0, 62));
     g.fillStyle = C.red;
     g.textAlign = 'center';
-    g.font = `700 25px ${MALI}`;
+    g.font = `700 25px ${BODY}`;
     g.fillText('ĐÃ SOÁT', 0, -8);
-    g.font = `700 36px ${MALI}`;
+    g.font = `700 36px ${BODY}`;
     g.fillText('VÉ', 0, 27);
     for (const x of [-36, 36]) fill(g, C.red, gleam(x, 17, 10, 0.3));
   });

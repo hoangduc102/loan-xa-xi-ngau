@@ -86,6 +86,8 @@ export function createTraining(kit: Kit, a: { dummy(b: Brain): void; prop(p: Pro
 
   return {
     el,
+    /** How much of the width the open sheet hides, from the left. */
+    get cover() { return el.hidden || el.classList.contains('shut') ? 0 : 350 / innerWidth; },
     /** `pal`: somebody else moves the dummy. */
     open(pal: boolean) {
       if (pal !== two) shown = null;

@@ -43,7 +43,7 @@
       };
 
       let sound = true;
-      const ui = createUi(document.getElementById('ui'), {
+      const actions = {
         start: (p) => { log('start', p.kind); go({ '1v1': 'hud', '2v2': 'hud-2v2', ffa: 'hud-ffa', boss: 'hud-boss', train: 'training', tower: 'hud' }[p.kind]); },
         climb: () => log('climb'), dummy: (b) => log('dummy', b), prop: (p) => log('prop', p), emote: (n) => log('emote', n),
         resume: () => { log('resume'); ui.pause(false); },
@@ -59,7 +59,9 @@
         kick: (i) => { log('kick', i); ui.toast(`${room.seats[i].name} đã rời phòng`); room.seats[i] = BOTS[i]; lobby(); },
         startRoom: () => { log('startRoom'); go('online'); },
         backToRoom: () => { log('backToRoom'); lobby(); },
-      }, { soundOn: sound });
+      };
+      // Whatever this page does not act out only gets logged.
+      const ui = createUi(document.getElementById('ui'), new Proxy(actions, { get: (a, k) => a[k] ?? ((...x) => log(k, ...x)) }), { soundOn: sound });
 
       // ---- a pretend match
       let s, who, me;
@@ -88,11 +90,12 @@
       const later = [];
       const you = (name = 'Khách 27', more = {}) => human(name, CAST[0], { you: true, host: true, ...more });
       const guest = { host: false };
+      const press = (label) => [...document.querySelectorAll('.menu button')].find((b) => b.textContent.trim() === label).click();
       const SCREENS = {
         menu: () => ui.menu(),
-        friends: () => { ui.menu(); [...document.querySelectorAll('.menu .btn')].find((b) => b.textContent === 'Rủ bạn').click(); },
-        rules: () => { ui.menu(); [...document.querySelectorAll('.menu .slip')][0].click(); },
-        closet: () => { ui.menu(); [...document.querySelectorAll('.menu .slip')][1].click(); },
+        friends: () => { ui.menu(); press('Rủ bạn'); },
+        rules: () => { ui.menu(); press('Luật chơi'); },
+        closet: () => { ui.menu(); press('Tủ đồ'); },
         training: () => { match(T.duel, 0, [['', true], ['', false]], false, true); live = true; },
         film: () => { match(T.duel, 0, DUEL); ui.replay(true); },
         'hud-boss': () => match([0, 0, 0, 1], 0, [['Khách 27', true], ['', false], ['', false], ['', false]], false, false, 3),

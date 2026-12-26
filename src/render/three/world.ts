@@ -52,7 +52,8 @@ export interface World {
   resize(w: number, h: number, q: number): void;
   render(cam: Camera, s: State, t: number): void;
   /** Builds everything that is not there yet, a little at a time and only while `idle` says so. */
-  prepare(idle: () => boolean): Promise<void>;
+  /** `spoilt` is called whenever this has wiped the picture, which must then be drawn again. */
+  prepare(idle: () => boolean, spoilt: () => void): Promise<void>;
 }
 
 /**
@@ -271,7 +272,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       show(map, t, s);
       renderer.render(scene, camera);
     },
-    async prepare(idle) {
+    async prepare(idle, spoilt) {
       const pause = async (ms: number) => {
         do await new Promise((done) => setTimeout(done, ms)); while (!idle());
       };
@@ -307,6 +308,7 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
           renderer.setScissorTest(false);
           renderer.getSize(size);
           renderer.setViewport(0, 0, size.x, size.y);
+          spoilt();
           if (alone) scene.remove(root);
           some.forEach((o, n) => {
             o.layers.disable(1);

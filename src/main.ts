@@ -5,10 +5,10 @@ import { Bench } from './bench.ts';
 import { Coach, learned, PARTNERS, setLearned } from './coach.ts';
 import { left, matchOf, puzzleOf, readDare, Referee, score, spend, today, TRIES, type Puzzle } from './daily.ts';
 import type { Brain } from './game/bot.ts';
-import { CHAR_IDS } from './game/data.ts';
+import { CHAR_IDS, CHARS } from './game/data.ts';
 import { YARD } from './game/maps.ts';
 import { pack, type Yard } from './game/yard.ts';
-import { FIGHT, OVER, TICKET, type CharId, type Ev, type State } from './game/types.ts';
+import { FIGHT, OVER, READY, TICKET, type CharId, type Ev, type State } from './game/types.ts';
 import { fill, fillByItself } from './fullscreen.ts';
 import { createInput } from './input.ts';
 import { brainOf, DEFAULT_OPTIONS, lineup, placeOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
@@ -19,15 +19,18 @@ import { setCast } from './render/cast.ts';
 import { drawPortrait } from './render/fighter.ts';
 import { warmTitles } from './render/skill-fx.ts';
 import { Recorder, Replay } from './replay.ts';
+import { arena } from './game/sim.ts';
+import { LIFT } from './render/mystery.ts';
+import { Stand } from './stand.ts';
 import { count, startCounting } from './stats.ts';
 import { FLOORS, towerMatch, type Climb } from './tower.ts';
 import { createTouch, usingTouch } from './touch.ts';
-import type { Choice } from './ui/choice.ts';
+import { settle, type Settled } from './ui/choice.ts';
 import type { DayResult } from './ui/daily.ts';
 import { nameOf } from './ui/hud.ts';
 import { createUi } from './ui/ui.ts';
 import { blank, sharedYard } from './yards.ts';
-import { adapt, animate, buildStage, cam, direct, draw, inspect, resize, showMatch } from './view.ts';
+import { adapt, animate, buildStage, cam, direct, draw, inspect, resize, showMatch, stale } from './view.ts';
 
 type Screen = 'menu' | 'room' | 'match' | 'result' | 'bench';
 
@@ -38,12 +41,14 @@ let climb: Climb | null = null; // on the way up the tower
 let training = false;
 let bench: Bench | null = null; // the arena being built; stays while it is tried out
 let trial: Yard | null = null; // the match on screen is such a try
-let lastPick: Readonly<Choice>;
+let lastPick: Readonly<Settled>;
+let masks: readonly boolean[] = []; // player one and two left the choice to chance
 let coach: Coach | null = null; // the first match, with lessons
 let daily: { puzzle: Puzzle; referee: Referee } | null = null; // the match of the day
 let film: { replay: Replay; real: Play } | null = null; // the last blow is being shown again
 const recorder = new Recorder();
 let paused = false; // the pause menu is open; only stops matches nobody else is in
+let uncovered = true; // the player's own surprise is out
 let shownPhase = -1; // phase of the match the big words have caught up with
 let clock = 0; // seconds of animation time
 const events: Ev[] = [];
@@ -80,15 +85,16 @@ function localSetup(char: CharId | null, m: Mode, options: Options = DEFAULT_OPT
 }
 
 /** Two at one keyboard, and who the second one plays; null for a player alone, and on phones. */
-const palOf = (pick: Readonly<Choice>): Pal | null =>
+const palOf = (pick: Readonly<Settled>): Pal | null =>
   pick.players === 2 && !usingTouch() ? { char: pick.char2, seat: pick.kind === '2v2' && pick.apart ? 2 : 1 } : null;
 
 function run(p: Play, setup: MatchSetup): void {
   direct(null);
   play = p;
-  film = null;
+  film = behind = null;
   shownPhase = -1;
   recorder.clear();
+  uncovered = !setup.who[p.me]?.masked;
   introduce(p.state, setup.who, setup.me, p.pal);
   showMatch(p);
 }
@@ -98,22 +104,36 @@ let known = ''; // the characters whose names are on show
 function introduce(s: State, who: Play['who'], me: number, pal: number): void {
   known = s.fighters.map((f) => f.char).join();
   warmTitles(s.fighters.map((f) => f.char));
-  setCast(me, s.fighters.map((_, i) => nameOf(s, who, i)), s.fighters.map((f) => f.team), s.fighters.length > 2 || online.active || pal >= 0, who.map((w) => w.hat), pal);
+  setCast(me, s.fighters.map((_, i) => nameOf(s, who, i)), s.fighters.map((f) => f.team), s.fighters.length > 2 || online.active || pal >= 0, who.map((w) => w.hat), pal, who.map((w) => !!w.masked));
 }
 
-let opened = false;
-/** Two computers fight behind the menus. */
-function startDemo(): void {
-  // The first one starts before the files of the other arenas are here.
-  const setup = localSetup(null, '1v1', opened ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, map: 0 });
-  opened = true;
-  const p = new LocalPlay(setup, setup.slots.map(() => 1));
-  // Nothing hides the jump to another arena behind the menus, so nobody gets a ticket there.
-  p.after = (s) => { s.items = s.items.filter((it) => it.kind !== TICKET); };
-  run(p, setup);
+let stand: Stand; // the quiet arena behind the menus
+let behind: Play | null = null; // the match that has just ended, which a room still needs for a moment
+/** Two computers in the background of the start screen. */
+function sparring(map: number, yard: Yard | null): LocalPlay {
+  const setup = { ...localSetup(null, '1v1', { ...DEFAULT_OPTIONS, events: false, crates: 0 }), map, yard };
+  return new LocalPlay(setup, setup.slots.map(() => 1));
+}
+
+/** The arena for the chosen character to stand in, with or without a fight going on behind. */
+function showStand(map: number, yard: Yard | null, fight: boolean): void {
+  const feet = stand?.feet;
+  stand = new Stand(map, yard, fight ? () => sparring(map, yard) : null);
+  if (feet) stand.feet = feet;
+  play = stand;
+  film = null;
+  shownPhase = -1;
+  known = '';
+  setCast(-1, [], [], false);
+  showMatch(stand);
+  direct(stand);
 }
 
 function startMatch(p: Play, setup: MatchSetup): void {
+  // A surprise is one only once: further up the tower everybody knows. Rooms have their own.
+  if (!online.active && !daily && (!climb || climb.floor * climb.tries === 1)) {
+    [p.me, p.pal].forEach((seat, k) => { if (setup.who[seat] && masks[k]) setup.who[seat].masked = true; });
+  }
   audio.unlock();
   audio.pause(false);
   audio.ui('start');
@@ -131,7 +151,7 @@ function startMatch(p: Play, setup: MatchSetup): void {
 const LEVEL_WORDS = ['de', 'vua', 'kho'] as const;
 
 /** An ordinary match against the computer, which holds back after a few losses in a row. */
-function startPlain(pick: Readonly<Choice>): void {
+function startPlain(pick: Readonly<Settled>): void {
   const pal = palOf(pick);
   if (!learned() && !played() && !pal) return startFirst(pick);
   const setup = localSetup(pick.char, pick.mode, pick.options, pick.hat, pal);
@@ -143,7 +163,7 @@ function startPlain(pick: Readonly<Choice>): void {
 }
 
 /** Somebody new: an easy opponent who waits, on plain ground, and lessons on the way. */
-function startFirst(pick: Readonly<Choice>): void {
+function startFirst(pick: Readonly<Settled>): void {
   const duel = pick.mode === '1v1';
   const options: Options = { ...pick.options, events: false, map: pick.options.map < 0 ? 0 : pick.options.map };
   const setup = localSetup(pick.char, pick.mode, options, pick.hat);
@@ -190,7 +210,7 @@ function startFloor(): void {
 }
 
 /** A quiet place: no lives lost, the special moves always ready, and a dummy that obeys. */
-function startTraining(pick: Readonly<Choice>): void {
+function startTraining(pick: Readonly<Settled>): void {
   const setup = localSetup(pick.char, '1v1', { ...DEFAULT_OPTIONS, map: Math.max(0, pick.options.map), yard: pick.options.yard }, pick.hat, palOf(pick));
   setup.rules = { lives: 3, crates: 0, events: false, endless: true };
   const p = new LocalPlay(setup, [0, -1]);
@@ -226,7 +246,10 @@ function leaveMatch(to: 'menu' | 'room'): void {
   screen = to;
   paused = false;
   input.active = false;
-  startDemo();
+  behind = null;
+  // The same arena as before: building another one would hold the menu up. On a phone the table
+  // of a room covers nearly everything, so a fight there would only cost battery.
+  showStand(stand?.map ?? 0, stand?.yard ?? null, to === 'menu' || !usingTouch());
   ui.ping(null);
   audio.pause(false);
   audio.music('menu');
@@ -262,7 +285,10 @@ function showResult(): void {
   input.active = false;
   ui.countdown('');
   ui.replay(false);
-  ui.result(s, play.who, play.me, online.active ? { host: !!online.host } : null, climb && { ...climb, top: FLOORS.length }, earned, play.pal, day);
+  const { who, me, pal } = play;
+  behind = online.active ? play : null;
+  showStand(arena(s), s.yard, false);
+  ui.result(s, who, me, online.active ? { host: !!online.host } : null, climb && { ...climb, top: FLOORS.length }, earned, pal, day);
   if (climb && won) {
     if (climb.floor < FLOORS.length) climb.floor++;
     else climb = { floor: 1, tries: 0 };
@@ -273,17 +299,19 @@ function showResult(): void {
 /** Big words and the end of the match. Follows what is certain, so nothing is taken back. */
 function followPhase(): void {
   const s = play.sure;
-  if (play.me < 0) {
-    if (s.phase === OVER && s.phaseT > 200) startDemo();
-    return;
-  }
+  if (play.me < 0) return;
   if (screen !== 'match' || film) return;
   if (s.phase !== shownPhase) {
     // Whoever comes back into a running match does not need the opening words.
     if (s.phase === FIGHT) ui.countdown(s.phaseT < 45 ? 'Đánh!' : '');
-    else ui.countdown(s.phase === OVER ? 'Hết trận!' : 'Sẵn sàng…');
+    else ui.countdown(s.phase === OVER ? 'Hết trận!' : !uncovered && s.phaseT < LIFT ? 'Ai đây ta…' : 'Sẵn sàng…');
     if (s.phase === OVER && play instanceof LocalPlay) play.speed = 0.3;
     shownPhase = s.phase;
+  }
+  if (!uncovered && s.phase === READY && s.phaseT >= LIFT) {
+    uncovered = true;
+    ui.countdown(`${CHARS[s.fighters[play.me]!.char].name}!`);
+    audio.ui('start');
   }
   if (s.phase === FIGHT && s.phaseT >= 45 && s.phaseT < 60) ui.countdown('');
   if (s.phase === OVER) {
@@ -359,7 +387,8 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     bench = new Bench(y ?? blank());
     openBench(id);
   },
-  test(y, pick) {
+  test(y, choice) {
+    const pick = settle(choice);
     training = false;
     climb = coach = daily = null;
     trial = y;
@@ -377,15 +406,16 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     trial = coach = daily = null;
     if (usingTouch() && fillByItself()) void fill(true);
     online.leave();
-    lastPick = { ...pick };
+    lastPick = settle(pick);
+    masks = [pick.char, pick.char2].map((c) => !c);
     training = pick.kind === 'train';
     climb = pick.kind === 'tower' ? { floor: 1, tries: 0 } : null;
     if (climb) {
       count('thap');
       return startFloor();
     }
-    if (training) return startTraining(pick);
-    startPlain(pick);
+    if (training) return startTraining(lastPick);
+    startPlain(lastPick);
   },
   daily(hat) {
     if (usingTouch() && fillByItself()) void fill(true);
@@ -426,6 +456,10 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     return audio.toggle();
   },
   portrait: (c, char, mood, t, hat) => drawPortrait(c, char, mood, t, hat),
+  feet(at) {
+    stand.feet = at;
+    painted = 0;
+  },
   click: () => audio.ui('click'),
   host(pick) {
     if (usingTouch() && fillByItself()) void fill(true);
@@ -468,6 +502,7 @@ function update(now: number): number {
     if (online.active) film.real.frame(dt, () => 0, []);
     film.replay.frame(dt, input.read, events);
   } else play.frame(dt, input.read, events);
+  behind?.frame(dt, () => 0, []);
   const shown = film?.replay ?? play;
   const speed = shown instanceof LocalPlay || shown instanceof Replay ? shown.speed : 1;
   if (online.guest && screen !== 'match' && screen !== 'result') online.guest.watch();
@@ -478,9 +513,7 @@ function update(now: number): number {
   }
   if (shown.state.fighters.some((f, i) => f.char !== known.split(',')[i])) introduce(shown.state, play.who, play.me, play.pal);
   clock += (Math.min(dt, 100) / 1000) * speed;
-  const panel = screen === 'menu' || screen === 'room';
-  const cover = panel && innerWidth > 900 ? Math.min(0.46, 580 / innerWidth) : 0;
-  animate(events, (Math.min(dt, 100) / TICK) * speed, Math.min(dt, 100), cover, panel ? 0 : usingTouch() ? 0.06 : -0.1);
+  animate(events, (Math.min(dt, 100) / TICK) * speed, Math.min(dt, 100), training && !usingTouch() ? ui.cover() : 0, usingTouch() ? 0.06 : -0.1);
   followPhase();
   if (film?.replay.done) showResult();
   return dt;
@@ -488,16 +521,19 @@ function update(now: number): number {
 
 const NONE: readonly number[] = [];
 
-/** Where style.css lets the panels take the full width. */
-const covered = matchMedia('(max-width: 860px), (max-height: 520px) and (orientation: landscape)');
+let painted = 0; // when the arena behind the menus was last drawn
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = update(now);
-  // On a phone the panels cover the whole fight: nothing to draw, and the battery is grateful.
-  if (screen === 'match' || screen === 'bench' || !covered.matches) {
+  // Behind a result only clouds and kites move: a few pictures a second are enough there. The
+  // fight behind the menu gets half the frames on a phone, whose battery is grateful.
+  const fight = play === stand && stand.lively;
+  const busy = screen === 'match' || screen === 'bench' || (fight && !usingTouch());
+  if (busy || stale || now - painted > (!usingTouch() || fight ? 30 : 90)) {
     draw(clock);
-    adapt(dt);
+    painted = now;
+    if (busy) adapt(dt);
   }
   touch.show(screen === 'match' && !paused && !film);
   if (screen === 'match') {

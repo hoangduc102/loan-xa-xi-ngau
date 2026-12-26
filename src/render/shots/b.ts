@@ -68,7 +68,7 @@ function word(text: string, color: string, size: number, res = 1.4): Art {
   let s: Sprite | null = null;
   let final = false;
   // In Coiny a capital V looks like a U.
-  const font = (ch: string) => (ch === 'V' ? `700 ${size * 1.12}px Mali, sans-serif` : `${size}px ${COINY}`);
+  const font = (ch: string) => (ch === 'V' ? `800 ${size * 1.15}px "Baloo 2", sans-serif` : `${size}px ${COINY}`);
   const chars = Array.from(text.normalize('NFC'));
   return () => {
     if (final) return s!;

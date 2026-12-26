@@ -2,13 +2,12 @@
 // the game cares about.
 
 import type { Level } from './game/bot.ts';
-import type { CharId } from './game/types.ts';
 import { GuestRoom } from './net/guest.ts';
 import { HostRoom } from './net/host.ts';
 import type { Link, LinkEvents } from './net/link.ts';
 import { startMetronome } from './net/metronome.ts';
 import { connect, newCode, readCode } from './net/trystero.ts';
-import type { MatchSetup, Mode, Options, RoomTrouble, RoomView } from './net/types.ts';
+import type { Chosen, MatchSetup, Mode, Options, RoomTrouble, RoomView } from './net/types.ts';
 import { GuestPlay, HostPlay, type Play } from './play.ts';
 
 export interface OnlineEvents {
@@ -22,7 +21,7 @@ export interface OnlineEvents {
 
 const STORE = 'loan-xa-xi-ngau-room';
 
-interface Ticket { code: string; id: string; name: string; char: CharId; hat?: number }
+interface Ticket { code: string; id: string; name: string; char: Chosen; hat?: number }
 
 /** The seat this tab holds, so that a reload brings the player back to it. */
 function readTicket(): Ticket | null {
@@ -89,7 +88,7 @@ export class Online {
     return null;
   }
 
-  async create(name: string, char: CharId, hat: number, mode: Mode, level: Level, options: Options): Promise<void> {
+  async create(name: string, char: Chosen, hat: number, mode: Mode, level: Level, options: Options): Promise<void> {
     this.leave();
     const code = newCode();
     let room: HostRoom | null = null;
@@ -115,7 +114,7 @@ export class Online {
     this.show();
   }
 
-  async join(code: string, name: string, char: CharId, hat: number): Promise<void> {
+  async join(code: string, name: string, char: Chosen, hat: number): Promise<void> {
     const known = readTicket();
     this.leave();
     const id = known?.code === code ? known.id : crypto.randomUUID();
@@ -160,7 +159,7 @@ export class Online {
     this.on.start(new HostPlay(this.host, setup), setup);
   }
 
-  setMe(name: string, char: CharId, hat: number): void {
+  setMe(name: string, char: Chosen, hat: number): void {
     this.host?.setMe(name, char, hat);
     this.guest?.setMe(name, char, hat);
     const t = readTicket();

@@ -20,7 +20,7 @@ export interface Advice {
 interface Lesson { keys: string; touch: string; bits: readonly number[] }
 
 export const LESSONS: readonly Lesson[] = [
-  { keys: 'Đi qua đi lại', touch: 'Kéo cần tròn bên trái để đi', bits: [LEFT, RIGHT] },
+  { keys: 'Đi qua đi lại', touch: 'Kéo bánh vòng để đi', bits: [LEFT, RIGHT] },
   { keys: 'Nhảy, rồi bấm lần nữa khi còn trên không', touch: 'Bấm Nhảy, rồi bấm lần nữa khi còn trên không', bits: [JUMP] },
   { keys: 'Lại gần nó, bấm đánh liên tiếp', touch: 'Lại gần nó, bấm Đánh liên tiếp', bits: [ATK] },
   { keys: 'Ra chiêu. Giữ thêm một hướng là ra chiêu khác', touch: 'Bấm Chiêu. Kéo cần thêm một hướng là ra chiêu khác', bits: [SPC] },

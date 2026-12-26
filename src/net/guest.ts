@@ -2,11 +2,11 @@
 // keeping the predicted match in step with the host's.
 
 import { createState } from '../game/sim.ts';
-import type { CharId, Ev } from '../game/types.ts';
+import type { Ev } from '../game/types.ts';
 import type { Link } from './link.ts';
 import { Prediction } from './prediction.ts';
 import { BUILD, cleanName, hashState, readTicks, readToGuest, writeInputs, type ToHost, type WireSetup } from './protocol.ts';
-import type { MatchSetup, RoomTrouble, RoomView } from './types.ts';
+import type { Chosen, MatchSetup, RoomTrouble, RoomView } from './types.ts';
 
 const TICK = 1000 / 60;
 const PATIENCE = 35_000; // ms to look for the host before giving up
@@ -27,7 +27,7 @@ export class GuestRoom {
   private readonly now: () => number;
   private readonly id: string;
   private name: string;
-  private char: CharId;
+  private char: Chosen;
   private hat: number;
   private host: string | null = null;
   private lastHost: string | null = null;
@@ -47,7 +47,7 @@ export class GuestRoom {
   private hash = 0;
   private askedAt = -1e9;
 
-  constructor(link: Link, code: string, id: string, name: string, char: CharId, hat: number, on: GuestEvents, now: () => number = () => performance.now()) {
+  constructor(link: Link, code: string, id: string, name: string, char: Chosen, hat: number, on: GuestEvents, now: () => number = () => performance.now()) {
     this.link = link;
     this.code = code;
     this.id = id;
@@ -70,7 +70,7 @@ export class GuestRoom {
     if (peer) this.link.send(peer, msg);
   }
 
-  setMe(name: string, char: CharId, hat: number): void {
+  setMe(name: string, char: Chosen, hat: number): void {
     this.name = cleanName(name);
     this.char = char;
     this.hat = hat;
@@ -137,7 +137,7 @@ export class GuestRoom {
     this.synced = false;
     this.cushion = 2;
     this.acc = this.got = this.hashAt = 0;
-    this.on.start({ ...setup, me: you, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === you, hat: setup.hats[i]! })) });
+    this.on.start({ ...setup, me: you, who: setup.names.map((name, i) => ({ name, human: setup.humans[i]!, you: i === you, hat: setup.hats[i]!, masked: setup.masks[i]! })) });
   }
 
   // ---- match

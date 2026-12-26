@@ -36,7 +36,7 @@ export function createCloset(kit: Kit, pick: Choice, close: () => void) {
   function refresh(): void {
     if (!owns(pick.hat) || !HATS[pick.hat]) pick.hat = 0;
     kit.show(me, pick.char, 'idle', pick.hat);
-    stage.style.setProperty('--tint', TINT[pick.char]);
+    stage.style.setProperty('--tint', pick.char ? TINT[pick.char] : '');
     say(wearing, pick.hat ? `Đang đeo: ${HATS[pick.hat]!.name}` : 'Đang không đeo gì');
     for (const r of rows) {
       const mine = owns(r.hat);

@@ -40,7 +40,7 @@ import { drawWeapon } from '../src/render/weapons.ts';
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
-await Promise.all(['60px Coiny', '700 27px Mali'].map((f) => document.fonts.load(f, 'Đánh ừ ộ')));
+await Promise.all(['60px Coiny', '800 27px "Baloo 2"'].map((f) => document.fonts.load(f, 'Đánh ừ ộ')));
 warmItems();
 warmSkills();
 

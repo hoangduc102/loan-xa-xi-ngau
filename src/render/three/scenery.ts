@@ -26,7 +26,7 @@ const shore = (x: number): number => SHORE + 130 * Math.sin(x / 520) + 60 * Math
 
 // top edge, then the colour by day, at sunset and at night
 const BANDS: readonly (readonly [number, string, string, string])[] = [
-  [3200, '#AEDDF0', '#A9B2E6', '#2E3373'], [1330, '#BCE4F3', '#C3B5EA', '#353B80'], [1010, '#CBEBF5', '#E2B9DF', '#3E458D'], [700, '#DAF1F5', '#F8BFCC', '#484F9A'],
+  [9500, '#AEDDF0', '#A9B2E6', '#2E3373'], [1330, '#BCE4F3', '#C3B5EA', '#353B80'], [1010, '#CBEBF5', '#E2B9DF', '#3E458D'], [700, '#DAF1F5', '#F8BFCC', '#484F9A'],
   [400, '#EAF6EE', '#FFCBB2', '#555BA6'], [100, '#FAF3DF', '#FFDBA6', '#6666B2'], [-190, '#FFE9DD', '#FFE9BC', '#7B74BD'], [-1900, '#FFE9DD', '#FFE9BC', '#7B74BD'],
 ];
 

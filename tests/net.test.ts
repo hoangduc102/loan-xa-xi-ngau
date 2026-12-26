@@ -199,6 +199,32 @@ test('friends join by link, take seats, and the room fills up', () => {
   assert.equal(c.troubles.at(-1), 'kicked');
 });
 
+test('whoever leaves it to chance stays a surprise until the match begins', () => {
+  const net = new FakeNet({ delay: 40, jitter: 10, loss: 0 });
+  const { host } = openRoom(net, '2v2');
+  const a = new Guest(net, 'An', 'token-an-1');
+  run(net, host, [a], 300);
+  a.room.setMe('An', null, 0);
+  host.setMe('Chủ', null, 0);
+  run(net, host, [a], 300);
+  assert.deepEqual(a.view?.seats.map((s) => [s.human, s.char === null]), [[true, true], [true, true], [false, false], [false, false]]);
+
+  const seen = new Set<string>();
+  for (let round = 0; round < 12; round++) {
+    const setup = host.start();
+    run(net, host, [a], 200);
+    assert.deepEqual(setup.who.map((w) => w.masked), [true, true, false, false]);
+    assert.deepEqual(a.setup?.who.map((w) => w.masked), [true, true, false, false]);
+    assert.deepEqual(a.setup?.slots, setup.slots, 'both see the same fighters');
+    assert.equal(new Set(setup.slots.map((s) => s.char)).size, 4, 'nobody twice');
+    seen.add(setup.slots[0]!.char);
+    host.endMatch();
+    run(net, host, [a], 200);
+    assert.equal(a.view?.seats[1]!.char, null, 'and a surprise again next time');
+  }
+  assert.ok(seen.size > 3);
+});
+
 test('a page from another build is told to reload', () => {
   const net = new FakeNet({ delay: 10, jitter: 0, loss: 0 });
   const { host } = openRoom(net, '1v1');

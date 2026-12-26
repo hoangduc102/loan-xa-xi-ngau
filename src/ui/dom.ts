@@ -1,13 +1,14 @@
-// Building blocks of the DOM screens: element helpers, icons, painted signs and dice.
+// Building blocks of the DOM screens: element helpers, icons, dancing letters and sugar cubes.
 
-import '@fontsource/bungee/latin-400.css';
-import '@fontsource/bungee/vietnamese-400.css';
+import '@fontsource/baloo-2/latin-700.css';
+import '@fontsource/baloo-2/latin-800.css';
+import '@fontsource/baloo-2/vietnamese-700.css';
+import '@fontsource/baloo-2/vietnamese-800.css';
+import '@fontsource/cherry-bomb-one/latin-400.css';
+import '@fontsource/cherry-bomb-one/vietnamese-400.css';
 import '@fontsource/coiny/latin-400.css';
 import '@fontsource/coiny/vietnamese-400.css';
-import '@fontsource/mali/latin-500.css';
-import '@fontsource/mali/latin-700.css';
-import '@fontsource/mali/vietnamese-500.css';
-import '@fontsource/mali/vietnamese-700.css';
+import '../fonts/dd.css';
 
 import { BUN, CHILI, HAMMER, type CharId } from '../game/types.ts';
 import { C } from '../render/contracts.ts';
@@ -57,11 +58,8 @@ export function icon(body: string, cls = 'icon'): Element {
 }
 
 const INK = `stroke="${C.ink}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
-const HEART = 'M24 41C10 31 5 24 5 16.500C5 10.500 9.500 6.500 14.500 6.500C18.500 6.500 22 8.800 24 12.500C26 8.800 29.500 6.500 33.500 6.500C38.500 6.500 43 10.500 43 16.500C43 24 38 31 24 41Z';
+const WAFER = '#8A5A1C'; // the brown of a well-baked biscuit
 export const ICONS = {
-  heart: `<path class="full" d="${HEART}" fill="${C.red}" ${INK}/>
-    <path class="full" d="M12.500 17c0-2.600 1.500-4 3.400-4" fill="none" stroke="#fff" stroke-width="3.600" stroke-linecap="round"/>
-    <path class="hole" d="${HEART}" fill="none" stroke="${C.ink}" stroke-width="3" stroke-dasharray="4.500 5" stroke-linecap="round"/>`,
   [HAMMER]: `<path d="M22 24L36 43" fill="none" stroke="${C.ink}" stroke-width="10" stroke-linecap="round"/>
     <path d="M22 24L36 43" fill="none" stroke="${C.cream}" stroke-width="3.500" stroke-linecap="round"/>
     <circle cx="19" cy="18" r="14" fill="${C.pink}" ${INK}/>
@@ -72,68 +70,70 @@ export const ICONS = {
   [BUN]: `<path d="M4.500 32C4.500 18 13 9.500 24 9.500S43.500 18 43.500 32c0 5.500-6 8-19.500 8S4.500 37.500 4.500 32Z" fill="#fff" ${INK}/>
     <path d="M24 10c-1 5-4 8-8.500 9.500M24 10c1 5 4 8 8.500 9.500M24 11v9" fill="none" ${INK}/>
     <path d="M11 31h4M33 31h4" stroke="${C.pink}" stroke-width="5" stroke-linecap="round"/>`,
-  back: `<path d="M29 8L13 24l16 16" fill="none" stroke="${C.ink}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>`,
-  undo: `<path d="M17 8L7 18l10 10M8 18h20a11 11 0 0 1 0 22H16" fill="none" stroke="${C.ink}" stroke-width="6.500" stroke-linejoin="round" stroke-linecap="round"/>`,
-  lens: `<path d="M30 30L42 42" stroke="${C.ink}" stroke-width="9" stroke-linecap="round"/><circle cx="20" cy="20" r="14" fill="${C.sky}" ${INK}/>
-    <path d="M20 14v12M14 20h12" stroke="${C.ink}" stroke-width="4.500" stroke-linecap="round"/>`,
-  full: `<path d="M6 18V6h12M30 6h12v12M42 30v12H30M18 42H6V30" fill="none" stroke="${C.ink}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
-    <rect x="16" y="16" width="16" height="16" rx="4" fill="${C.red}" ${INK}/>`,
-  share: `<path d="M16 20h-6v22h28V20h-6" fill="none" ${INK}/><path d="M24 30V6M15 14l9-8 9 8" fill="none" ${INK}/>`,
-  sound: `<path d="M6 18.500h8.500L25 9v30L14.500 29.500H6Z" fill="${C.mung}" ${INK}/>
-    <path class="on" d="M32 17.500c3.500 4 3.500 9 0 13M37.500 11.500c7 7 7 18 0 25" fill="none" ${INK}/>
-    <path class="off" d="M32.500 18.500l11 11M43.500 18.500l-11 11" fill="none" ${INK}/>`,
+  back: `<path d="M29 9L14 24l15 15" fill="none" stroke="${WAFER}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`,
+  undo: `<path d="M17 8L7 18l10 10M8 18h20a11 11 0 0 1 0 22H16" fill="none" stroke="${WAFER}" stroke-width="6.500" stroke-linejoin="round" stroke-linecap="round"/>`,
+  lens: `<path d="M30 30L42 42" stroke="${WAFER}" stroke-width="8" stroke-linecap="round"/><circle cx="20" cy="20" r="14" fill="#CDEEF9" stroke="${WAFER}" stroke-width="4"/>
+    <path d="M20 14v12M14 20h12" stroke="${WAFER}" stroke-width="4.500" stroke-linecap="round"/>`,
+  full: `<path d="M8 18V8h10M30 8h10v10M40 30v10H30M18 40H8V30" fill="none" stroke="#A8791B" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`,
+  share: `<path d="M16 20h-6v22h28V20h-6" fill="none" stroke="${WAFER}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M24 30V6M15 14l9-8 9 8" fill="none" stroke="${WAFER}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>`,
+  sound: `<path d="M7 18.500h8.500L26 9v30L15.500 29.500H7Z" fill="#FFD966" stroke="#A8791B" stroke-width="3.6" stroke-linejoin="round"/>
+    <path class="on" d="M33 17.500c3.500 4 3.500 9 0 13M38.500 12c6.500 7 6.500 17 0 24" fill="none" stroke="#A8791B" stroke-width="4" stroke-linecap="round"/>
+    <path class="off" d="M33 19l10 10M43 19l-10 10" fill="none" stroke="#C9405F" stroke-width="4.5" stroke-linecap="round"/>`,
+  day: `<path d="M8 8h32v33H8Z" fill="#fff" stroke="#B23A55" stroke-width="3.4" stroke-linejoin="round"/><path d="M8 8h32v11H8Z" fill="#F2446F" stroke="#B23A55" stroke-width="3.4" stroke-linejoin="round"/>`,
+  hat: `<path d="M8 32c0-14 7-20 16-20s16 6 16 20" fill="#FF9EC0" stroke="#A5386A" stroke-width="3.2"/><path d="M4 34c11 5 29 5 40 0" fill="none" stroke="#A5386A" stroke-width="6" stroke-linecap="round"/><circle cx="24" cy="10" r="4.6" fill="#FFD966" stroke="#A5386A" stroke-width="2.8"/>`,
+  yard: `<path d="M6 32h36v9H6Z" fill="#9BD977" stroke="#4C7F35" stroke-width="3.2" stroke-linejoin="round"/><path d="M14 21h20v8H14Z" fill="#FFD966" stroke="#A8791B" stroke-width="3.2" stroke-linejoin="round"/><path d="M24 17V7M19.500 11h9" stroke="#4C7F35" stroke-width="3.8" stroke-linecap="round"/>`,
+  rules: `<path d="M11 6h26v36H11Z" fill="#fff" stroke="#6C4AA0" stroke-width="3.2" stroke-linejoin="round"/><path d="M17 16h14M17 24h14M17 32h8" stroke="#B08BE0" stroke-width="3.8" stroke-linecap="round"/>`,
+  next: `<path d="M17 9l15 15-15 15" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`,
   charm: `<rect x="13" y="10" width="22" height="30" rx="4" fill="${C.red}" ${INK}/><path d="M19 20h10M19 28h10" fill="none" stroke="${C.mung}" stroke-width="4" stroke-linecap="round"/><path d="M18 10c0-7 12-7 12 0" fill="none" ${INK}/>`,
   guard: `<path d="M24 5l16 6c0 16-5 26-16 32C13 37 8 27 8 11Z" fill="${C.orange}" ${INK}/><path d="M24 12v24M15 20h18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`,
   lock: `<rect x="10" y="21" width="28" height="21" rx="5" fill="${C.mung}" ${INK}/><path d="M16 21v-6c0-10 16-10 16 0v6" fill="none" ${INK}/>`,
-  talk: `<path d="M7 9h34v23H25l-9 9v-9H7Z" fill="#fff" ${INK}/><path d="M16 18v4M32 18v4M17 26c4 3 10 3 14 0" fill="none" stroke="${C.ink}" stroke-width="3.6" stroke-linecap="round"/>`,
-  cross: `<path d="M14 14l20 20M34 14l-20 20" fill="none" ${INK} style="stroke-width:7"/>`,
+  cross: `<path d="M13 13l22 22M35 13L13 35" fill="none" stroke="#A8601B" stroke-width="8" stroke-linecap="round"/>`,
   pencil: `<path d="M8 40l3-11L32 8c2-2 5-2 7 0l1 1c2 2 2 5 0 7L19 37Z" fill="${C.mung}" ${INK}/><path d="M28 12l8 8" fill="none" ${INK}/>`,
 } as const;
 
-// ---------------------------------------------------------------- painted signs
+// ---------------------------------------------------------------- letters and sugar cubes
 
-/** A headline the way sign painters do it: solid letters with a thick block shadow, one line per text. */
-export function sign(lines: readonly string[], cls = ''): HTMLElement {
-  return h('div', `sign ${cls}`, lines.map((text) => h('span', '', text)), { 'aria-hidden': 'true' });
+const TILT = [-7, 5, -4, 6, -3, 4, -5, 7] as const;
+const LIFT = [3, -2, 1, -3, 2, -1, 0, 3] as const;
+
+/** Letters that dance a little. Words stay in one piece when a line has to break. */
+function dancing(text: string, from = 0): HTMLElement[] {
+  let n = from;
+  return text.split(' ').filter(Boolean).map((word) => h('span', 'word', [...word].map((c) => {
+    const e = h('span', '', c);
+    e.style.setProperty('--r', `${TILT[n % TILT.length]!}deg`);
+    e.style.setProperty('--y', String(LIFT[n++ % LIFT.length]!));
+    return e;
+  })));
 }
+
+/** A headline: puffy letters with a thick outline, one line per text. */
+export function sign(lines: readonly string[], cls = ''): HTMLElement {
+  return h('div', `sign ${cls}`, lines.map((text, i) => h('div', '', dancing(text, i * 3))), { 'aria-hidden': 'true' });
+}
+
+/** The name of the game. */
+export const logo = (): HTMLElement => sign(['Loạn Xạ', 'Xí Ngầu'], 'logo');
 
 /** Middle of each pip on a 3 x 3 grid, by face. */
 export const PIPS: readonly (readonly number[])[] = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 /** On a real xí ngầu the 1 and the 4 are red. */
 const isRed = (face: number): boolean => face === 1 || face === 4;
+const pips = (face: number, cx: number, cy: number, gap: number, r: number, fill: string): string => PIPS[face]!.map((i) =>
+  `<circle cx="${cx + ((i % 3) - 1) * gap}" cy="${cy + (Math.floor(i / 3) - 1) * gap}" r="${face === 1 ? r * 1.5 : r}" fill="${fill}"/>`).join('');
 
-const dieBody = (x: number, y: number, a: number): string => `<rect x="${x}" y="${y + a * 0.13}" width="${a}" height="${a}" rx="${a * 0.2}" fill="#D9BE8E" stroke="${C.ink}" stroke-width="${a * 0.055}"/>
-  <rect x="${x}" y="${y}" width="${a}" height="${a}" rx="${a * 0.2}" fill="#FFFDF6" stroke="${C.ink}" stroke-width="${a * 0.055}"/>`;
-
-/** One face of a xí ngầu, seen a little from above. */
+/** A xí ngầu made of a cube of sugar. Face 0 has not been thrown yet. */
 export function dieFace(face: number, cls = 'die'): Element {
-  const pips = PIPS[face]!.map((i) => {
-    const r = face === 1 ? 9.5 : 5.6;
-    return `<circle cx="${(24 + ((i % 3) - 1) * 12).toFixed(1)}" cy="${(22 + (Math.floor(i / 3) - 1) * 12).toFixed(1)}" r="${r}" fill="${isRed(face) ? '#E0362C' : C.ink}"/>`;
-  });
-  return icon(dieBody(4, 2, 40) + pips.join(''), cls);
+  return icon(`<rect x="4" y="9.500" width="40" height="37" rx="10" fill="#E9A6BF"/><rect x="4" y="2.500" width="40" height="38" rx="10" fill="#fff" stroke="#D46A93" stroke-width="2.4"/>
+    <path d="M10.500 11q1.500-4 6-4" fill="none" stroke="#FFD9E6" stroke-width="3.2" stroke-linecap="round"/>
+    ${face ? pips(face, 24, 21.5, 10, 3.9, isRed(face) ? '#F2446F' : '#7A3A5C') : `<path d="M18.500 17q.8-6 6-6 6 0 6 5.300 0 3.700-4.500 5.200-2.200.8-2.200 3.800" fill="none" stroke="#F0A9C3" stroke-width="4" stroke-linecap="round"/><circle cx="23.800" cy="32" r="2.600" fill="#F0A9C3"/>`}`, cls);
 }
 
-/** The name of the game: two painted words, then six dice for the six letters of "xí ngầu". */
-export function logo(): Element {
-  const t = document.createElement('template');
-  const word = (text: string, x: number, y: number, turn: number) => {
-    const at = (dx: number, fill: string, extra = '') => `<text x="${dx}" y="${dx}" fill="${fill}" ${extra}>${text}</text>`;
-    const block = [9, 7.5, 6, 4.5, 3, 1.5].map((d) => at(d, C.ink, `stroke="${C.ink}" stroke-width="7"`)).join('');
-    return `<g transform="translate(${x} ${y}) rotate(${turn})">${block}${at(0, '#E0362C', `stroke="${C.ink}" stroke-width="7" paint-order="stroke"`)}</g>`;
-  };
-  const dice = [...'XÍNGẦU'].map((letter, i) => {
-    const [dy, turn] = [[4, 7], [-3, -9], [3, 6], [-2, -7], [5, 9], [-3, -6]][i]!;
-    const x = 8 + i * 76 + (i > 1 ? 14 : 0);
-    return `<g transform="translate(${x + 32} ${150 + dy!}) rotate(${turn})"><g class="roll" style="--i:${i}">${dieBody(-32, -32, 64)}
-      <text x="0" y="17" font-size="45" text-anchor="middle" fill="${i % 2 ? C.ink : '#E0362C'}">${letter}</text></g></g>`;
-  });
-  t.innerHTML = `<svg class="logo" viewBox="0 0 484 200" aria-hidden="true"><g font-family="Bungee" font-size="92" stroke-linejoin="round">${word('LOẠN', 6, 92, -2)}${word('XẠ', 330, 86, 3)}${dice.join('')}</g></svg>`;
-  return t.content.firstElementChild!;
-}
+/** Sesame on a little rice cake: which kind of match it stands for. The cake itself is in style.css. */
+export const sesame = (face: number): Element => icon(pips(face, 24, 22, 9, 3.6, '#7A3A4C'), 'sesame');
 
 /** Fonts are measured by the canvas drawings, so they are asked for early. */
 export const fonts: Promise<unknown> = Promise.race([
-  Promise.all(['100px Coiny', '100px Bungee', '700 100px Mali'].map((f) => document.fonts.load(f, 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'))).catch(() => undefined),
+  Promise.all(['100px Coiny', '100px "Cherry Bomb One"', '800 100px "Baloo 2"'].map((f) => document.fonts.load(f, 'Loạn Xạ Xí Ngầu Sẵn sàng… Đánh!'))).catch(() => undefined),
   new Promise((done) => setTimeout(done, 2500)),
 ]);

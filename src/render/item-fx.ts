@@ -986,8 +986,8 @@ const WARNINGS: Partial<Record<Surprise, Warning>> = {
   wind: { sign: windSock, glow: C.blue },
 };
 
-const HINT_FONT = '700 27px "Mali", sans-serif';
-const NAME_FONT = '700 16px "Mali", sans-serif'; // full Vietnamese, whatever people call themselves
+const HINT_FONT = '800 28px "Baloo 2", sans-serif';
+const NAME_FONT = '800 17px "Baloo 2", sans-serif'; // full Vietnamese, whatever people call themselves
 let souls: (Sprite | null)[] = [];
 let soulsOf = -1;
 

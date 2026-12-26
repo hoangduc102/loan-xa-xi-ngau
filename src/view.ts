@@ -3,9 +3,10 @@
 
 import { SHOTS } from './game/data.ts';
 import { isUp, scaleOf } from './game/sim.ts';
-import { ATTACK, DURIAN, OVER, type Ev, type Fighter, type State } from './game/types.ts';
+import { ATTACK, DURIAN, OVER, READY, type Ev, type Fighter, type State } from './game/types.ts';
 import { TICK, type Play } from './play.ts';
 import { cast } from './render/cast.ts';
+import { drawLid, drawMystery, FLIGHT, LIFT } from './render/mystery.ts';
 import { C } from './render/contracts.ts';
 import type { Camera, FxLayer, Stage } from './render/contracts.ts';
 import { createEffects, drawBuffs } from './render/effects.ts';
@@ -34,7 +35,7 @@ const HAND_W_TALL = 1240; // the same for a phone held upright
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const g = canvas.getContext('2d')!;
 const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
-// One of the two, once buildStage() has run; until then there is only the mat behind the menu.
+// One of the two, once buildStage() has run; until then there is only the pink of the table behind the menu.
 let world: World | null = null;
 let stage: Stage | null = null;
 const effects = createEffects();
@@ -80,7 +81,7 @@ export async function buildStage(idle: () => boolean): Promise<void> {
   resize();
   setTimeout(warmItems, 300);
   setTimeout(warmSkills, 600);
-  setTimeout(() => void world?.prepare(idle), 1200);
+  setTimeout(() => void world?.prepare(idle, () => { stale = true; }), 1200);
 }
 
 /** Feeds what happened and moves the effects and the camera on. `ticks` may be fractional. */
@@ -97,8 +98,9 @@ export function animate(ev: readonly Ev[], ticks: number, dt: number, cover: num
 
 // ---------------------------------------------------------------- camera
 
-/** Somebody else directs the camera and draws on top: the workshop. Sizes in CSS pixels. */
+/** Somebody else directs the camera: the workshop, which also draws on top, and the menus. Sizes in CSS pixels. */
 export interface Guide {
+  readonly high?: boolean; // the picture starts at the very top of the page
   camera(w: number, h: number): Camera;
   overlay(g: CanvasRenderingContext2D, px: number): void;
 }
@@ -106,7 +108,12 @@ let guide: Guide | null = null;
 let last: Guide | null = null;
 let tallness = 1; // height of the picture in CSS pixels, and where it starts
 let ceiling = 0;
-export const direct = (by: Guide | null): void => { guide = by; };
+export const direct = (by: Guide | null): void => {
+  const move = !!guide?.high !== !!by?.high;
+  guide = by;
+  canvas.style.opacity = by?.high ? '.78' : ''; // whoever fights behind a menu stays in the background
+  if (move) resize();
+};
 const pixel = (): number => VIEW_H / tallness / cam.zoom;
 /** The spot of the arena under a point of the page, and how many units a CSS pixel is there. */
 export const toWorld = (x: number, y: number): { x: number; y: number; px: number } =>
@@ -167,6 +174,7 @@ function updateCamera(dt: number, cover: number, foot: number): void {
 
 /** Draws the current match; `t` is the animation clock in seconds. */
 export function draw(t: number): void {
+  stale = false;
   frameNo++;
   state = play.state;
   const w = canvas.width;
@@ -174,8 +182,9 @@ export function draw(t: number): void {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   // The stage thinks in 720-unit-high screens scaled to device pixels.
-  view.x = cam.x + effects.shakeX;
-  view.y = cam.y + effects.shakeY;
+  const still = guide?.high ? 0 : 1; // the character in front of a menu does not shake either
+  view.x = cam.x + effects.shakeX * still;
+  view.y = cam.y + effects.shakeY * still;
   view.zoom = cam.zoom * scale;
   if (world) {
     world.render(view, state, t);
@@ -284,6 +293,14 @@ function drawOne(f: Fighter, i: number, t: number): void {
   const [bx, by] = [play.beforeX[i]!, play.beforeY[i]!];
   const x = bx + (f.x - bx) * alpha + (play.slipX?.[i] ?? 0);
   const y = by + (f.y - by) * alpha + (play.slipY?.[i] ?? 0);
+  const since = state.phase === READY && cast.masks[i] ? state.phaseT - LIFT : FLIGHT;
+  if (since < 0) {
+    g.save();
+    g.translate(x, y);
+    drawMystery(g, t + i);
+    g.restore();
+    return;
+  }
   look.t = t;
   look.sub = alpha - 1;
   look.hat = cast.hats[i] ?? 0;
@@ -291,6 +308,12 @@ function drawOne(f: Fighter, i: number, t: number): void {
   look.won = state.phase === OVER && f.team === state.winner;
   if (thrifty() && !f.boss) stamp(f, i, x, y, t);
   else dress(g, f, x, y, t);
+  if (since < FLIGHT) {
+    g.save();
+    g.translate(x, y);
+    drawLid(g, since / FLIGHT);
+    g.restore();
+  }
   if (play.me < 0) return;
   const top = y - 40 - 88 * scaleOf(f);
   if (i === play.me && play.pal < 0) drawMarker(x, top, t, cast.tints[i]!);
@@ -319,7 +342,7 @@ function drawMarker(x: number, y: number, t: number, color: string): void {
 /** Name over another player's or computer's head. */
 function drawTag(i: number, x: number, y: number): void {
   const name = cast.names[i]!;
-  g.font = '700 15px Mali, sans-serif';
+  g.font = '800 16px "Baloo 2", sans-serif';
   g.textAlign = 'center';
   const half = g.measureText(name).width / 2 + 9;
   g.lineJoin = 'round';
@@ -339,14 +362,21 @@ function drawTag(i: number, x: number, y: number): void {
 
 // ---------------------------------------------------------------- detail
 
+/** The picture has been wiped: draw again before anybody sees that. */
+export let stale = true;
+
 export function resize(): void {
+  stale = true;
   const ratio = Math.min(devicePixelRatio || 1, 2);
   // A tall window would show a thin slice of a wide arena: keep the picture landscape.
   // An upright phone gets a taller one, with the thumbs below it.
   const hand = usingTouch() && innerHeight > innerWidth;
-  const tall = Math.min(innerHeight, Math.round(hand ? Math.min(innerWidth * 1.25, innerHeight - 196) : innerWidth / 1.3));
-  const spare = innerHeight - tall;
-  const top = Math.round(hand ? Math.max(0, spare - 230) * 0.4 : spare * 0.4);
+  const upright = innerHeight > innerWidth || innerWidth <= 860; // where the menus have their table at the bottom
+  const tall = Math.min(innerHeight, Math.round(guide?.high ? (upright ? Math.max(innerWidth * 1.25, innerHeight * 0.74) : innerHeight)
+    : hand && guide ? innerHeight - 214 // down to the tray of the workshop
+    : hand ? Math.min(innerWidth * 1.25 + Math.max(0, innerHeight - innerWidth * 1.25 - 230) * 0.4, innerHeight - 196) : innerWidth / 1.3));
+  const top = guide?.high || hand ? 0 : Math.round((innerHeight - tall) * 0.4);
+  document.documentElement.style.setProperty('--pic', `${top + tall}px`); // where the picture ends
   tallness = tall;
   ceiling = top;
   for (const c of [worldCanvas, canvas]) {
