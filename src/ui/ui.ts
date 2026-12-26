@@ -9,17 +9,21 @@
 
 import type { Brain, Level } from '../game/bot.ts';
 import type { Bench } from '../bench.ts';
+import type { Advice } from '../coach.ts';
+import type { Dare } from '../daily.ts';
 import { YARD } from '../game/maps.ts';
 import type { CharId, State } from '../game/types.ts';
 import { pack, type Yard } from '../game/yard.ts';
 import type { Mode, Options, RoomTrouble, RoomView, Who } from '../net/types.ts';
-import type { Quest } from '../progress.ts';
+import { mercy, played, winsInARow, type Quest } from '../progress.ts';
 import type { Mood } from '../render/contracts.ts';
 import { canFill, shouldExplain, toggleFull } from '../fullscreen.ts';
 import { usingTouch } from '../touch.ts';
 import { keep } from '../yards.ts';
 import { isMode, loadChoice, saveChoice, type Choice } from './choice.ts';
 import { createCloset } from './closet.ts';
+import { createCoach } from './coach.ts';
+import { createDaily, type DayResult } from './daily.ts';
 import { DIRS, h, say as say2, sign, still } from './dom.ts';
 import { createEmotes } from './emotes.ts';
 import { createFriends } from './friends.ts';
@@ -40,10 +44,12 @@ export interface UiActions {
   test(y: Yard, pick: Readonly<Choice>): void; // a quick match on what is being built
   leaveBench(): void;
   start(pick: Readonly<Choice>): void; // offline: a match, the tower from the bottom, or training; also a rematch
+  daily(hat: number): void; // the match of the day, which costs one of the three throws
   climb(): void; // next floor of the tower, or the same one again
   dummy(brain: Brain): void; // training: what the other one does
   prop(what: Prop): void; // training: a crate, another arena, no damage
   emote(n: number): void; // 1 to 6
+  skipCoach(): void; // enough of the lessons
   resume(): void;
   quit(): void; // back to the menu; leaves the room when online
   toggleSound(): boolean; // returns true when sound is now on
@@ -64,16 +70,20 @@ export interface Ui {
   bench(b: Bench, id: number | null): void;
   /** The page was opened with somebody's arena in its link. */
   gift(y: Yard): void;
+  /** The page was opened with somebody's score of the day in its link. */
+  dared(d: Dare): void;
   menu(): void; // show the start screen
   /** Hides the screens and builds the HUD for 2 to 4 fighters; `me` is the player's index. */
-  match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean; pal: number; trial: Yard | null }): void;
+  match(s: State, who: readonly Who[], me: number, how: { online: boolean; training: boolean; pal: number; trial: Yard | null; daily: boolean }): void;
   hud(s: State): void; // called every frame; touches the DOM only when a value changed
+  /** The lesson of the first match, null for none; called every frame. */
+  coach(a: Advice | null): void;
   ping(ms: number | null): void; // round trip time of an online match, null hides it
   countdown(text: string): void; // big word over the stage; '' hides it
   pause(on: boolean): void; // online the match goes on behind it
   /** Black bars and a way to skip while the last blow is shown again. */
   replay(on: boolean): void;
-  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number): void;
+  result(s: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number, day: DayResult | null): void;
   frame(t: number): void; // called every frame while a screen other than the match is visible
   invited(code: string): void; // opened through an invite link
   lobby(room: RoomView, link: string): void; // shows the lobby, or updates it in place
@@ -100,8 +110,9 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   const start = () => {
     saveChoice(pick);
     drop();
-    // Phones that cannot do it by themselves: say once how the bars go away.
-    if (usingTouch() && shouldExplain()) help.open(() => a.start(pick));
+    // Phones that cannot do it by themselves: say once how the bars go away, but not to somebody
+    // who has not even seen the game yet.
+    if (usingTouch() && played() > 0 && shouldExplain()) help.open(() => a.start(pick));
     else a.start(pick);
   };
   const host = () => {
@@ -123,15 +134,18 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     start();
   };
   let trial: Yard | null = null; // the match on screen tries out what is on the workbench
+  let daily = false; // it is the match of the day
   const again = () => {
     drop();
-    if (trial) a.test(trial, pick);
+    if (daily) a.daily(pick.hat);
+    else if (trial) a.test(trial, pick);
     else start();
   };
 
   const menu = createMenu(kit, pick, {
     start,
     yards: () => dialog(yards),
+    daily: () => dialog(day),
     friends() {
       go('friends');
       friends.open();
@@ -144,7 +158,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   });
   /** Things opened on top of the menu. */
   const over = (): void => {
-    for (const d of [rules, closet, yards]) d.el.hidden = true;
+    for (const d of [rules, closet, yards, day]) d.el.hidden = true;
     menu.el.inert = false;
     menu.refresh();
   };
@@ -165,6 +179,14 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     edit(y, id) {
       over();
       a.build(y, id);
+    },
+    toast: say,
+  }, over);
+  const day = createDaily(kit, pick, {
+    play() {
+      over();
+      drop();
+      a.daily(pick.hat);
     },
     toast: say,
   }, over);
@@ -190,7 +212,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     },
   });
   addEventListener('resize', () => { if (screen === 'bench') requestAnimationFrame(workshop.measure); });
-  for (const d of [rules, closet, yards]) {
+  for (const d of [rules, closet, yards, day]) {
     d.el.hidden = true;
     d.el.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') over();
@@ -200,6 +222,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   }
   const training = createTraining(kit, a);
   const emotes = createEmotes(a);
+  const coach = createCoach(a.skipCoach);
   const friends = createFriends(kit, pick, {
     host, join,
     back() {
@@ -209,7 +232,11 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
   });
   const lobby = createLobby(kit, a, pick);
   const hud = createHud(kit);
-  const result = createResult(kit, a, pick, again);
+  const result = createResult(kit, a, pick, again, () => {
+    pick.level = Math.min(2, pick.level + 1) as Level;
+    saveChoice(pick);
+    again();
+  }, say);
   const trouble = createTrouble(kit, pick, (way) => {
     if (way === 'reload') return location.reload();
     setTrouble(null);
@@ -260,7 +287,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     kit.guide(true),
   ], { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pause-title' })]);
 
-  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, training.el, emotes.el, bigEl, bigText, film, pauseEl, result.el, rules.el, closet.el, yards.el, workshop.el, gift.el, help.el, trouble.veil, trouble.pingEl, trouble.notes);
+  root.replaceChildren(menu.el, friends.el, friends.invited, lobby.el, hud.el, training.el, emotes.el, coach.el, bigEl, bigText, film, pauseEl, result.el, rules.el, closet.el, yards.el, day.el, workshop.el, gift.el, help.el, trouble.veil, trouble.pingEl, trouble.notes);
 
   // ---- which screen
 
@@ -272,6 +299,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     for (const [name, el] of PANELS) el.hidden = name !== next;
     hud.el.hidden = next !== 'match' && next !== 'pause';
     emotes.el.hidden = next !== 'match';
+    if (next !== 'match') coach.show(null, false);
     film.hidden = true;
     if (hud.el.hidden) training.close();
     pauseEl.hidden = next !== 'pause';
@@ -300,7 +328,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
     const on = e.target instanceof HTMLElement ? e.target : document.body;
     const dir = DIRS[e.code];
     if (screen === 'menu') {
-      if (!rules.el.hidden || !closet.el.hidden || !yards.el.hidden || !gift.el.hidden || !help.el.hidden) return;
+      if (!rules.el.hidden || !closet.el.hidden || !yards.el.hidden || !day.el.hidden || !gift.el.hidden || !help.el.hidden) return;
       if (dir) menu.move(dir[0], dir[1], pick.players === 2 && e.code.startsWith('Arrow') ? 1 : 0);
       else if (e.code === 'Enter' && !on.classList.contains('btn')) {
         a.click();
@@ -341,6 +369,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       go('match');
       drop();
       trial = how.trial;
+      daily = how.daily;
       say2(offlineOnly[1]!, trial ? 'Về xưởng' : 'Về màn hình chính');
       hud.match(st, who, me, how.pal);
       root.classList.toggle('two', how.pal >= 0);
@@ -356,6 +385,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       film.hidden = !on;
       hud.el.hidden = emotes.el.hidden = on;
     },
+    coach: (a) => coach.show(a, usingTouch()),
     ping: trouble.ping,
     countdown,
 
@@ -368,6 +398,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
           pauseTitle.replaceChildren(sign([name]));
         }
         for (const b of offlineOnly) b.hidden = online;
+        if (daily) offlineOnly[0]!.hidden = true; // every start costs a throw
         leave.hidden = !online;
         pauseEl.classList.toggle('live', online);
         unsure();
@@ -377,11 +408,15 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       else drop();
     },
 
-    result(st, who, me, net, tower, earned, pal) {
+    result(st, who, me, net, tower, earned, pal, thrown) {
       countdown('');
       trouble.ping(null);
       if (earned.length) menu.news(true);
-      result.show(st, who, me, net, tower, earned, pal, trial !== null);
+      if (thrown) thrown.rival = day.rival;
+      const won = st.winner === st.fighters[me]!.team;
+      const plain = !net && !tower && !thrown && !trial && pal < 0 && isMode(pick.kind);
+      const ready = plain && won && pick.level < 2 && winsInARow() > 1 && mercy() === 0;
+      result.show(st, who, me, net, tower, earned, pal, trial !== null, thrown, ready ? winsInARow() : 0);
       go('result');
       focusSoon(result.buttons()[0], 700);
     },
@@ -394,6 +429,10 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       workshop.open(b, id ?? workshop.id);
     },
     gift: (y) => gift.open(y),
+    dared(d) {
+      day.rival = d;
+      dialog(day);
+    },
 
     invited(code) {
       countdown('');
@@ -424,6 +463,7 @@ export function createUi(root: HTMLElement, a: UiActions, opts: { soundOn: boole
       if (screen === 'bench') workshop.frame(t);
       if (screen === 'menu') {
         if (!closet.el.hidden) closet.frame();
+        else if (!day.el.hidden) day.frame();
         else if (rules.el.hidden && yards.el.hidden) menu.frame();
       }
       else if (screen === 'friends' || screen === 'invited') friends.frame(screen);

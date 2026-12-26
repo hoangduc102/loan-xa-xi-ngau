@@ -41,6 +41,8 @@ export interface Touch {
   show(on: boolean): void;
   /** Fills the skill and ultimate buttons; called every frame. */
   update(s: State, me: number): void;
+  /** Shows which buttons a lesson is about. */
+  point(bits: readonly number[]): void;
 }
 
 /** Marks the page as being used by touch, which also rearranges the HUD (see style.css). */
@@ -211,7 +213,7 @@ export function createTouch(input: Input, pause: () => void): Touch {
   // the viewport limits and does not always honour touch-action, so the touches are taken away.
   const mine = (e: Event) => {
     if (root.hidden || !e.cancelable) return;
-    if (e.target instanceof Element && e.target.closest('.pause-pad, .notes, .veil, .emotes, .training')) return; // those need their click
+    if (e.target instanceof Element && e.target.closest('.pause-pad, .notes, .veil, .emotes, .training, .coach')) return; // those need their click
     e.preventDefault();
   };
   for (const type of ['touchstart', 'touchmove', 'touchend', 'dblclick', 'gesturestart', 'gesturechange', 'gestureend']) {
@@ -259,7 +261,15 @@ export function createTouch(input: Input, pause: () => void): Touch {
     x.b.classList.toggle('ready', step >= 24);
   }
 
+  let pointed: readonly number[] = [];
+
   return {
+    point(bits) {
+      if (bits === pointed) return;
+      pointed = bits;
+      PADS.forEach((p, i) => buttons[i]!.b.classList.toggle('this', bits.includes(p.bit)));
+      base.classList.toggle('this', bits.includes(LEFT) || bits.includes(UP));
+    },
     show(on) {
       if (on === visible) return;
       visible = on;

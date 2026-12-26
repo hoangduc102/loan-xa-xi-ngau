@@ -5,6 +5,8 @@ import type { Who } from '../net/types.ts';
 import type { Quest } from '../progress.ts';
 import { HATS } from '../render/hats.ts';
 import type { Choice } from './choice.ts';
+import { best, TRIES, untilNext } from '../daily.ts';
+import { createSignature, dare, throwRow, type DayResult } from './daily.ts';
 import { h, LEVELS, say, sign, TINT } from './dom.ts';
 import { inTeams, nameOf, sideOf } from './hud.ts';
 import type { Kit } from './kit.ts';
@@ -61,7 +63,20 @@ function together(st: State, who: readonly Who[], me: number, pal: number): stri
   return `${nameOf(st, who, loser)} đi rót nước mời người thắng nhé.`;
 }
 
-export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => void) {
+/** How the throw of the day went, compared with the others. */
+function verdict(d: DayResult): string {
+  const { total } = d.thrown;
+  if (d.rival) {
+    if (total > d.rival.total) return `Vượt ${d.rival.name} (${d.rival.total} điểm) rồi! Thách lại đi.`;
+    if (total === d.rival.total) return `Bằng điểm ${d.rival.name}. Thêm một chấm nữa thôi!`;
+    if (d.left) return `${d.rival.name} được ${d.rival.total} điểm, còn kém ${d.rival.total - total}.`;
+  }
+  if (total >= 16) return 'Tay này đỏ quá, nhà cái phải nể!';
+  if (!d.better) return 'Chưa bằng lượt trước, nhưng lượt cao nhất vẫn được giữ.';
+  return total >= 11 ? 'Ra tay cũng ngon đó.' : 'Khởi động vậy thôi, lượt sau gieo tiếp.';
+}
+
+export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => void, harder: () => void, toast: (text: string) => void) {
   const title = h('h2', 'sr');
   const headline = h('div', 'headline');
   const stamp = h('span', 'stamp', 'Kinh!'); // what people shout when their lô tô ticket is full
@@ -78,11 +93,11 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
   const thead = h('thead');
   const tbody = h('tbody');
 
-  let shown: { st: State; who: readonly Who[]; me: number; online: { host: boolean } | null; tower: Tower | null } | null = null;
+  let shown: { st: State; who: readonly Who[]; me: number; online: { host: boolean } | null; tower: Tower | null; day: DayResult | null } | null = null;
   const SHARE = 'Khoe kết quả';
   const share = kit.button('', SHARE, () => {
     if (!shown) return;
-    shareResult(shown.st, shown.who, shown.me, shown.online ? null : shown.tower ? `tháp tầng ${shown.tower.floor}` : LEVELS[pick.level], a.portrait)
+    shareResult(shown.st, shown.who, shown.me, shown.online ? null : shown.tower ? `tháp tầng ${shown.tower.floor}` : LEVELS[pick.level], a.portrait, shown.day)
       .catch(() => 'Không tạo được ảnh, thử lại nhé')
       .then((said) => {
         if (!said) return;
@@ -95,23 +110,30 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
     else if (shown?.tower) a.climb();
     else start();
   });
+  const send = kit.button('', 'Thách bạn bè', () => {
+    if (!shown?.day) return;
+    const { day: d } = shown.day.puzzle;
+    void dare(pick.name, d, best(d) ?? shown.day.thrown).then((said) => { if (said) toast(said); });
+  });
   const change = kit.button('', 'Đổi nhân vật', () => a.quit());
   const room = kit.button('', 'Về phòng', () => a.backToRoom());
   const wait = h('p', 'wait', 'Chờ chủ phòng cho đánh lại…', { role: 'status' });
-  const all = [again, share, change, room];
+  const all = [again, send, share, change, room];
+  const day = h('div', 'day-result');
+  const signature = createSignature(kit, 'result-name', pick);
 
   const el = h('section', 'panel result', [h('div', 'scroll', [
-    title, headline, line,
+    title, headline, line, day,
     h('div', 'ticket score', [h('table', '', [h('caption', 'sr', 'So sánh các bên'), cols, thead, tbody]), stamp]),
-    slips,
-    h('div', 'stack duo', [again, wait, share, change, room]),
+    slips, signature.el,
+    h('div', 'stack duo', [again, wait, send, share, change, room]),
   ])]);
 
   return {
     el,
     buttons: () => all.filter((b) => !b.hidden),
-    show(st: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number, trial: boolean) {
-      shown = { st, who, me, online, tower };
+    show(st: State, who: readonly Who[], me: number, online: { host: boolean } | null, tower: Tower | null, earned: readonly Quest[], pal: number, trial: boolean, thrown: DayResult | null, wins: number) {
+      shown = { st, who, me, online, tower, day: thrown };
       const n = Math.min(st.fighters.length, sides.length);
       const teams = inTeams(st);
       const many = n > 2;
@@ -125,9 +147,21 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
       line.textContent = tower && won
         ? (tower.floor < tower.top ? `Còn ${tower.top - tower.floor} tầng nữa là tới đỉnh tháp.` : `Hạ cả trùm trên đỉnh. Cả thảy ${tower.tries} lượt đánh.`)
         : tower ? `Kẹt ở tầng ${tower.floor}. Đánh lại tầng này, không phải leo từ đầu.` : comment(st, who, me, pal);
+      if (thrown) {
+        title.textContent = `Được ${thrown.thrown.total} điểm`;
+        headline.replaceChildren(sign([`${thrown.thrown.total} điểm!`], won ? 'won' : ''));
+        line.textContent = verdict(thrown);
+        day.replaceChildren(throwRow(thrown.thrown));
+      }
+      day.hidden = !thrown;
+      el.classList.toggle('daily', !!thrown);
       stamp.hidden = !won;
       slips.replaceChildren(...earned.map((q) => h('p', 'slip-new', [h('b', '', 'Phiếu bé ngoan'), document.createTextNode(` ${q.text}. Được tặng: `), h('b', '', HATS[q.hat]?.name ?? 'một món đồ')])));
-      slips.hidden = !earned.length;
+      if (wins) {
+        const up = LEVELS[pick.level + 1]!;
+        slips.append(h('p', 'slip-new ready', [h('b', '', `Thắng ${wins} trận liền!`), document.createTextNode(' Hết trò rồi đúng không? '), kit.button('small', `Lên mức ${up}`, harder)]));
+      }
+      slips.hidden = !slips.childElementCount;
 
       el.classList.toggle('many', many);
       el.classList.toggle('teams', teams);
@@ -165,10 +199,16 @@ export function createResult(kit: Kit, a: UiActions, pick: Choice, start: () => 
 
       share.textContent = SHARE;
       say(again, tower ? (won ? (tower.floor < tower.top ? `Lên tầng ${tower.floor + 1}` : 'Leo lại từ đầu') : 'Đánh lại tầng này') : 'Đánh lại');
-      again.hidden = online !== null && !online.host;
+      if (thrown) say(again, `Gieo lượt ${TRIES - thrown.left + 1} trong ${TRIES}`);
+      wait.textContent = thrown ? `Hết ba lượt. Đề mới sau ${untilNext()}.` : 'Chờ chủ phòng cho đánh lại…';
+      again.hidden = (online !== null && !online.host) || thrown?.left === 0;
       wait.hidden = !again.hidden;
+      send.hidden = !thrown;
+      send.classList.toggle('primary', thrown?.left === 0);
+      change.classList.toggle('wide', !!thrown && thrown.left > 0);
+      signature.show(!!thrown);
       change.hidden = online !== null;
-      say(change, trial ? 'Về xưởng' : 'Đổi nhân vật');
+      say(change, trial ? 'Về xưởng' : thrown ? 'Về màn hình chính' : 'Đổi nhân vật');
       room.hidden = online === null;
     },
     frame() {

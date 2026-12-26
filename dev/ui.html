@@ -20,6 +20,7 @@
       import { createState } from '/src/game/sim.ts';
       import { resultImage } from '/src/ui/share.ts';
       import { drawPortrait } from '/src/render/fighter.ts';
+      import { puzzleOf } from '/src/daily.ts';
 
       const q = new URLSearchParams(location.search);
       const log = (...x) => console.log('[action]', ...x);
@@ -138,7 +139,7 @@
       SCREENS.share = async () => {
         match(q.get('team') === '2v2' ? T.pairs : q.get('team') === 'ffa' ? T.ffa : q.get('team') === '3' ? T.three : T.duel, +(q.get('mine') ?? 0));
         s.winner = +(q.get('win') ?? 0);
-        const blob = await resultImage(s, who, me, q.get('online') ? null : 'Vừa', portrait);
+        const blob = await resultImage(s, who, me, q.get('online') ? null : 'Vừa', portrait, q.get('day') ? { puzzle: puzzleOf(20813 + +q.get('day')), thrown: { faces: [6, 4, 3], said: ['', '', ''], total: 13 } } : null);
         const img = Object.assign(new Image(), { src: URL.createObjectURL(blob) });
         img.style.cssText = 'position:fixed;inset:0;width:100%;z-index:8';
         document.body.append(img);

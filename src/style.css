@@ -225,8 +225,8 @@ button:focus-visible, .input:focus-visible { outline: 3px solid var(--son); outl
 .caption b { flex: none; padding: .32em .6em .26em; background: var(--son); color: var(--nghe); font: 400 .95em/1 var(--display); }
 
 .setup { display: grid; gap: .4em; }
-.extras { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: .55em .9em; align-items: end; padding-top: .3em; }
-.extras .level-block { grid-column: 1 / -1; display: flex; align-items: center; gap: .9em; }
+.extras { display: grid; grid-template-columns: auto 1.15fr 1fr 1fr; gap: .55em .9em; align-items: end; padding-top: .3em; }
+.extras .level-block { grid-column: 2 / -1; display: flex; align-items: center; gap: .9em; }
 .extras .level-block .label { margin: 0; white-space: nowrap; }
 .extras .level-block .levels { flex: 1; }
 .extras .level { grid-auto-flow: column; align-items: center; gap: .5em; padding: .3em .25em .25em; }
@@ -244,6 +244,21 @@ button:focus-visible, .input:focus-visible { outline: 3px solid var(--son); outl
 .level[aria-checked='true'] .dots i { background: var(--son); }
 .level:focus-visible { z-index: 1; position: relative; }
 .level:disabled { color: rgb(74 42 87 / .4); cursor: not-allowed; }
+
+/* The match of the day: a leaf of the tear-off calendar every house has on the wall. */
+.leaf {
+  position: relative; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; align-self: stretch; width: 6.1em; padding: 0 0 .25em;
+  border: 2px solid var(--ink); border-radius: 0; background: var(--paper); box-shadow: 0 3px 0 -1px var(--paper), 0 3px 0 1px var(--ink), 0 6px 0 -1px var(--paper), 0 6px 0 1px var(--ink);
+  line-height: 1.1; cursor: pointer;
+}
+.extras .leaf { grid-row: span 2; margin-bottom: 6px; }
+.leaf-top { justify-self: stretch; padding: .3em .1em .22em; background: var(--son); color: var(--nghe); font-size: .82em; font-weight: 700; text-align: center; white-space: nowrap; }
+.leaf b { color: var(--son); font: 400 2.5em/1 var(--display); }
+.leaf-foot { font-size: .86em; font-weight: 700; white-space: nowrap; }
+.leaf .dots i { width: .8em; height: .8em; }
+button.leaf:hover { background: #fff1c4; }
+button.leaf.fresh b { animation: nudge 5s 2s infinite; transform-origin: 50% 0; }
+@keyframes nudge { 0%, 94%, 100% { transform: none; } 95.5% { transform: rotate(-9deg); } 97% { transform: rotate(7deg); } 98.5% { transform: rotate(-4deg); } }
 
 /* A price tag on a string. */
 .slip {
@@ -610,6 +625,24 @@ kbd {
 .emote:hover { background: var(--nghe); }
 .emote canvas { width: 52px; height: 52px; }
 
+/* The lessons of the first match: a square of the ticket per face of the xí ngầu. */
+.coach {
+  position: absolute; left: 50%; top: 20px; z-index: 2; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(520px, calc(100% - 740px)); min-width: 340px;
+  padding: 9px 14px 9px 11px; border: var(--w) solid var(--ink); background: var(--paper); box-shadow: 4px 4px 0 var(--ink); transform: translateX(-50%); font-size: 17px; line-height: 1.3;
+}
+.coach.fresh { animation: lesson .3s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes lesson { from { transform: translate(-50%, -40px) rotate(-3deg); opacity: 0; } }
+.coach.tip { background: var(--nghe); }
+.coach.done { background: #d9efc0; }
+.coach-face { flex: none; width: 44px; }
+.coach-say { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 5px 10px; min-width: 0; }
+.coach-text { flex: 0 1 auto; }
+.coach kbd { min-width: 2em; padding: .25em .5em .1em; font-size: 15px; animation: press 1s infinite; }
+@keyframes press { 0%, 60%, 100% { transform: none; box-shadow: 0 3px 0 var(--ink); } 75% { transform: translateY(3px); box-shadow: none; } }
+.coach-ok { flex: none; color: var(--leaf); font: 400 1.2em/1 var(--display); transform: rotate(-6deg); }
+.coach-skip { flex: none; padding: .5em .2em; border: 0; border-bottom: 2px solid rgb(74 42 87 / .5); background: none; font-size: 13px; font-weight: 700; cursor: pointer; pointer-events: auto; }
+.coach-skip:hover { color: var(--son-dark); }
+
 /* The training room. */
 .training { position: absolute; z-index: 2; left: 16px; top: 118px; width: 330px; pointer-events: auto; font-size: 14px; }
 .training-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 9px; max-height: calc(100vh - 136px); padding: 11px 17px 13px; }
@@ -666,11 +699,75 @@ kbd {
 .many .stamp { left: .25em; top: 26%; margin: 0; font-size: 1.7em; }
 @keyframes stamp { from { transform: rotate(-30deg) scale(3); opacity: 0; } }
 .slips { display: grid; gap: .5em; }
+.slip-new.ready { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .7em; border-left-color: var(--leaf); background: #e4f3cf; }
+.slip-new .btn { --lip: 2px; margin-left: auto; }
+
+/* ---------- the match of the day ---------- */
+
+.daily-dialog { width: min(560px, 100%); }
+.day { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; }
+.leaf.page { width: 112px; min-height: 124px; margin-bottom: 6px; cursor: default; }
+.leaf.page b { font-size: 3.4em; }
+.day-terms { display: grid; gap: 3px; justify-items: start; line-height: 1.35; }
+.day-terms > b { font: 400 1.08em/1.25 var(--display); }
+.day-faces { display: flex; align-items: flex-end; gap: 7px; margin-bottom: 4px; }
+.day-faces .podium { width: 54px; height: 56px; }
+.day-faces .podium:first-child { width: 66px; height: 70px; }
+.day-faces .versus { align-self: center; }
+.day-faces .podium:not(:first-child) .pic { transform: scaleX(-1); }
+.odd { padding: .12em .6em 0; background: var(--son); color: var(--nghe); font-weight: 700; }
+.rival { padding: .45em .8em .4em; border: 2px solid var(--ink); background: var(--nghe); font-weight: 700; line-height: 1.35; }
+.throw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.throw li { display: grid; grid-template-rows: auto 1fr; gap: 8px; justify-items: center; font-size: .88em; line-height: 1.3; text-align: center; text-wrap: balance; }
+.throw .die { width: 58px; }
+.throw li:nth-child(1) .die { transform: rotate(-6deg); }
+.throw li:nth-child(2) .die { transform: rotate(4deg); }
+.throw li:nth-child(3) .die { transform: rotate(-3deg); }
+.day-dice { display: grid; gap: 10px; }
+.day-total { font-weight: 700; }
+.day-total b { padding: 0 .4em; background: var(--nghe); }
+.board-row { display: flex; align-items: center; gap: 14px; }
+/* Bảng bé ngoan: a flag for every day somebody was good. */
+.board { flex: none; display: grid; grid-template-columns: repeat(7, 38px); gap: 2px; padding: 0; border: 2px solid var(--ink); background: var(--ink); list-style: none; }
+.board li { position: relative; display: grid; justify-items: center; align-content: start; height: 50px; padding-top: 2px; background: var(--paper); font-size: 11px; font-weight: 700; line-height: 1.2; }
+.board li:nth-child(even) { background: var(--rose); }
+.board li.now { background: var(--nghe); }
+.board .flag { width: 22px; height: 22px; }
+.board b { font: 400 11px/1 var(--display); }
+.streak { font-size: .9em; font-weight: 700; line-height: 1.3; }
+.daily-dialog .stack { grid-template-columns: 1fr 1fr; }
+.daily-dialog .stack .primary { grid-column: 1 / -1; font-size: 1.45em; }
+.stack .btn.wide { grid-column: 1 / -1; }
+.signature { display: flex; align-items: center; gap: .7em; }
+.signature .label { margin: 0; white-space: nowrap; }
+.signature .input { width: 12em; }
+
+.result.daily .headline { padding-top: .35em; }
+.result.daily .score tbody { display: none; } /* the three xí ngầu say it */
+.day-result { padding: .2em 0 .1em; }
+.day-result .throw .die { width: 4.6em; }
+.day-result .throw li .die { animation: throw-in .7s cubic-bezier(.3, 1.3, .5, 1) backwards; }
+.day-result .throw li:nth-child(2) .die { animation-delay: .18s; }
+.day-result .throw li:nth-child(3) .die { animation-delay: .36s; }
+@keyframes throw-in { from { transform: translate(120px, -160px) rotate(-420deg) scale(.6); opacity: 0; } }
+.day-result .throw span { font-weight: 700; }
 .slip-new { padding: .5em .9em .45em; border: 2px solid var(--ink); border-left: .7em solid var(--son); background: var(--rose); line-height: 1.35; animation: toast-in .4s 1s backwards; }
 .slip-new b { font: 400 .95em var(--display); }
 .duo { grid-template-columns: 1fr 1fr; }
 .duo .primary, .duo .wait { grid-column: 1 / -1; }
 .duo .btn:not(.primary) { padding-inline: .3em; }
+
+/* Laptops: everything up to the big button without scrolling. */
+@media (min-width: 861px) and (max-height: 800px) and (min-height: 521px) {
+  .menu .scroll { gap: .4em; }
+  .menu .title .logo { height: 12.8vh; }
+  .menu .ticket { padding-block: .55em .45em; }
+  .menu .tile { aspect-ratio: 1 / .8; }
+  .menu .about { padding-top: .4em; }
+  .menu .modes { max-width: 27em; padding-block: .3em .1em; }
+  .menu .setup { gap: .25em; }
+  .menu .go { padding-block: .5em .8em; }
+}
 
 /* ---------- narrow screens ---------- */
 
@@ -728,6 +825,9 @@ kbd {
 .pad.ult i { background: #ff9d5c; }
 .pad.ult.ready { opacity: 1; animation: ready .5s steps(2) infinite alternate; }
 .pad.pair { opacity: 1; background: radial-gradient(circle, var(--nghe) 58%, var(--son) 60% 65%, var(--nghe) 67%); color: var(--son-dark); animation: ready .3s steps(2) infinite alternate; }
+.pad.this, .stick.this { opacity: 1; outline: 4px solid var(--nghe); outline-offset: 1px; animation: here .8s ease-in-out infinite alternate; }
+.stick.this { background: rgb(255 208 60 / .55); }
+@keyframes here { to { outline-offset: 7px; outline-color: rgb(255 208 60 / .35); } }
 .pad.on { opacity: 1; transform: scale(.92); filter: brightness(.93); }
 .pause-pad {
   position: fixed; top: max(5px, env(safe-area-inset-top)); left: 50%; width: 42px; height: 36px; margin-left: -21px; padding: 0;
@@ -772,6 +872,9 @@ kbd {
 .thumbs .emotes { bottom: auto; top: calc(48px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
 .thumbs .emote-toggle { width: 40px; height: 36px; }
 .thumbs .emote-toggle .icon { width: 25px; height: 25px; }
+.thumbs .coach { top: calc(50px + env(safe-area-inset-top)); gap: 9px; min-width: 0; max-width: min(430px, calc(100% - 130px)); padding: 6px 10px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); font-size: 13.5px; }
+.thumbs .coach-face { width: 32px; }
+.thumbs .coach-skip { padding: .8em .3em; font-size: 12px; }
 .thumbs .emote { width: 66px; font-size: 10px; }
 .thumbs .emote canvas { width: 38px; height: 38px; }
 .thumbs .training { left: calc(8px + env(safe-area-inset-left)); top: calc(46px + env(safe-area-inset-top)); width: min(300px, 70vw); font-size: 12px; }
@@ -805,6 +908,20 @@ kbd {
   .title .logo { height: auto; width: min(72%, 21em); }
   .ticket { padding: .7em 1em; margin-inline: -.2em; }
   .about { gap: .25em .8em; }
+  .extras { grid-template-columns: auto 1.2fr 1fr 1.15fr; gap: .5em .55em; }
+  .slip { padding: .35em .3em .3em 1.2em; background: radial-gradient(circle at .6em 50%, var(--mat) .17em, var(--ink) .19em .28em, transparent .3em), var(--paper); }
+  .slip .closet-face { right: -.1em; width: 2.6em; height: 2.9em; }
+  .daily-dialog { gap: 11px; padding: 16px 20px 18px; font-size: 14.5px; }
+  .daily-dialog .sign { font-size: 2.3em; }
+  .day { gap: 14px; }
+  .day-faces { flex-wrap: wrap; gap: 5px; }
+  .day-faces .podium { width: 42px; height: 44px; }
+  .day-faces .podium:first-child { width: 58px; height: 62px; }
+  .leaf.page { width: 88px; min-height: 104px; }
+  .throw { gap: 7px; }
+  .throw .die { width: 50px; }
+  .board { grid-template-columns: repeat(7, 34px); }
+  .board-row { flex-wrap: wrap; gap: 4px 12px; }
   .modes { gap: .8em; }
   .coupon { padding: 1em 1.3em; }
   .invite { padding-right: 0; }
@@ -840,6 +957,10 @@ kbd {
   .bench-card .level { padding-inline: .38em; }
   .bench-card .label { display: none; }
   .thumbs .training-sheet { max-height: 46vh; }
+}
+
+@media (orientation: portrait) and (max-height: 690px) {
+  .daily-dialog .signature { display: none; }
 }
 
 /* On its side: short and wide. Two columns, so the way into a fight never needs scrolling. */
@@ -884,6 +1005,12 @@ kbd {
   .result .scroll > .cheer { grid-area: 2 / 2; }
   .result .scroll > .slips { grid-area: 3 / 2; }
   .result .scroll > .stack { grid-area: 4 / 2; }
+  .result.daily .scroll > .score { grid-area: 3 / 1 / span 2; }
+  .result.daily .scroll > .headline { grid-area: 1 / 1; }
+  .result.daily .scroll > .cheer { grid-area: 2 / 1; }
+  .result.daily .scroll > .day-result { grid-area: 1 / 2 / span 2; }
+  .result.daily .scroll > .slips { grid-area: 3 / 2; }
+  .result.daily .scroll > .signature { grid-area: 4 / 1; }
   .side .notes { left: 12px; }
 
   .veil { padding: 6px; }
@@ -898,6 +1025,19 @@ kbd {
   .dialog.closet > .btn { grid-area: 1 / 2; font-size: 1.15em; }
   .closet-top .podium { width: 4em; height: 4.2em; }
   .rules-dialog .choices { grid-template-columns: 1fr 1.3fr 1fr; }
+  .daily-dialog { width: min(760px, 100%); grid-template-columns: 1fr 1.15fr; gap: 8px 22px; align-items: center; }
+  .daily-dialog .sign { grid-area: 1 / 1; }
+  .daily-dialog .day { grid-area: 2 / 1; gap: 12px; }
+  .daily-dialog .leaf.page { width: 78px; min-height: 92px; }
+  .daily-dialog .board-row { grid-area: 3 / 1; flex-wrap: wrap; gap: 3px 10px; }
+  .daily-dialog .rival { grid-area: 1 / 2; }
+  .daily-dialog .day-dice { grid-area: 2 / 2; }
+  .daily-dialog .stack { grid-area: 3 / 2; }
+  .daily-dialog .signature { display: none; } /* the result asks for it too */
+  .daily-dialog .throw .die { width: 46px; }
+  .board { grid-template-columns: repeat(7, 32px); }
+  .board li { height: 45px; padding-top: 1px; }
+  .board .flag { width: 18px; height: 18px; }
   .yards { grid-template-columns: 1fr 1fr; max-height: 44vh; min-height: 90px; }
   .yard { grid-template-columns: 84px 1fr; gap: 3px 10px; padding: 7px 14px; }
   .yard canvas { width: 84px; height: 44px; grid-row: auto; }

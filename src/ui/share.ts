@@ -1,9 +1,12 @@
 // The picture a player posts after a match. Drawn on the player's own machine; nothing is
 // uploaded anywhere.
 
+import { dateOf } from '../daily.ts';
 import type { CharId, State } from '../game/types.ts';
 import type { Who } from '../net/types.ts';
 import { C, type Mood } from '../render/contracts.ts';
+import { PIPS } from './dom.ts';
+import type { DayResult } from './daily.ts';
 import { inTeams, nameOf, sideOf } from './hud.ts';
 
 type Painter = (canvas: HTMLCanvasElement, char: CharId, mood: Mood, t: number, hat?: number) => void;
@@ -54,6 +57,32 @@ function rays(g: G): void {
   });
 }
 
+/** One xí ngầu, its middle at x + size / 2. */
+function cube(g: G, x: number, y: number, size: number, face: number, turn: number): void {
+  g.save();
+  g.translate(x + size / 2, y + size / 2);
+  g.rotate(turn);
+  const slab = (dy: number, fill: string) => {
+    g.beginPath();
+    g.roundRect(-size / 2, -size / 2 + dy, size, size, size * 0.2);
+    g.fillStyle = fill;
+    g.fill();
+    g.strokeStyle = C.ink;
+    g.lineWidth = size * 0.055;
+    g.stroke();
+  };
+  slab(size * 0.12, '#D9BE8E');
+  slab(0, '#FFFDF6');
+  const red = face === 1 || face === 4;
+  for (const n of PIPS[face]!) {
+    g.beginPath();
+    g.arc(((n % 3) - 1) * size * 0.29, (Math.floor(n / 3) - 1) * size * 0.29, size * (face === 1 ? 0.21 : 0.115), 0, Math.PI * 2);
+    g.fillStyle = red ? '#E0362C' : C.ink;
+    g.fill();
+  }
+  g.restore();
+}
+
 /** The two big lines, from the point of view of the player who posts the picture. */
 function story(s: State, who: readonly Who[], me: number): readonly [string, string] {
   const my = s.fighters[me]!;
@@ -69,7 +98,7 @@ function story(s: State, who: readonly Who[], me: number): readonly [string, str
 }
 
 /** `level` names the computer's difficulty, null after an online match. */
-export async function resultImage(s: State, who: readonly Who[], me: number, level: string | null, paint: Painter): Promise<Blob> {
+export async function resultImage(s: State, who: readonly Who[], me: number, level: string | null, paint: Painter, day: DayResult | null = null): Promise<Blob> {
   const my = s.fighters[me]!;
   const won = s.winner === my.team;
   const draw = s.winner < 0;
@@ -101,16 +130,20 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
 
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
-  const [head, name] = story(s, who, me);
+  const [head, name] = day ? [`Đề ngày ${dateOf(day.puzzle.day).d}/${dateOf(day.puzzle.day).m}`, `${day.thrown.total} điểm!`] : story(s, who, me);
   letters(g, name, 760, 236, 104, won ? '#FF5A4D' : draw ? C.mung : C.blue, 720);
   letters(g, head, 760, 112, 70, won || !draw ? C.mung : C.cream, 700);
-  letters(g, won ? 'Bạn làm được không?' : draw ? 'Ai vào phân định đây?' : 'Ai phục thù giúp với?', 690, 326, 44, C.cream, 560);
+  if (day) day.thrown.faces.forEach((f, i) => cube(g, 556 + i * 132, 268, 108, f, [-0.09, 0.06, -0.05][i]!));
+  else letters(g, won ? 'Bạn làm được không?' : draw ? 'Ai vào phân định đây?' : 'Ai phục thù giúp với?', 690, 326, 44, C.cream, 560);
 
   g.fillStyle = C.ink;
   g.font = '700 28px Mali';
   const at = [690, 640, 614][foes.length - 1]!; // room for a crowd on the right
-  g.fillText(level === null ? 'Đấu online' : `Đấu máy mức ${level}`, at, 390);
-  g.fillText(`${my.kos} lần hạ gục, ${Math.round(my.dealt)} sát thương`, at, 428);
+  if (day) g.fillText('Vượt nổi không?', 742, 434); // under the three xí ngầu
+  else {
+    g.fillText(level === null ? 'Đấu online' : `Đấu máy mức ${level}`, at, 390);
+    g.fillText(`${my.kos} lần hạ gục, ${Math.round(my.dealt)} sát thương`, at, 428);
+  }
 
   g.textAlign = 'left';
   const local = /^(localhost|127\.|\[::1\])/.test(location.host);
@@ -120,8 +153,8 @@ export async function resultImage(s: State, who: readonly Who[], me: number, lev
 }
 
 /** Opens the system share sheet, or saves the picture and copies the link. Returns what happened. */
-export async function shareResult(s: State, who: readonly Who[], me: number, level: string | null, paint: Painter): Promise<string> {
-  const blob = await resultImage(s, who, me, level, paint);
+export async function shareResult(s: State, who: readonly Who[], me: number, level: string | null, paint: Painter, day: DayResult | null = null): Promise<string> {
+  const blob = await resultImage(s, who, me, level, paint, day);
   const file = new File([blob], 'loan-xa-xi-ngau.png', { type: 'image/png' });
   const url = location.origin + location.pathname;
   const data: ShareData = { files: [file], text: `Vào đánh thử nè: ${url}` };

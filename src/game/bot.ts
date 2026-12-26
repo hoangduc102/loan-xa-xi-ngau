@@ -22,19 +22,39 @@ interface Skill {
   heavy: number; // damage at which it starts fishing for the knock-out
   loot: number; // interest in crates and items
   slip: number; // chance to waste a recovery input
+  fumble: number; // chance, once per fall, to get the way back wrong
+  rest: number; // ticks of standing back after landing a hit, so that the other one gets a turn
   skill: number; // chance per tick to use the skill when it fits
   ult: number;
   trick: number; // chance per tick to set a trap, drink something, wait for a counter; also follows combos through
 }
 
 const SKILLS: readonly Skill[] = [
-  { think: 34, attack: 0.03, dodge: 0.05, heavy: 120, loot: 0.35, slip: 0.9, skill: 0.006, ult: 0.006, trick: 0.002 },
-  { think: 17, attack: 0.1, dodge: 0.28, heavy: 80, loot: 0.6, slip: 0.5, skill: 0.02, ult: 0.03, trick: 0.006 },
-  { think: 7, attack: 0.34, dodge: 0.62, heavy: 60, loot: 0.8, slip: 0, skill: 0.06, ult: 0.12, trick: 0.014 },
-  { think: 40, attack: 0.022, dodge: 0, heavy: 90, loot: 0.1, slip: 0.5, skill: 0.006, ult: 0.01, trick: 0.003 },
-  { think: 20, attack: 0.085, dodge: 0, heavy: 65, loot: 0.12, slip: 0.1, skill: 0.025, ult: 0.05, trick: 0.006 },
-  { think: 12, attack: 0.17, dodge: 0.1, heavy: 52, loot: 0.15, slip: 0, skill: 0.05, ult: 0.12, trick: 0.01 },
+  { think: 42, attack: 0.015, dodge: 0.03, heavy: 160, loot: 0.35, slip: 0.9, fumble: 0.85, rest: 105, skill: 0.004, ult: 0.005, trick: 0.002 },
+  { think: 20, attack: 0.065, dodge: 0.2, heavy: 95, loot: 0.6, slip: 0.5, fumble: 0.35, rest: 36, skill: 0.02, ult: 0.03, trick: 0.006 },
+  { think: 7, attack: 0.34, dodge: 0.62, heavy: 60, loot: 0.8, slip: 0, fumble: 0, rest: 0, skill: 0.06, ult: 0.12, trick: 0.014 },
+  { think: 40, attack: 0.022, dodge: 0, heavy: 90, loot: 0.1, slip: 0.5, fumble: 0.3, rest: 45, skill: 0.006, ult: 0.01, trick: 0.003 },
+  { think: 20, attack: 0.085, dodge: 0, heavy: 65, loot: 0.12, slip: 0.1, fumble: 0.08, rest: 12, skill: 0.025, ult: 0.05, trick: 0.006 },
+  { think: 12, attack: 0.17, dodge: 0.1, heavy: 52, loot: 0.15, slip: 0, fumble: 0, rest: 0, skill: 0.05, ult: 0.12, trick: 0.01 },
 ];
+
+/** What every level leans towards when it is told to go easy on somebody. */
+const GENTLE: Skill = { think: 52, attack: 0.008, dodge: 0, heavy: 190, loot: 0.2, slip: 0.95, fumble: 0.96, rest: 150, skill: 0.001, ult: 0.001, trick: 0 };
+
+const blends = new Map<number, Skill>();
+/** The skill of a level, `ease` (0 to 1) of the way towards gentle. */
+function skillOf(level: number, ease: number): Skill {
+  const step = Math.round(Math.max(0, Math.min(1, ease)) * 8);
+  const base = SKILLS[level]!;
+  if (!step) return base;
+  const key = level * 16 + step;
+  let mixed = blends.get(key);
+  if (!mixed) {
+    mixed = Object.fromEntries((Object.keys(base) as (keyof Skill)[]).map((k) => [k, base[k] + (GENTLE[k] - base[k]) * (step / 8)])) as unknown as Skill;
+    blends.set(key, mixed);
+  }
+  return mixed;
+}
 
 export interface BotMind {
   wait: number;
@@ -47,12 +67,15 @@ export interface BotMind {
   kos: number; // to notice a knock-out worth gloating over
   lives: number;
   say: number; // emote waiting to be sent
+  rest: number; // ticks left of standing back
+  dealt: number; // to notice a hit that landed
+  fall: number; // the way back this time: 0 not falling, 1 as it should be, 2 forgets the rising special, 3 the jumps too
 }
 
-export const newMind = (): BotMind => ({ wait: 0, goalAir: false, goalX: 0, goalY: 0, hold: 0, seen: false, hold2: 0, kos: 0, lives: 0, say: 0 });
+export const newMind = (): BotMind => ({ wait: 0, goalAir: false, goalX: 0, goalY: 0, hold: 0, seen: false, hold2: 0, kos: 0, lives: 0, say: 0, rest: 0, dealt: 0, fall: 0 });
 
 /** Where each hit of a move ends up relative to the start of the attack. */
-interface Reach { index: number; run: number; f: number; x: number; y: number; r: number; both: boolean }
+interface Reach { index: number; run: number; f: number; x: number; y: number; r: number; both: boolean; leap: boolean }
 
 function reachOf(m: Move, index: number): Reach[] {
   let speed = 0;
@@ -70,7 +93,7 @@ function reachOf(m: Move, index: number): Reach[] {
       for (const p of m.push ?? []) if (p.f === f && p.vx !== undefined) v = p.vx;
       x += v;
     }
-    return { index, run, f: h.a, x: x + h.x, y: h.y, r: h.r, both: h.x === 0 && x === 0 };
+    return { index, run, f: h.a, x: x + h.x, y: h.y, r: h.r, both: h.x === 0 && x === 0, leap: !!m.push?.some((p) => (p.vy ?? 0) < 0) };
   });
 }
 
@@ -98,10 +121,11 @@ function rangeOf(kind: ShotKind): { near: number; far: number; tall: number } {
 const left = (s: State) => Math.min(...s.plats.filter((p) => p.h > 0).map((p) => p.x0));
 const right = (s: State) => Math.max(...s.plats.filter((p) => p.h > 0).map((p) => p.x1));
 
-export function think(s: State, i: number, level: Brain, mind: BotMind, rnd: () => number): number {
+/** `ease`: 0 plays as the level says, 1 goes as easy as it can. */
+export function think(s: State, i: number, level: Brain, mind: BotMind, rnd: () => number, ease = 0): number {
   const me = s.fighters[i]!;
   if (level < 0) return 0;
-  const skill = SKILLS[level]!;
+  const skill = skillOf(level, ease);
   const talk = chatter(me, mind, rnd);
   if (s.phase !== FIGHT || me.act === DEAD || me.act === OUT) return talk;
   return talk | act(s, i, me, level, skill, mind, rnd);
@@ -138,8 +162,11 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
     if (me.on >= 0) return 0;
   }
   if (me.act === STUN) return me.x > 0 ? LEFT : RIGHT;
-  const saved = recover(s, me, skill, rnd, tap);
+  if (me.dealt > mind.dealt && skill.rest) mind.rest = Math.round(skill.rest * (0.6 + rnd() * 0.8));
+  mind.dealt = me.dealt;
+  const saved = recover(s, me, skill, mind, rnd, tap);
   if (saved >= 0) return saved;
+  mind.fall = 0;
 
   const durian = s.items.find((it) => it.kind === DURIAN && Math.abs(it.x - me.x) < 230 && Math.abs(it.y - me.y) < 230);
   if (durian && level > 0) {
@@ -162,6 +189,11 @@ function act(s: State, i: number, me: Fighter, level: Brain, skill: Skill, mind:
   // Keep away from a ticking cake that is about to go off, unless it is ours to pass on.
   if (level > 0 && foe.bombT > 0 && foe.bombT < 100 && me.bombT === 0 && Math.abs(foe.x - me.x) < 330) {
     return away(s, me, foe.x) | (Math.abs(foe.x - me.x) < 120 && me.dodgeCd === 0 ? tap(DODGE) : 0);
+  }
+
+  if (mind.rest > 0) {
+    mind.rest--;
+    return Math.abs(foe.x - me.x) < 210 ? away(s, me, foe.x) : 0;
   }
 
   const threat = foe.act === ATTACK && Math.abs(foe.x - me.x) < 170 && Math.abs(foe.y - me.y) < 150;
@@ -267,7 +299,7 @@ function trick(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: () => num
 }
 
 /** Off the stage: come back. Returns -1 when there is nothing to recover from. */
-function recover(s: State, me: Fighter, skill: Skill, rnd: () => number, tap: (b: number) => number): number {
+function recover(s: State, me: Fighter, skill: Skill, mind: BotMind, rnd: () => number, tap: (b: number) => number): number {
   if (me.on >= 0) return -1;
   if (s.plats.some((p) => me.x > p.x0 - 4 && me.x < p.x1 + 4 && me.y <= p.y + 1)) return -1;
   const below = s.plats.some((p) => p.h > 0 && me.x > p.x0 && me.x < p.x1);
@@ -294,11 +326,13 @@ function recover(s: State, me: Fighter, skill: Skill, rnd: () => number, tap: (b
       best = p;
     }
   }
+  // Decided once: chances taken every tick add up to certainty.
+  if (!mind.fall) mind.fall = rnd() >= skill.fumble ? 1 : rnd() < 0.5 ? 2 : 3;
   const dir = me.x < (best.x0 + best.x1) / 2 ? RIGHT : LEFT;
   if (me.act !== FREE || me.vy < 1.5 || me.y < best.y - 130) return dir;
   if (rnd() < skill.slip * 0.8) return dir;
-  if (me.jumps > 0) return dir | tap(JUMP);
-  if (!me.rec && me.y > best.y - 30) return dir | UP | tap(SPC);
+  if (me.jumps > 0 && mind.fall < 3) return dir | tap(JUMP);
+  if (!me.rec && mind.fall < 2 && me.y > best.y - 30) return dir | UP | tap(SPC);
   return dir;
 }
 
@@ -324,7 +358,7 @@ function chooseAttack(s: State, me: Fighter, foe: Fighter, skill: Skill, rnd: ()
     if (move.rise && (me.rec || (me.on < 0 && !overSlab(s, me.x)))) continue;
     if (move.dive && !overSlab(s, me.x)) continue; // do not dive off the edge
     const side = base % 4;
-    if (r.run > 40 && !overSlab(s, me.x + r.run * dir * k) && rnd() > skill.slip * 0.5) continue; // would carry us off
+    if ((me.on < 0 || r.leap) && r.run > 40 && !overSlab(s, me.x + r.run * dir * k) && rnd() > skill.slip * 0.5) continue; // would carry us off; on the ground the edge holds us
     if (side === 0 && me.face !== dir) continue;
     const ex = foe.x + foe.vx * r.f * 0.8;
     const ey = foe.y + (foe.on < 0 ? foe.vy * r.f * 0.6 : 0) - HEIGHT * fk * 0.5;

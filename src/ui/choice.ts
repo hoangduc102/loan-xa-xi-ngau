@@ -55,7 +55,7 @@ export function loadChoice(): Choice {
   const mode = kind && isMode(kind) ? kind : KINDS.find((k) => isMode(k.kind) && k.kind === v.mode)?.kind as Mode | undefined;
   return {
     char: CHAR_IDS.find((id) => id === v.char) ?? 'li',
-    level: v.level === 0 || v.level === 2 ? v.level : 1,
+    level: v.level === 1 || v.level === 2 ? v.level : 0, // somebody new starts easy
     kind: kind ?? mode ?? '1v1',
     mode: mode ?? '1v1',
     options: v.options ? readOptions(v.options) : DEFAULT_OPTIONS,

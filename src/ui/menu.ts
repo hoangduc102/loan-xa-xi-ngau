@@ -4,6 +4,7 @@ import type { Level } from '../game/bot.ts';
 import { CHAR_IDS, CHARS, SHOTS } from '../game/data.ts';
 import type { CharId } from '../game/types.ts';
 import { usingTouch } from '../touch.ts';
+import { createLeaf } from './daily.ts';
 import { isMode, KINDS, LINES_2, saveChoice, type Choice } from './choice.ts';
 import { h, LEVELS, logo, say, TINT } from './dom.ts';
 import type { Kit } from './kit.ts';
@@ -71,7 +72,7 @@ export function stub() {
 }
 const text = (x: string | Node): Node => (typeof x === 'string' ? document.createTextNode(x) : x);
 
-export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(): void; rules(): void; closet(): void; yards(): void }) {
+export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(): void; rules(): void; closet(): void; yards(): void; daily(): void }) {
   const about = stub();
   const grid = kit.chars('grid', 6, (id, player) => {
     if (player) pick.char2 = id;
@@ -142,7 +143,8 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
   const rules = tag('Luật chơi', rulesText, go.rules);
   const closetFace = kit.pic();
   const closet = tag('Tủ đồ', h('span', 'closet-face', [closetFace.el]), go.closet);
-  const yards = tag('Xây sân', h('span', '', 'Kéo bục, đặt bẫy'), go.yards);
+  const yards = tag('Xây sân', h('span', '', 'Tự tay xây'), go.yards);
+  const leaf = createLeaf(kit, go.daily);
   const news = h('i', 'news');
   news.hidden = true;
   closet.append(news);
@@ -154,7 +156,7 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
     h('section', 'ticket', [grid.el, turn.el, about.el]),
     h('section', 'setup', [
       mode.el, caption,
-      h('div', 'extras', [level.el, rules, yards, closet]),
+      h('div', 'extras', [leaf.el, level.el, rules, yards, closet]),
     ]),
     h('div', 'go', [kit.button('', 'Rủ bạn', go.friends), kit.button('primary', 'Vào đánh', go.start)]),
     turnTip(),
@@ -175,6 +177,7 @@ export function createMenu(kit: Kit, pick: Choice, go: { start(): void; friends(
       level.set(pick.level);
       rulesText.textContent = rulesInWords(pick.options);
       kit.show(closetFace, pick.char, 'idle', pick.hat);
+      leaf.refresh();
       describe();
     },
   };

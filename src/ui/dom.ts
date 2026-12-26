@@ -98,7 +98,7 @@ export function sign(lines: readonly string[], cls = ''): HTMLElement {
 }
 
 /** Middle of each pip on a 3 x 3 grid, by face. */
-const PIPS: readonly (readonly number[])[] = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+export const PIPS: readonly (readonly number[])[] = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 /** On a real xí ngầu the 1 and the 4 are red. */
 const isRed = (face: number): boolean => face === 1 || face === 4;
 

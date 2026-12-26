@@ -2,7 +2,9 @@
 
 import { createAudio } from './audio.ts';
 import { Bench } from './bench.ts';
-import type { Brain, Level } from './game/bot.ts';
+import { Coach, learned, PARTNERS, setLearned } from './coach.ts';
+import { left, matchOf, puzzleOf, readDare, Referee, score, spend, today, TRIES, type Puzzle } from './daily.ts';
+import type { Brain } from './game/bot.ts';
 import { CHAR_IDS } from './game/data.ts';
 import { YARD } from './game/maps.ts';
 import { pack, type Yard } from './game/yard.ts';
@@ -12,14 +14,16 @@ import { createInput } from './input.ts';
 import { brainOf, DEFAULT_OPTIONS, lineup, placeOf, rulesOf, SEATS, type MatchSetup, type Mode, type Options } from './net/types.ts';
 import { Online } from './online.ts';
 import { LocalPlay, TICK, type Play } from './play.ts';
-import { book, watch } from './progress.ts';
+import { book, mercy, played, watch } from './progress.ts';
 import { setCast } from './render/cast.ts';
 import { drawPortrait } from './render/fighter.ts';
 import { warmTitles } from './render/skill-fx.ts';
 import { Recorder, Replay } from './replay.ts';
+import { count, startCounting } from './stats.ts';
 import { FLOORS, towerMatch, type Climb } from './tower.ts';
 import { createTouch, usingTouch } from './touch.ts';
 import type { Choice } from './ui/choice.ts';
+import type { DayResult } from './ui/daily.ts';
 import { nameOf } from './ui/hud.ts';
 import { createUi } from './ui/ui.ts';
 import { blank, sharedYard } from './yards.ts';
@@ -35,6 +39,8 @@ let training = false;
 let bench: Bench | null = null; // the arena being built; stays while it is tried out
 let trial: Yard | null = null; // the match on screen is such a try
 let lastPick: Readonly<Choice>;
+let coach: Coach | null = null; // the first match, with lessons
+let daily: { puzzle: Puzzle; referee: Referee } | null = null; // the match of the day
 let film: { replay: Replay; real: Play } | null = null; // the last blow is being shown again
 const recorder = new Recorder();
 let paused = false; // the pause menu is open; only stops matches nobody else is in
@@ -118,7 +124,61 @@ function startMatch(p: Play, setup: MatchSetup): void {
   input.players = p.pal >= 0 ? 2 : 1;
   input.active = true;
   ui.trouble(null);
-  ui.match(p.state, setup.who, setup.me, { online: online.active, training, pal: p.pal, trial });
+  ui.match(p.state, setup.who, setup.me, { online: online.active, training, pal: p.pal, trial, daily: daily !== null });
+}
+
+/** What kind of match this is, for the counter. */
+const LEVEL_WORDS = ['de', 'vua', 'kho'] as const;
+
+/** An ordinary match against the computer, which holds back after a few losses in a row. */
+function startPlain(pick: Readonly<Choice>): void {
+  const pal = palOf(pick);
+  if (!learned() && !played() && !pal) return startFirst(pick);
+  const setup = localSetup(pick.char, pick.mode, pick.options, pick.hat, pal);
+  const p = new LocalPlay(setup, setup.slots.map((s): Brain => brainOf(s, pick.level)));
+  p.ease = pick.level < 2 ? mercy() : 0; // whoever asks for the hard one gets it
+  startMatch(p, setup);
+  if (p.ease > 0 && p.ease < 0.5) ui.toast('Nhà cái thấy thương, dặn máy nhẹ tay một chút');
+  count(`tran/${pick.mode}${pal ? '-2nguoi' : ''}/${LEVEL_WORDS[pick.level]}`);
+}
+
+/** Somebody new: an easy opponent who waits, on plain ground, and lessons on the way. */
+function startFirst(pick: Readonly<Choice>): void {
+  const duel = pick.mode === '1v1';
+  const options: Options = { ...pick.options, events: false, map: pick.options.map < 0 ? 0 : pick.options.map };
+  const setup = localSetup(pick.char, pick.mode, options, pick.hat);
+  if (duel) setup.slots[1]!.char = PARTNERS.find((c) => c !== pick.char)!;
+  const brains = setup.slots.map((s): Brain => brainOf(s, 0));
+  const p = new LocalPlay(setup, brains);
+  const teacher = coach = new Coach(duel);
+  p.ease = 1;
+  p.after = (s, ev) => {
+    teacher.tick(s, ev, p.me);
+    if (duel) p.brains[1] = teacher.brain(brains[1]!);
+  };
+  startMatch(p, setup);
+  count('hoc/bat-dau');
+}
+
+/** The match of the day. Costs one of the three throws. */
+function startDaily(hat: number): void {
+  const puzzle = puzzleOf(today());
+  if (!left(puzzle.day)) return;
+  trial = climb = coach = null;
+  training = false;
+  online.leave();
+  const { setup, brains, rnd } = matchOf(puzzle, hat);
+  const p = new LocalPlay(setup, brains, rnd);
+  const referee = new Referee(puzzle, p.state);
+  p.after = (s, ev) => {
+    puzzle.twist.run(s);
+    referee.tick(s, ev);
+  };
+  daily = { puzzle, referee };
+  spend(puzzle.day);
+  startMatch(p, setup);
+  ui.toast(`${puzzle.twist.name}. ${puzzle.task.ask}!`);
+  count(`de-ngay/luot-${TRIES - left(puzzle.day)}`);
 }
 
 /** One floor of the tower. */
@@ -183,13 +243,26 @@ function showResult(): void {
   const lives = play.state.rules.lives;
   // Beating the friend next to you earns nothing: that would be too easy to arrange.
   const friendly = play.pal >= 0 && s.fighters[play.pal]!.team !== s.fighters[play.me]!.team;
-  const earned = friendly || trial ? [] : book(s, play.me, { online: online.active, floor: climb && won ? climb.floor : 0, lives });
+  const earned = friendly || trial ? [] : book(s, play.me, { online: online.active, floor: climb && won ? climb.floor : 0, lives, daily: daily !== null });
+  if (coach) {
+    coach.finish();
+    setLearned();
+    count(`hoc/xong-${won ? 'thang' : 'thua'}`);
+  }
+  let day: DayResult | null = null;
+  if (daily) {
+    const thrown = daily.referee.throw(s);
+    const better = score(daily.puzzle.day, thrown);
+    day = { puzzle: daily.puzzle, thrown, better, left: left(daily.puzzle.day), rival: null };
+    count(`de-ngay/diem-${thrown.total}`);
+  } else if (!coach && !trial && !climb && !online.active && play.pal < 0) count(`ket-qua/${lastPick.mode}/${LEVEL_WORDS[lastPick.level]}/${won ? 'thang' : 'thua'}`);
+  coach = null;
   screen = 'result';
   paused = false;
   input.active = false;
   ui.countdown('');
   ui.replay(false);
-  ui.result(s, play.who, play.me, online.active ? { host: !!online.host } : null, climb && { ...climb, top: FLOORS.length }, earned, play.pal);
+  ui.result(s, play.who, play.me, online.active ? { host: !!online.host } : null, climb && { ...climb, top: FLOORS.length }, earned, play.pal, day);
   if (climb && won) {
     if (climb.floor < FLOORS.length) climb.floor++;
     else climb = { floor: 1, tries: 0 };
@@ -288,7 +361,7 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   },
   test(y, pick) {
     training = false;
-    climb = null;
+    climb = coach = daily = null;
     trial = y;
     const setup = localSetup(pick.char, '1v1', { ...DEFAULT_OPTIONS, map: YARD, yard: pack(y) }, pick.hat, palOf({ ...pick, kind: '1v1' }));
     const p = new LocalPlay(setup, setup.slots.map((): Brain => pick.level));
@@ -301,16 +374,27 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     ui.menu();
   },
   start(pick) {
-    trial = null;
+    trial = coach = daily = null;
     if (usingTouch() && fillByItself()) void fill(true);
     online.leave();
     lastPick = { ...pick };
     training = pick.kind === 'train';
     climb = pick.kind === 'tower' ? { floor: 1, tries: 0 } : null;
-    if (climb) return startFloor();
+    if (climb) {
+      count('thap');
+      return startFloor();
+    }
     if (training) return startTraining(pick);
-    const setup = localSetup(pick.char, pick.mode, pick.options, pick.hat, palOf(pick));
-    startMatch(new LocalPlay(setup, setup.slots.map((s): Brain => brainOf(s, pick.level as Level))), setup);
+    startPlain(pick);
+  },
+  daily(hat) {
+    if (usingTouch() && fillByItself()) void fill(true);
+    startDaily(hat);
+  },
+  skipCoach() {
+    coach?.finish();
+    setLearned();
+    count('hoc/bo-qua');
   },
   climb: () => startFloor(),
   dummy(brain) {
@@ -326,6 +410,8 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   emote: (n) => input.emote(n),
   resume: () => setPause(false),
   quit() {
+    if (coach?.advice) count(`hoc/roi-bai-${coach.advice.face}`);
+    coach = daily = null;
     if (trial && bench) {
       trial = null;
       return openBench(null);
@@ -343,16 +429,16 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   click: () => audio.ui('click'),
   host(pick) {
     if (usingTouch() && fillByItself()) void fill(true);
-    climb = null;
     training = false;
-    trial = null;
+    climb = trial = coach = daily = null;
+    count('phong/mo');
     void online.create(pick.name, pick.char, pick.hat, pick.mode, pick.level, pick.options);
   },
   join(code, pick) {
     if (usingTouch() && fillByItself()) void fill(true);
-    climb = null;
     training = false;
-    trial = null;
+    climb = trial = coach = daily = null;
+    count('phong/vao');
     void online.join(code, pick.name, pick.char, pick.hat);
   },
   setMe: (name, char, hat) => online.setMe(name, char, hat),
@@ -400,6 +486,8 @@ function update(now: number): number {
   return dt;
 }
 
+const NONE: readonly number[] = [];
+
 /** Where style.css lets the panels take the full width. */
 const covered = matchMedia('(max-width: 860px), (max-height: 520px) and (orientation: landscape)');
 
@@ -414,6 +502,9 @@ function frame(now: number): void {
   touch.show(screen === 'match' && !paused && !film);
   if (screen === 'match') {
     touch.update(play.state, play.me);
+    const advice = paused || film ? null : coach?.advice ?? null;
+    touch.point(advice?.bits ?? NONE);
+    ui.coach(advice);
     ui.hud(play.state);
     audio.follow(play.state);
     if (online.guest) ui.ping(online.guest.ping);
@@ -444,6 +535,13 @@ if (given) {
   history.replaceState(null, '', location.pathname + location.search); // a reload should not ask again
   ui.gift(given);
 }
+const dared = readDare(location.hash);
+if (dared && !back && !invited) {
+  history.replaceState(null, '', location.pathname + location.search);
+  ui.dared(dared);
+  count('de-ngay/duoc-thach');
+}
+startCounting();
 
 if (import.meta.env.DEV) {
   /** Runs n ticks at once, for checking the game from the console. */

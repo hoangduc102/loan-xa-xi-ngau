@@ -16,12 +16,14 @@ interface Tally {
   changes: number; // turned into somebody else, by mirror or mask
   counters: number;
   tower: number; // highest floor cleared
+  losses: number; // against the computer, one after the other
+  streak: number; // the same for wins
   chars: CharId[]; // won with
   maps: number[]; // fought on
 }
 
 const FRESH: Tally = {
-  matches: 0, wins: 0, kos: 0, crates: 0, flawless: 0, boss: 0, online: 0, changes: 0, counters: 0, tower: 0, chars: [], maps: [],
+  matches: 0, wins: 0, kos: 0, crates: 0, flawless: 0, boss: 0, online: 0, changes: 0, counters: 0, tower: 0, losses: 0, streak: 0, chars: [], maps: [],
 };
 const STORE = 'loan-xa-xi-ngau-tien-do';
 
@@ -73,6 +75,11 @@ export const have = (q: Quest): number => Math.min(q.goal, q.have(tally));
 export const isDone = (q: Quest): boolean => q.have(tally) >= q.goal;
 export const owns = (hat: number): boolean => hat === 0 || QUESTS.some((q) => q.hat === hat && isDone(q));
 export const bestFloor = (): number => tally.tower;
+export const played = (): number => tally.matches;
+export const winsInARow = (): number => tally.streak;
+
+/** How much the computer holds back, 0 to 1: more with every loss in a row after the first. */
+export const mercy = (): number => Math.max(0, Math.min(1, (tally.losses - 1) * 0.35));
 
 /** Watches a match as it goes, for the things the final state does not tell. */
 export function watch(ev: readonly Ev[], s: State, me: number): void {
@@ -84,7 +91,7 @@ export function watch(ev: readonly Ev[], s: State, me: number): void {
 }
 
 /** Books a finished match. Returns the quests it completed. */
-export function book(s: State, me: number, how: { online: boolean; floor: number; lives: number }): Quest[] {
+export function book(s: State, me: number, how: { online: boolean; floor: number; lives: number; daily?: boolean }): Quest[] {
   const open = QUESTS.filter((q) => !isDone(q));
   const f = s.fighters[me];
   if (s.phase !== OVER || !f) return [];
@@ -93,6 +100,11 @@ export function book(s: State, me: number, how: { online: boolean; floor: number
   tally.kos += f.kos;
   tally.crates += f.opened;
   if (how.online) tally.online++;
+  else if (!how.daily) {
+    // One win does not undo all of it, or the next match would be the old wall again.
+    tally.losses = won ? Math.max(0, tally.losses - 2) : Math.min(5, tally.losses + 1);
+    tally.streak = won ? tally.streak + 1 : 0;
+  }
   const map = arena(s);
   if (map < MAPS.length && !tally.maps.includes(map)) tally.maps.push(map);
   if (won) {

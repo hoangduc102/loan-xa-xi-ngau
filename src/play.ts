@@ -64,17 +64,22 @@ export class LocalPlay implements Play {
   readonly slipX = null;
   readonly slipY = null;
   speed = 1; // below 1: slow motion
-  /** Runs after every tick; the training room bends the rules with it. */
-  after: ((s: State) => void) | null = null;
+  /** Runs after every tick with what happened in it; training, lessons and the match of the day hook in here. */
+  after: ((s: State, ev: readonly Ev[]) => void) | null = null;
   alpha = 1;
   /** One computer mind per fighter; the training room changes them on the fly. */
   brains: Brain[];
+  /** How much the other side holds back, 0 to 1. Never our own teammates. */
+  ease = 0;
   private readonly minds: BotMind[];
   private readonly trail = new Trail();
+  private readonly rnd: () => number;
   private acc = 0;
   private pace = TICK;
 
-  constructor(setup: MatchSetup, brains: Brain[]) {
+  /** `rnd`: what the computers roll their dice with; a fixed one makes the same match for everybody. */
+  constructor(setup: MatchSetup, brains: Brain[], rnd: () => number = Math.random) {
+    this.rnd = rnd;
     this.state = createState(setup.slots, setup.seed, setup.map, setup.rules, setup.yard);
     this.me = setup.me;
     this.pal = setup.pal ?? -1;
@@ -91,11 +96,12 @@ export class LocalPlay implements Play {
   tick(read: Read, ev: Ev[]): void {
     const s = this.state;
     this.trail.note(s);
-    const inputs = s.fighters.map((_, i) => (i === this.me ? read(0) : i === this.pal ? read(1) : think(s, i, this.brains[i]!, this.minds[i]!, Math.random)));
+    const ours = s.fighters[this.me]?.team;
+    const inputs = s.fighters.map((_, i) => (i === this.me ? read(0) : i === this.pal ? read(1) : think(s, i, this.brains[i]!, this.minds[i]!, this.rnd, s.fighters[i]!.team === ours ? 0 : this.ease)));
     const from = ev.length;
     step(s, inputs, ev);
     this.trail.settle(s, ev, from);
-    this.after?.(s);
+    this.after?.(s, ev.slice(from));
   }
 
   frame(dt: number, read: Read, ev: Ev[]): void {

@@ -932,6 +932,12 @@ function moveBody(s: State, f: Fighter, i: number, drift: number, ev: Ev[]): voi
       f.on = next;
       return;
     }
+    if (f.act === ATTACK || f.act === DODGING) {
+      // Nobody lunges or rolls off by accident: whoever wants to go over the edge walks or jumps.
+      f.x = clamp(f.x, p.x0 - 8, p.x1 + 8);
+      f.vx = 0;
+      return;
+    }
     f.on = -1;
     f.coyote = 6;
     f.vy = 0;
