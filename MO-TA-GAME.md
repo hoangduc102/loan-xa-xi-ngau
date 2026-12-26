@@ -85,7 +85,7 @@ Khoảng nửa phút một lần có viên xí ngầu gieo giữa màn hình. M�
 
 ## Hai người một máy
 
-Trên máy tính, ở menu chọn "Mấy người chơi máy này: Hai". Mỗi người một nắp chai trên tờ lô tô, dùng phím đi của mình để dời.
+Trên máy tính, ở menu chọn "Mấy người chơi máy này: Hai". Mỗi người một trái (anh đào, việt quất) đặt trên bánh, dùng phím đi của mình để dời.
 
 | Việc | Người 1 | Người 2 |
 | --- | --- | --- |

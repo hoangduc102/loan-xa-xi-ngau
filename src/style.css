@@ -142,7 +142,8 @@ button:focus-visible, .input:focus-visible { outline: 3px solid var(--grape-line
 /* ---------- a screen: somebody in the arena, and the table ---------- */
 
 .panel { position: absolute; inset: 0; pointer-events: auto; font-size: clamp(10px, min(1.25vw, 2.22vh), 22px); }
-/* `--at`: where somebody stands. Not in the middle: the fight behind wants to be seen too. */
+/* `--at`: where somebody stands, with the name right below. Beside a table that is a bit to the
+   left, so the fight behind can be seen; over a table it is the middle. */
 .scene { --at: 39%; position: absolute; inset: 0 38.4em 0 0; }
 .result .scene, .menu.two .scene { --at: 50%; }
 .scene > .logo { position: absolute; left: .35em; top: .35em; font-size: 4em; text-align: center; animation: drop-in .5s var(--boing); }
@@ -784,7 +785,7 @@ kbd {
 
 @media (max-width: 860px) and (min-height: 521px), (max-width: 860px) and (orientation: portrait) {
   .panel { --table: 18.1em; font-size: clamp(12px, min(3.87vw, 2.32vh), 20px); }
-  .scene { --at: 41%; inset: 0 0 calc(var(--table) - .9em); z-index: 2; pointer-events: none; }
+  .scene { --at: 50%; inset: 0 0 calc(var(--table) - .9em); z-index: 2; pointer-events: none; }
   .scene > *, .tiles > * { pointer-events: auto; }
   .scene > .actors, .scene > .tiles { pointer-events: none; }
   .actor { pointer-events: auto; }
@@ -793,11 +794,11 @@ kbd {
   .cake::after { top: 0; }
   .scroll { max-width: 27em; margin: 0 auto; padding: 2.75em 1em calc(.5em + env(safe-area-inset-bottom)); border-radius: 0; gap: .4em; }
   .scene > .logo { left: 0; right: 0; top: calc(.35em + env(safe-area-inset-top)); font-size: 2.95em; }
-  .actors { bottom: 2.45em; height: 16em; }
-  .actor { width: 17.2em; margin-left: -8.6em; }
+  .actors { bottom: 2.45em; height: 15.2em; }
+  .actor { width: 16.2em; margin-left: -8.1em; }
   .spot { --ground: 1.2; bottom: 3.1em; }
-  .scene > .plate { left: 50%; bottom: 0; font-size: 1.8em; }
-  .step { left: 50%; width: 3.1em; height: 3.35em; bottom: .1em; }
+  .scene > .plate { bottom: 0; font-size: 1.8em; }
+  .step { width: 3.1em; height: 3.35em; bottom: .1em; }
   .step.prev { margin-left: -10.6em; }
   .step.next { margin-left: 7.5em; }
   .tiles { inset: 7.4em .3em auto; grid-template-columns: auto auto; justify-content: space-between; gap: .5em 0; }
@@ -886,6 +887,9 @@ kbd {
   .result .actor { width: calc(17.2em * var(--s)); margin-left: calc(-8.6em * var(--s)); }
   .result.daily .actors, .result.many .actors, .result:has(.slip-new) .actors { height: 12.5em; }
   .result:is(.daily, .many):has(.slip-new) .actors { height: 9.4em; }
+  .result.many:has(.bands):has(.slip-new) { --table: 32em; }
+  .result.many:has(.bands):has(.slip-new) .actors { height: 7.6em; }
+  .result.many:has(.bands):has(.slip-new) .headline { font-size: 2.6em; }
   .stamp { right: 5%; top: 32%; font-size: 2.2em; }
   .result .cheer { font-size: 1em; }
   .score { padding: .15em .5em .2em; }
@@ -1024,6 +1028,9 @@ kbd {
   .score tbody th { padding: .1em 0; }
   .score tbody td { font-size: 1.4em; line-height: 1.2; }
   .many .score .podium { display: none; }
+  .bands .team-name { margin-bottom: 0; font-size: 1em; }
+  .many .score tbody td { font-size: 1.25em; line-height: 1.15; }
+  .result.many:has(.bands) .cheer { display: none; }
   .slips { position: fixed; left: calc(1em + env(safe-area-inset-left)); bottom: 1em; width: 46vw; }
   .slip-new { padding: .25em .9em .2em; font-size: .9em; }
   .result .stack { gap: .5em .6em; }

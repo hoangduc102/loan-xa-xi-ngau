@@ -173,7 +173,8 @@ function updateCamera(dt: number, cover: number, foot: number): void {
 // ---------------------------------------------------------------- drawing
 
 /** Draws the current match; `t` is the animation clock in seconds. */
-export function draw(t: number): void {
+/** `far`: the arena too. Behind a menu the camera rests, so its last picture stays good for a while. */
+export function draw(t: number, far = true): void {
   stale = false;
   frameNo++;
   state = play.state;
@@ -187,7 +188,7 @@ export function draw(t: number): void {
   view.y = cam.y + effects.shakeY * still;
   view.zoom = cam.zoom * scale;
   if (world) {
-    world.render(view, state, t);
+    if (far) world.render(view, state, t);
     g.clearRect(0, 0, w, h);
   } else if (stage) stage.back(g, view, t, state);
   else return g.clearRect(0, 0, w, h);

@@ -28,6 +28,8 @@ export class Stand implements Play {
   private fight: LocalPlay | null = null;
   private readonly next: (() => LocalPlay) | null;
   feet: Feet = { x: innerWidth / 2, y: innerHeight * 0.5, width: innerWidth, free: [0, innerWidth] };
+  private roomOf: Feet | null = null;
+  private free: readonly [number, number] = [0, 0];
   private time = 0;
   private readonly at: { x: number; y: number; w: number }; // the piece of ground stood on
 
@@ -67,11 +69,15 @@ export class Stand implements Play {
 
   /** The free part of the ground, in world units. */
   private room(): readonly [number, number] {
-    const { x, width, free } = this.feet;
-    const px = 1240 / width;
-    const mid = this.at.x + this.side(innerWidth);
-    const lo = Math.max(this.at.x - this.at.w / 2 + 40, mid + (free[0] - x) * px);
-    return [lo, Math.max(lo + 160, Math.min(this.at.x + this.at.w / 2 - 40, mid + (free[1] - x) * px))];
+    if (this.roomOf !== this.feet) {
+      const { x, width, free } = this.roomOf = this.feet;
+      const px = 1240 / width;
+      const mid = this.at.x + this.side(innerWidth);
+      const [left, right] = [this.at.x - this.at.w / 2 + 40, this.at.x + this.at.w / 2 - 40];
+      const lo = Math.max(left, mid + (free[0] - x) * px);
+      this.free = [lo, Math.max(lo + 160, Math.min(right, mid + (free[1] - x) * px))];
+    }
+    return this.free;
   }
 
   get state(): State { return this.fight?.state ?? this.empty; }

@@ -458,7 +458,7 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   portrait: (c, char, mood, t, hat) => drawPortrait(c, char, mood, t, hat),
   feet(at) {
     stand.feet = at;
-    painted = 0;
+    farPainted = 0;
   },
   click: () => audio.ui('click'),
   host(pick) {
@@ -521,19 +521,24 @@ function update(now: number): number {
 
 const NONE: readonly number[] = [];
 
-let painted = 0; // when the arena behind the menus was last drawn
+let painted = 0; // when the picture behind the menus was last drawn
+let farPainted = 0; // and the arena in it
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = update(now);
-  // Behind a result only clouds and kites move: a few pictures a second are enough there. The
-  // fight behind the menu gets half the frames on a phone, whose battery is grateful.
+  const weak = usingTouch();
+  const busy = screen === 'match' || screen === 'bench';
+  // Behind the menus only clouds and kites move in the arena: a few pictures a second are enough
+  // there. The fight in it gets half the frames on a phone, whose battery is grateful.
   const fight = play === stand && stand.lively;
-  const busy = screen === 'match' || screen === 'bench' || (fight && !usingTouch());
-  if (busy || stale || now - painted > (!usingTouch() || fight ? 30 : 90)) {
-    draw(clock);
+  const far = busy || stale || now - farPainted > (weak ? 90 : 30);
+  const drawn = far || (fight && (!weak || now - painted > 30));
+  if (drawn) {
+    draw(clock, far);
     painted = now;
-    if (busy) adapt(dt);
+    if (far) farPainted = now;
+    if (busy || (fight && !weak)) adapt(dt);
   }
   touch.show(screen === 'match' && !paused && !film);
   if (screen === 'match') {
@@ -544,7 +549,7 @@ function frame(now: number): void {
     ui.hud(play.state);
     audio.follow(play.state);
     if (online.guest) ui.ping(online.guest.ping);
-  } else ui.frame(now / 1000);
+  } else if (!drawn || !weak || busy) ui.frame(now / 1000); // a phone takes turns: the arena, then the portraits
 }
 
 addEventListener('resize', resize);
