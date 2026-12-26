@@ -10,6 +10,7 @@ import {
   Clay, ball, bow, boxRim, cord, crest, curveRim, face, leafy, puffy, relief, sauce, skin, spot, stack, trace,
   type P2, type Relief, type Rim, type Row, type V3,
 } from '../platforms-geo.ts';
+import type { Slow } from '../slices.ts';
 
 export const PLATS = MAPS[5]!.ground!;
 /** Moving details that are not platforms. */
@@ -52,7 +53,7 @@ const LOOKS: readonly StepLook[] = [
 ];
 
 /** One step of the hill. Returns its front surface for things pressed into it. */
-function step(c: Clay, i: number): Relief {
+function* step(c: Clay, i: number): Slow<Relief> {
   const p = PLATS[i]!;
   const hw = (p.x1 - p.x0) / 2;
   const front = FRONTS[i]!;
@@ -77,21 +78,25 @@ function step(c: Clay, i: number): Relief {
   }
   rows.push({ y: -4, out: -3 });
   const wall = stack(ring, rows, (k) => tones[Math.max(0, Math.min(tones.length - 1, k))]!, false, true);
+  yield;
   const on = relief(wall);
   c.add('body', wall);
+  yield;
   // Turf hanging over every tier.
-  tiers.forEach((top, t) => {
-    if (!t) return;
+  for (const [t, top] of tiers.entries()) {
+    if (!t) continue;
     const coarse = t > 2;
     const rim = boxRim(hw, BACK, front, 20, xs(hw, coarse ? 15 : 9.5), 1, 2);
     const low = tufts(seed + t, 7, coarse ? 22 : 17, coarse ? 30 : 19);
     c.add('trim', stack(rim, [
       { y: (q) => -top - low(q), out: 3.4 }, { y: (q) => -top - low(q) * 0.5, out: 6.4 }, { y: -top + 2, out: 6 }, { y: -top + 6, out: 2.6 }, { y: -top + 7, out: -4 },
     ], (k) => (k < 1 ? '#6DB75A' : k < 2 ? '#7EC75F' : '#A5DC76'), false, false));
-  });
+    yield;
+  }
 
   // Walking surface: a grassy bank in front, the field behind it.
   c.add('body', sauce(boxRim(hw, BACK, front, 20, xs(hw, 7), 2, 3), tufts(seed, 8, 17, 21), 7, (k, _j, vk) => (k >= 5 ? '#B4E07C' : vk >= 4 ? '#CDEE92' : vk >= 2 ? '#8ED267' : '#74BE59')));
+  yield;
   const pool = boxRim(hw - 9, BACK + 8, -24, 15, xs(hw, 34), 3, 4);
   c.add('trim', stack(pool, [{ y: -2 }, { y: 0.5 }, { y: 0.7, out: -3 }], field, false, true));
   c.add('flat', stack(boxRim(hw - 13, BACK + 11, BACK + 26, 7, [], 2, 3), [{ y: 0 }, { y: 1 }], deep, false, true)); // shade of the far bank
@@ -101,6 +106,7 @@ function step(c: Clay, i: number): Relief {
   for (let row = 0; row < 3; row++) {
     const z = -84 + row * 20;
     for (let x = -hw + 26 + (row % 2) * gap * 0.5; x < hw - 20; x += gap * 1.15) clump(c, x + r(-3, 3), z + r(-3, 3), tall * r(0.85, 1.15), rice[0], rice[1], r(-0.6, 0.6));
+    yield;
   }
   // Worn spots where everybody walks.
   for (let x = -hw + 50; x < hw - 40; x += r(70, 110)) c.add('flat', ball(12, 2), '#E3E79A', [x, 0.2, r(6, 26)], [0, 0, 0], [r(14, 24), 0.25, r(3, 4.6)]);
@@ -115,11 +121,13 @@ function step(c: Clay, i: number): Relief {
     c.add('trim', ball(8, 5), k % 3 ? '#CFC3D8' : '#E4DAE6', [x, y, (on(x, y) ?? front) - s * 0.2], [0, 0, r(-0.4, 0.4)], [s * 1.35, s, s * 0.6]);
     if (k % 2) c.add('trim', ball(7, 4), '#DCD0E2', [x + s * 1.7, y - s * 0.5, (on(x, y) ?? front) - 2], [0, 0, 0], [s * 0.7, s * 0.55, s * 0.4]);
   }
+  yield;
   for (let k = 0; k < 10; k++) {
     const x = r(-hw + 20, hw - 20);
     const y = -(tiers[k % 5]! + r(34, 96));
     c.add('flat', spot(on, x, y, r(2, 3.6), r(1.6, 2.6), r(-1, 1), 0.7), k % 2 ? '#A66C44' : '#F1CB97');
   }
+  yield;
   // Wild flowers in the turf.
   for (let k = 0; k < 4; k++) flower(c, [r(-hw + 24, hw - 24), -(tiers[1 + (k % 3)]! + r(-1, 5)), front + 9], r(0.8, 1.1), ['#FFFFFF', '#FF9DBB', '#FFDD6B', '#C9A6F0'][k % 4]!);
   return on;
@@ -369,37 +377,51 @@ export function rayTail(c: Clay): void {
 }
 
 /** All platforms in one model; `moves[i]` is how far platform i is from its place in PLATS. */
-export function buildPlats(): THREE.Group {
+export function* buildPlats(): Slow<THREE.Group> {
   const c = new Clay();
   const spots: V3[] = PLATS.map((p) => [(p.x0 + p.x1) / 2, -p.y, 0]);
   const at = (i: number, draw: () => void) => {
     c.slot = i;
     c.at(spots[i]!, [0, 0, 0], 1, draw);
   };
+  /** The hill first, then whatever lives in it. */
+  const on = function* (i: number, draw: (on: Relief) => void): Slow<void> {
+    c.slot = i;
+    yield* c.slowly(spots[i]!, (function* () {
+      const front = yield* step(c, i);
+      yield;
+      draw(front);
+    })());
+  };
   const legs = (i: number, on: number) => PLATS[on]!.y - PLATS[i]!.y;
-  at(0, () => hat(c, step(c, 0), 20, -62));
-  at(1, () => {
-    const on = step(c, 1);
-    frog(c, on, 34, -66);
+  yield* on(0, (front) => hat(c, front, 20, -62));
+  yield;
+  yield* on(1, (front) => {
+    frog(c, front, 34, -66);
     spout(c, 1, -78, -38, FRONTS[1]!, -690);
   });
-  at(2, () => {
-    const on = step(c, 2);
-    face(c, on, 0, -58, 30, 'zz', C.ink, '#FF9A86');
+  yield;
+  yield* on(2, (front) => {
+    face(c, front, 0, -58, 30, 'zz', C.ink, '#FF9A86');
     // Eyebrows of moss, and a sprout that rises and falls with nobody noticing.
-    for (const d of [-1, 1]) for (const [x, y, q] of [[22, -34, 6], [31, -31, 7], [40, -34, 5.6]] as const) c.add('trim', ball(8, 5), '#8FD06A', [d * x, y, (on(d * x, y) ?? 50) + 1], [0, 0, 0], [q, q * 0.62, 3.6]);
+    for (const d of [-1, 1]) for (const [x, y, q] of [[22, -34, 6], [31, -31, 7], [40, -34, 5.6]] as const) c.add('trim', ball(8, 5), '#8FD06A', [d * x, y, (front(d * x, y) ?? 50) + 1], [0, 0, 0], [q, q * 0.62, 3.6]);
   });
-  at(3, () => {
-    step(c, 3);
+  yield;
+  yield* on(3, () => {
     spout(c, 3, 84, -40, FRONTS[3]!, -700);
   });
-  at(4, () => {
-    step(c, 4);
+  yield;
+  yield* on(4, () => {
     crab(c, FRONTS[4]! + 5);
   });
+  yield;
   at(5, () => hay(c, legs(5, 0), 'hen'));
+  yield;
   at(6, () => hay(c, legs(6, 4), 'cat'));
+  yield;
   at(7, () => hut(c, legs(7, 2)));
+  yield;
   at(8, () => ray(c));
-  return c.build();
+  yield;
+  return yield* c.build();
 }

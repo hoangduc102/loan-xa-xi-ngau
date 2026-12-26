@@ -10,6 +10,7 @@ import type { House } from '../stage/village.ts';
 import { canvasTexture, freeze, type Piece } from './kit.ts';
 import { Batch, lamps, wind } from './scenery-batch.ts';
 import { createFlock, type Face } from './scenery-flock.ts';
+import type { Slow } from './slices.ts';
 import {
   bamboo, buffalo, cheBaMau, coconut, coconutCup, floss, flossTree, garland, haystack, house, lotus, pad, parasol,
   steamer, suongSa, terrace, troiNuoc,
@@ -216,49 +217,63 @@ const MINT = ['#BFE8BE', '#D3EFB9', '#F8EFB2', '#CDEFC9', '#FFE3EC'];
 const LEMON = ['#CBEBB4', '#F8EFB2', '#D3EFB9', '#FFF3CF'];
 
 /** Candy-floss range closing the horizon. Drawn without fog, so it keeps its own pale tints. */
-function range(b: Batch): void {
+function* range(b: Batch): Slow<void> {
   const rnd = rng(23);
   b.pale = 0;
   const tones: readonly (readonly [string, string])[] = [['#E3DDF5', '#ECE7F9'], ['#F8DFE8', '#FBE9EF'], ['#D8EAF7', '#E3F1FA'], ['#DDEEE3', '#E8F5EA']];
   for (let i = -5; i <= 5; i++) {
     const [c, l] = tones[(i + 12) % 4]!;
     b.at([i * 1080 + rnd(-120, 120), G - 40, -4300 - (i & 1) * 260], [0, 0, 0], 1, () => floss(b, rnd(1450, 1750), rnd(640, 980), c, l, i + 50));
+    yield;
   }
 }
 
-function country(b: Batch): void {
+function* country(b: Batch): Slow<void> {
   const rnd = rng(23);
   b.pale = 0;
   ground(b);
+  yield;
   for (const [x, z, r, h, c, seed] of [
     [-820, -3380, 760, 520, MINT, 4], [420, -3560, 640, 400, LEMON, 3], [1750, -3500, 820, 560, MINT, 9],
     [-2450, -3520, 780, 480, LEMON, 7], [3500, -3600, 860, 500, LEMON, 5], [-4300, -3600, 860, 540, MINT, 6],
-  ] as const) b.at([x, LAND - 8, z], [0, 0, 0], 1, () => {
-    terrace(b, r, h, c, seed);
-    // Something sweet on every summit.
-    b.at([4 * r * 0.03 * Math.sin(seed), h, 0], [0, 0, 0], 1, () => (seed % 2 ? flossTree(b, 250, '#FFB7CF', '#FFD9E5') : coconut(b, 260, 50, seed)));
-  });
+  ] as const) {
+    b.at([x, LAND - 8, z], [0, 0, 0], 1, () => {
+      terrace(b, r, h, c, seed);
+      // Something sweet on every summit.
+      b.at([4 * r * 0.03 * Math.sin(seed), h, 0], [0, 0, 0], 1, () => (seed % 2 ? flossTree(b, 250, '#FFB7CF', '#FFD9E5') : coconut(b, 260, 50, seed)));
+    });
+    yield;
+  }
 
   for (const [x0, z, list] of STREETS) {
     let x = x0;
-    list.forEach((n, i) => {
+    for (const [i, n] of list.entries()) {
       const h = HOUSES[n]!;
       b.at([x, LAND, z + (i % 2) * 36], [0, x > 0 ? -0.1 : 0.1, 0], 3.5, () => house(b, h));
       x += h.w * 3.5 + 26;
-    });
+      yield;
+    }
   }
   for (const [x, z, h, lean] of [
     [-2560, -2480, 520, -90], [-1560, -2420, 460, 80], [-1010, -2640, 430, -70], [1080, -2460, 500, 90], [1960, -2520, 540, -80], [2820, -2560, 480, 80],
     [-3700, -2560, 520, 90], [3900, -2560, 520, -90], [620, -2900, 400, 60], [-5400, -2700, 520, 90], [5400, -2700, 520, -90],
-  ] as const) b.at([x, LAND, z], [0, 0, 0], 1, () => coconut(b, h, lean, x));
+  ] as const) {
+    b.at([x, LAND, z], [0, 0, 0], 1, () => coconut(b, h, lean, x));
+    yield;
+  }
   for (const [x, z, h, c, l] of [
     [-300, -2900, 230, '#FFB7CF', '#FFD9E5'], [140, -2760, 190, '#CDB9F5', '#E5DAFB'], [820, -2700, 220, '#FFB7CF', '#FFD9E5'], [-700, -2760, 200, '#BFE3FA', '#DDF1FD'],
     [-1760, -2360, 210, '#CDB9F5', '#E5DAFB'], [2500, -2420, 230, '#BFE3FA', '#DDF1FD'], [3200, -2480, 220, '#FFB7CF', '#FFD9E5'], [-3000, -2480, 230, '#FFB7CF', '#FFD9E5'], [-4500, -2600, 240, '#CDB9F5', '#E5DAFB'], [4600, -2600, 240, '#FFB7CF', '#FFD9E5'],
-  ] as const) b.at([x, LAND, z], [0, 0, 0], 1, () => flossTree(b, h, c, l));
+  ] as const) {
+    b.at([x, LAND, z], [0, 0, 0], 1, () => flossTree(b, h, c, l));
+    yield;
+  }
   b.at([330, LAND, -2560], [0, 0, 0], 1, () => haystack(b, 105));
   b.at([500, LAND, -2620], [0, 0, 0], 1, () => haystack(b, 74));
   b.at([-1240, LAND, -2470], [0, 0, 0], 1, () => haystack(b, 84));
+  yield;
   b.at([-520, LAND, -2470], [0, -0.35, 0], 2.7, () => buffalo(b));
+  yield;
   // Bushes along the beach.
   for (let i = 0; i < 38; i++) {
     const x = -5600 + i * 300 + rnd(-70, 70);
@@ -270,39 +285,62 @@ function country(b: Batch): void {
   }
 }
 
-function lake(b: Batch): void {
+function* lake(b: Batch): Slow<void> {
   b.pale = 0.2;
   const set = (x: number, z: number, turn: number, s: number, f: () => void): void => b.at([x, G, z], [0, turn, 0], s, f);
   set(-1130, -820, 0.16, 1.62, () => cheBaMau(b));
+  yield;
   set(1230, -960, -0.2, 1.75, () => suongSa(b));
+  yield;
   set(-2280, -1560, 0.2, 1.75, () => steamer(b));
+  yield;
   set(-430, -1330, 0, 1.45, () => troiNuoc(b));
+  yield;
   set(560, -1700, 0, 1.7, () => coconutCup(b));
+  yield;
   set(2350, -1480, -0.2, 1.8, () => troiNuoc(b));
+  yield;
   set(3600, -1700, -0.2, 2.2, () => coconutCup(b));
+  yield;
   set(-3700, -1750, 0.2, 2.2, () => coconutCup(b));
+  yield;
 
   set(-1760, -1240, 0, 1, () => bamboo(b, [[-50, 0, 800, -90], [46, -30, 720, 80], [0, 30, 910, 10]], 12));
+  yield;
   set(1900, -1420, 0, 1, () => bamboo(b, [[-46, 0, 900, -20], [50, -24, 800, 90], [-96, 26, 640, -110]], 15));
+  yield;
   garland(b, [-1750, 180, -1210], [-2560, 30, -1650], 90, 'flag', 62);
+  yield;
   garland(b, [-1750, 180, -1210], [-1010, -30, -2300], 110, 'lantern', 150);
+  yield;
   garland(b, [1880, 170, -1400], [2660, 20, -1700], 100, 'lantern', 150);
+  yield;
   garland(b, [1880, 170, -1400], [1180, -20, -2380], 100, 'flag', 62);
+  yield;
 
   // Lotus: [x, z, stalk, size, open, turn].
   for (const [x, z, h, s, open, turn] of [
     [-700, -620, 110, 78, 1, 0.3], [-250, -930, 60, 84, 1, 1.1], [330, -720, 96, 76, 1, 0], [840, -560, 70, 72, 1, 0.6], [-1500, -700, 150, 80, 1, 0.9],
     [1640, -800, 130, 82, 1, 0.2], [60, -1250, 130, 86, 1, 0.5], [940, -1350, 120, 84, 1, 0], [-930, -1420, 150, 86, 1, 0.4], [2700, -1000, 130, 90, 1, 0.8], [-2700, -950, 130, 90, 1, 0],
     [-610, -700, 170, 58, 0, 0], [420, -640, 160, 54, 0, 0], [-1590, -640, 230, 60, 0, 0], [1740, -860, 210, 60, 0, 0], [150, -1300, 210, 62, 0, 0], [-160, -860, 130, 50, 0, 0],
-  ] as const) set(x, z, 0, 1, () => lotus(b, h, s, open, turn));
+  ] as const) {
+    set(x, z, 0, 1, () => lotus(b, h, s, open, turn));
+    yield;
+  }
   for (const [x, z, h, r, tilt] of [
     [-820, -680, 150, 92, 0.3], [230, -800, 130, 88, 0.35], [940, -640, 150, 90, 0.3], [-1400, -780, 210, 104, 0.3], [1540, -900, 200, 100, 0.3], [-20, -1180, 170, 96, 0.35], [1050, -1440, 200, 104, 0.3], [-1050, -1500, 220, 108, 0.3],
-  ] as const) set(x, z, 0, 1, () => parasol(b, h, r, tilt));
+  ] as const) {
+    set(x, z, 0, 1, () => parasol(b, h, r, tilt));
+    yield;
+  }
   for (const [x, z, r] of [
     [-920, -470, 88], [-520, -540, 104], [-330, -780, 92], [-80, -520, 78], [140, -900, 104], [420, -520, 92], [700, -740, 104], [1030, -430, 88], [1420, -640, 100], [-1280, -480, 96], [-1700, -860, 110],
     [-560, -1050, 100], [240, -1420, 110], [740, -1120, 104], [-80, -1560, 110], [-760, -1750, 120], [900, -1900, 124], [1950, -1050, 118], [-2150, -1050, 118], [2300, -760, 110], [-2400, -700, 110], [-1500, -1850, 124], [1500, -1950, 124], [0, -330, 74], [560, -300, 70], [-640, -290, 74],
     [3000, -1300, 124], [-3100, -1300, 124],
-  ] as const) set(x, z, 0, 1, () => pad(b, r, x * 0.013, z % 20 ? '#A3DBAE' : '#B9E5AE'));
+  ] as const) {
+    set(x, z, 0, 1, () => pad(b, r, x * 0.013, z % 20 ? '#A3DBAE' : '#B9E5AE'));
+    yield;
+  }
 }
 
 /** Whipped-cream clouds; two groups drift separately. */
@@ -328,30 +366,34 @@ function cloud(b: Batch, kind: number): void {
   if (kind === 1) for (const x of [-250, 20, 280]) for (const [y, r] of [[170, 100], [232, 66], [280, 34]] as const) b.ball([x + y * 0.06, y, -10], [r, r * 0.56, r * 0.8], white, 1); // piped rosettes
 }
 
-export function createScenery(): Piece {
+export function* createScenery(): Slow<Piece> {
   const root = new THREE.Group();
   const still = new THREE.Group();
   root.add(still);
 
   still.add(sky());
   const hills = new Batch();
-  range(hills);
+  yield* range(hills);
   const hillMesh = hills.build(1.3, '#BCC3E4', false);
   tint(inkOf(hillMesh), '#BCC3E4', '#D9A6BE', '#6A6BB4');
   still.add(hillMesh);
+  yield;
   const land = new Batch();
-  country(land);
+  yield* country(land);
   const landMesh = land.build(1.5, '#A99BCB');
   tint(inkOf(landMesh), '#A99BCB', '#C08CAF', '#4A4A92');
   still.add(landMesh);
+  yield;
   const milk = new Batch();
-  lake(milk);
+  yield* lake(milk);
   const milkMesh = milk.build(1.7, '#A596C8');
   tint(inkOf(milkMesh), '#A596C8', '#B984AE', '#43438A');
   still.add(milkMesh);
+  yield;
   const { mesh: pond, tex } = water();
   tint((pond.material as THREE.MeshBasicMaterial).color, [1, 1, 1], [1.3, 0.66, 0.66], [0.16, 0.16, 0.45]);
   still.add(pond);
+  yield;
 
   // Sun and moon are painted; the sun's rays turn behind the cake.
   const sun = new THREE.Group();
@@ -360,11 +402,15 @@ export function createScenery(): Piece {
     g.fillStyle = '#FFFBE6';
     for (const [r, k] of [[126, 0.3], [94, 0.4], [66, 0.6]] as const) { g.globalAlpha = k; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); }
   }), 2350, 1);
+  yield;
   const rays = sticker(paint(512, bakeRays(512 / 208)), 1060, 2);
+  yield;
   const cake = sticker(paint(512, bakeSun(512 / 152)), 775, 3);
+  yield;
   for (const m of [halo, rays, cake]) tint((m.material as THREE.MeshBasicMaterial).color, [1, 1, 1], [1, 0.72, 0.5], [1, 0.6, 0.5]);
   sun.add(halo, rays, cake);
   const moon = sticker(paint(1024, bakeMoon(1024 / 240)), 2050, 3);
+  yield;
   root.add(sun, moon);
 
   // Stars and fireflies, only drawn after dark.
@@ -375,27 +421,32 @@ export function createScenery(): Piece {
   }), '#FFF4C8', 0);
   const flies = sparks(Array.from({ length: 34 }, () => [rnd(-2300, 2300), G + rnd(90, 460), rnd(-1700, -380), rnd(13, 21), 0] as const), '#FFE98A', 46);
   root.add(stars.mesh, flies.mesh);
+  yield;
 
   const faces: Face[] = [];
-  const groups = CLOUDS.map((list, i) => {
+  const groups: THREE.Mesh[] = [];
+  for (const [i, list] of CLOUDS.entries()) {
     const b = new Batch();
     b.pale = 0;
     for (const [x, y, z, s, kind] of list) {
       b.at([x, y, z], [0, 0, 0], s, () => cloud(b, kind));
       if (kind !== 1) faces.push({ kind: kind ? 2 : 0, x, y: y + 10 * s, z: z + 330 * s, s: 6.2 * s, follow: i });
+      yield;
     }
     const m = b.build(1.6, '#B9D3EA', false);
     tint(inkOf(m), '#B9D3EA', '#E0A9BC', '#6E71BC');
     root.add(m);
-    return m;
-  });
+    groups.push(m);
+  }
   faces.push(
     { kind: 2, x: -1122, y: G + 172 * 1.62, z: -820 + 74 * 1.62, s: 1.62 },
     { kind: 0, x: -430 + 3, y: G + 104 * 1.45, z: -1330 + 70 * 1.45, s: 1.2 },
     { kind: 1, x: 566, y: G + 66 * 1.7, z: -1700 + 92 * 1.7, s: 1.9 },
     { kind: 2, x: -2272, y: G + 150 * 1.75, z: -1560 + 84 * 1.75, s: 1.6 },
   );
+  yield;
   const flock = createFlock(faces);
+  yield;
   tint(flock.tint, [1, 1, 1], [1, 0.84, 0.76], [0.42, 0.42, 0.78]);
   tint(flock.string, '#B3A6D2', '#C492B4', '#8484C8');
   root.add(flock.root);

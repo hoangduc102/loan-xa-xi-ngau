@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { freeze, type Piece } from '../kit.ts';
 import { Clay, moves } from '../platforms-geo.ts';
 import { lamps, wind } from '../scenery-batch.ts';
+import type { Slow } from '../slices.ts';
 import { createFar } from './terraces-far.ts';
 import { createLand } from './terraces-land.ts';
 import { CRAB, DROPS, DROP_GAP, PLATS, buildPlats, rayTail } from './terraces-plats.ts';
@@ -13,14 +14,15 @@ const RAY = 8;
 const STRING = 14; // pieces of kite string
 
 /** The valley alone, for home-made ground. */
-export const createBack = (): Piece => createValley([]);
+export const createBack = (): Slow<Piece> => createValley(null);
 
-function createValley(ground: THREE.Object3D[]): { root: THREE.Group; update(t: number): void } {
+function* createValley(build: typeof buildPlats | null): Slow<{ root: THREE.Group; update(t: number): void }> {
   const root = new THREE.Group();
-  const far = createFar();
-  const life = createLife();
+  const ground = build ? [yield* build()] : [];
+  const far = yield* createFar();
+  const life = yield* createLife();
   const still = new THREE.Group();
-  still.add(createLand(), ...far.still, ...life.still, ...ground);
+  still.add(yield* createLand(), ...far.still, ...life.still, ...ground);
   freeze(still);
   root.add(still, ...far.clouds, far.sun, ...life.moving);
   return {
@@ -34,8 +36,9 @@ function createValley(ground: THREE.Object3D[]): { root: THREE.Group; update(t: 
   };
 }
 
-export function create(): Piece {
-  const { root, update } = createValley([buildPlats()]);
+export function* create(): Slow<Piece> {
+  const { root, update } = yield* createValley(buildPlats);
+  yield;
 
   const tailClay = new Clay();
   rayTail(tailClay);

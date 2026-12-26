@@ -4,17 +4,19 @@ import * as THREE from 'three';
 import { freeze, type Piece } from '../kit.ts';
 import { moves } from '../platforms-geo.ts';
 import { lamps, wind } from '../scenery-batch.ts';
+import type { Slow } from '../slices.ts';
 import { PLATS, buildPlats } from './cave-plats.ts';
 import { createProps } from './cave-props.ts';
 import { createWalls } from './cave-walls.ts';
 
 /** The empty cave, for home-made ground. */
-export const createBack = (): Piece => createCave([]);
+export const createBack = (): Slow<Piece> => createCave(null);
 
-function createCave(ground: THREE.Object3D[]): { root: THREE.Group; update(t: number): void } {
+function* createCave(build: typeof buildPlats | null): Slow<{ root: THREE.Group; update(t: number): void }> {
   const root = new THREE.Group();
-  const walls = createWalls();
-  const props = createProps();
+  const ground = build ? [yield* build()] : [];
+  const walls = yield* createWalls();
+  const props = yield* createProps();
   const still = new THREE.Group();
   still.add(...walls.still, walls.beams, ...props.still, ...ground);
   freeze(still);
@@ -29,8 +31,8 @@ function createCave(ground: THREE.Object3D[]): { root: THREE.Group; update(t: nu
   };
 }
 
-export function create(): Piece {
-  const { root, update } = createCave([buildPlats()]);
+export function* create(): Slow<Piece> {
+  const { root, update } = yield* createCave(buildPlats);
   return {
     root,
     update(t, s) {

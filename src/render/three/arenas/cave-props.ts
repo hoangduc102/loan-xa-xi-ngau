@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { rng } from '../../stage/kit.ts';
 import { canvasTexture, ink, toon } from '../kit.ts';
 import { Batch, type V3 } from '../scenery-batch.ts';
+import type { Slow } from '../slices.ts';
 import { ARCHES, FLOOR, ceiling, twinkles } from './cave-walls.ts';
 
 const HAZE = '#EFE6FB';
@@ -189,7 +190,7 @@ function chocolate(tex: THREE.Texture): THREE.Mesh {
   return m;
 }
 
-export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D[]; update(t: number): void } {
+export function* createProps(): Slow<{ still: THREE.Object3D[]; moving: THREE.Object3D[]; update(t: number): void }> {
   const b = new Batch();
   b.haze = HAZE;
   b.pale = 0.12;
@@ -199,22 +200,26 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
 
   // Icicles from every arch.
   const CREAMS = [['#FFFFFF', '#FFD0E0'], ['#F7E4F4', '#FFFFFF'], ['#E9DDFB', '#C9F0E6'], ['#FFF3DC', '#F6C9A4']] as const;
-  ARCHES.forEach((q, k) => {
-    if (!k) return;
+  for (const [k, q] of ARCHES.entries()) {
+    if (!k) continue;
     const n = [0, 9, 9, 8][k]!;
     for (let i = 0; i < n; i++) {
       const x = q.x + ((i + 0.5) / n - 0.5) * 2 * q.half * 0.9 + rnd(-60, 60);
       const long = (i % 3 === 1 ? 330 : i % 3 ? 210 : 140) * (0.72 + k * 0.12);
       const [c, tip] = CREAMS[(i + k) % 4]!;
       b.at([x, ceiling(q, x) + 24, q.z + 40 + rnd(0, 60)], [0, 0, 0], 1, () => hang(b, long, long * 0.24 + 16, c, tip));
+      yield;
     }
-  });
+  }
 
   // Soft-serve growing from the floor, taller towards the sides.
   for (const [x, z, h, c] of [
     [-1500, -2700, 520, '#FFFFFF'], [-1240, -2820, 340, '#FFD9E6'], [1420, -2760, 560, '#EADFFC'], [1690, -2620, 380, '#FFFFFF'], [-1760, -1950, 480, '#EADFFC'], [1780, -1940, 460, '#FFD9E6'],
     [-1980, -1150, 420, '#FFFFFF'], [2020, -1180, 470, '#FFF0D2'], [740, -3380, 300, '#FFFFFF'], [1010, -3300, 210, '#FFD9E6'], [-1500, -1500, 210, '#FFF0D2'], [1560, -1500, 230, '#D9F3E8'], [-260, -3420, 240, '#EADFFC'],
-  ] as const) stand(x, z, 0, 1, () => serve(b, h, h * 0.27, c));
+  ] as const) {
+    stand(x, z, 0, 1, () => serve(b, h, h * 0.27, c));
+    yield;
+  }
   // Mounds of cream along the walls.
   for (const [x, z, w, h, c] of [[-1420, -2560, 300, 130, '#FFFFFF'], [1500, -2520, 330, 140, '#FFF5FA'], [-1880, -1780, 340, 150, '#F4ECFF'], [1900, -1760, 330, 150, '#FFFFFF'], [-640, -3300, 260, 90, '#FFFFFF'], [480, -3400, 300, 96, '#F4ECFF'], [-1180, -3300, 260, 110, '#FFF5FA']] as const) {
     b.dome([x, FLOOR - 4, z], [w, h, w * 0.5], c, 1);
@@ -222,17 +227,25 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
   }
 
   stand(1090, -2380, -0.22, 1.32, () => bear(b));
+  yield;
   stand(-1560, -1330, 0.3, 1.25, () => walrus(b));
+  yield;
   for (const [x, z, turn, s, coat, scarf, shut] of [
     [-820, -2160, 0.3, 1.2, '#9FA9DF', '#FF9DBB', 0], [-650, -2230, 0.1, 0.92, '#B2BBEA', '#FFE08A', 1], [-520, -2150, -0.1, 0.8, '#9FA9DF', '#A8E0C4', 0], [-412, -2190, -0.3, 0.66, '#C0C8F0', '#FF9DBB', 1],
     [1660, -1330, -0.4, 1.15, '#9FA9DF', '#A8E0C4', 1], [820, -1560, -0.2, 1, '#B2BBEA', '#FF9DBB', 0],
-  ] as const) stand(x, z, turn, s, () => penguin(b, coat, scarf, !!shut, s < 0.9));
+  ] as const) {
+    stand(x, z, turn, s, () => penguin(b, coat, scarf, !!shut, s < 0.9));
+    yield;
+  }
 
   for (const [x, z, s] of [[-1080, -2480, 150], [330, -2900, 130], [-1720, -900, 190], [1420, -1080, 180], [780, -2760, 120], [-300, -1700, 96], [1860, -2250, 170], [-2100, -1500, 200], [-560, -1000, 84], [620, -900, 90]] as const) sugar(b, [x, FLOOR, z], s, Math.round(x), tips);
+  yield;
   tower(b);
+  yield;
   // Marshmallows afloat on the stream.
   for (const [x, z, a] of [[-60, -1040, 0.4], [-150, -820, 1.2], [420, -1720, 0.2], [520, -2060, 1], [40, -2440, 0.6], [-20, -420, 0.8]] as const) b.at([x, FLOOR + 14, z], [0, a, 0.1], 1, () => b.cyl([0, -14, 0], 24, 24, 30, z % 40 ? '#FFFFFF' : '#FFD3E1', 12));
   const land = b.build(1.6, INK);
+  yield;
 
   // One penguin that never gets tired of sliding.
   const p = new Batch();
@@ -240,6 +253,7 @@ export function createProps(): { still: THREE.Object3D[]; moving: THREE.Object3D
   p.pale = 0.1;
   p.at([0, 40, 0], [0, -0.35, -1.36], 1, () => penguin(p, '#9FA9DF', '#FFE08A', false));
   const slider = p.build(1.6, INK);
+  yield;
 
   const tex = canvasTexture(128, 256, (g) => {
     const r = rng(9);

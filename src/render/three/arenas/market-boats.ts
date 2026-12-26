@@ -11,6 +11,7 @@ import {
   bananas, basket, cabbage, dragonfruit, jar, melon, pineapple, pumpkin, ripples, sack,
 } from './market-goods.ts';
 import { Pile, letters, type Look, type Signs, type V3 } from './market-kit.ts';
+import type { Slow } from '../slices.ts';
 import { WATER } from './market-river.ts';
 
 const FLAT: Look = { ink: 0 };
@@ -289,7 +290,7 @@ function glider(p: Pile): void {
 
 interface Boat { group: THREE.Group; plat: number; eye: THREE.Matrix4; beat: number }
 
-export function createBoats(signs: Signs): { root: THREE.Group; still: THREE.Object3D; update(t: number, s: State): void } {
+export function* createBoats(signs: Signs): Slow<{ root: THREE.Group; still: THREE.Object3D; update(t: number, s: State): void }> {
   const root = new THREE.Group();
   const model = (draw: (p: Pile) => void): THREE.Mesh => {
     const p = new Pile();
@@ -301,16 +302,20 @@ export function createBoats(signs: Signs): { root: THREE.Group; still: THREE.Obj
     g.fillRect(0, 0, 320, 66);
     letters(g, 'GHE DÌ BẢY', 160, 37, 50, 290, '#D2475F');
   });
-  const boats: Boat[] = [bigBoat, melonBoat, pineBoat].map((draw, i) => {
+  const boats: Boat[] = [];
+  for (const [i, draw] of [bigBoat, melonBoat, pineBoat].entries()) {
     let at = new THREE.Matrix4();
     const group = new THREE.Group();
     group.add(model((p) => { at = i ? (draw as typeof melonBoat)(p) : bigBoat(p, signs, name); }));
     if (!i) group.add(signs.build());
     root.add(group);
-    return { group, plat: i, eye: at, beat: 0.9 + i * 0.17 };
-  });
+    boats.push({ group, plat: i, eye: at, beat: 0.9 + i * 0.17 });
+    yield;
+  }
   const still = model(poles);
+  yield;
   const lift = model(glider);
+  yield;
   root.add(still, lift);
 
   // The pupils follow whoever fights nearby.

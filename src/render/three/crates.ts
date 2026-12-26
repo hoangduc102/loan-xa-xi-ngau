@@ -8,6 +8,7 @@ import type { Crate, State } from '../../game/types.ts';
 import { C } from '../contracts.ts';
 import type { Piece } from './kit.ts';
 import { Clay, ball, bow, cord, puffy, skin, spot, type P2, type V3 } from './platforms-geo.ts';
+import type { Slow } from './slices.ts';
 
 const MAX = 6;
 const H = 31; // half the size of the dice
@@ -26,7 +27,7 @@ interface Box {
   face: (c: Clay) => void;
 }
 
-function dice(c: Clay, o: Box): void {
+function* dice(c: Clay, o: Box): Slow<void> {
   const cube = new RoundedBoxGeometry(H * 2, H * 2, H * 2, 3, 13);
   // One tone per side: +x, -x, +y, -y, +z, -z.
   const tones = [o.side, o.side, o.lid, o.base, o.front, o.front].map((t) => new THREE.Color(t));
@@ -48,9 +49,11 @@ function dice(c: Clay, o: Box): void {
   side(-Math.PI / 2, [[-18, 46], [18, 46], [-18, 16], [18, 16]]);
   side(Math.PI, [[-17, 48], [17, 48], [-17, 14], [17, 14], [0, 31]]);
 
+  yield;
   o.face(c);
   c.add('flat', cord([[-17, 57.6, H - 3], [-4, 58.2, H - 3.2], [6, 58.2, H - 3.2]], 1.5, o.shine, { n: 4 }));
 
+  yield;
   // Ribbon around the middle, tied on the lid.
   const [a, b, t] = [H + 0.8, H - 9, H * 2 + 0.8];
   const loop: V3[] = [[-b, -0.2, 0], [-a, 9, 0], [-a, H, 0], [-a, t - 10, 0], [-a + 3, t - 3, 0], [-b, t, 0], [0, t, 0], [b, t, 0], [a - 3, t - 3, 0], [a, t - 10, 0], [a, H, 0], [a, 9, 0], [b, -0.2, 0]];
@@ -184,21 +187,29 @@ function parasol(c: Clay): void {
   c.add('trim', ball(8, 4), C.red, [0, 96, 0], [0, 0, 0], 5.4);
 }
 
-export function createCrates(): Piece {
+export function* createCrates(): Slow<Piece> {
   const root = new THREE.Group();
-  const pool = (draw: (c: Clay) => void, max = MAX) => {
-    const c = new Clay();
+  const pool = (draw: (c: Clay) => void, max = MAX, c = new Clay()) => {
     draw(c);
     const p = c.pool(max);
     p.show(0);
     root.add(p.root);
     return p;
   };
-  const boxes = BOXES.map((o) => pool((c) => dice(c, o)));
+  const boxes: ReturnType<typeof pool>[] = [];
+  for (const o of BOXES) {
+    const c = new Clay();
+    yield* dice(c, o);
+    yield;
+    boxes.push(pool(() => {}, MAX, c));
+    yield;
+  }
   const legs = pool(leg, MAX * 2);
   const glints = pool(glint, MAX * GLINTS.length);
   const used = BOXES.map(() => 0);
+  yield;
   const shades = pool(parasol);
+  yield;
 
   // What is remembered about each crate between frames.
   const slots = Array.from({ length: MAX }, () => ({ id: -1, landed: -1, yaw: 0, seen: false, x: 0, at: -9, dir: -1, run: 0, look: 0 }));

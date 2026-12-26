@@ -6,6 +6,7 @@ import { mix, rng } from '../../stage/kit.ts';
 import { canvasTexture, merge, paint } from '../kit.ts';
 import { Batch, wind, type V3 } from '../scenery-batch.ts';
 import { bamboo, buffalo, haystack } from '../scenery-props.ts';
+import type { Slow } from '../slices.ts';
 import { Flat } from './terraces-flat.ts';
 import { FALL_Z, FLOOR, landY, levelY, river } from './terraces-land.ts';
 
@@ -237,7 +238,7 @@ function egrets(): THREE.Mesh {
   return m;
 }
 
-export function createLife(): { still: THREE.Object3D[]; moving: THREE.Object3D[]; update(t: number): void } {
+export function* createLife(): Slow<{ still: THREE.Object3D[]; moving: THREE.Object3D[]; update(t: number): void }> {
   const rnd = rng(31);
   const b = new Batch();
   b.haze = HAZE;
@@ -245,19 +246,29 @@ export function createLife(): { still: THREE.Object3D[]; moving: THREE.Object3D[
   const set = (x: number, z: number, turn: number, s: number, f: () => void): void => b.at([x, landY(x, z), z], [0, turn, 0], s, f);
 
   // The village, stepping down its knoll, and two farms further off.
-  [[-1360, -2700, 0.1, 2.1], [-1085, -2560, -0.12, 2.05], [-1660, -2570, 0.2, 2], [-1250, -2360, 0.05, 2.1], [-1530, -2300, 0.16, 1.95], [-900, -2380, -0.1, 1.9], [2330, -2400, -0.2, 2.2], [2090, -2240, -0.1, 2.1], [-3250, -1880, 0.3, 2.3], [-2960, -1760, 0.25, 2.2]]
-    .forEach(([x, z, turn, s], i) => set(x!, z!, turn!, s!, () => stilt(b, i)));
-  for (const [x, z, turn, s] of HERD) set(x, z, turn, s, () => buffalo(b));
+  for (const [i, [x, z, turn, s]] of [[-1360, -2700, 0.1, 2.1], [-1085, -2560, -0.12, 2.05], [-1660, -2570, 0.2, 2], [-1250, -2360, 0.05, 2.1], [-1530, -2300, 0.16, 1.95], [-900, -2380, -0.1, 1.9], [2330, -2400, -0.2, 2.2], [2090, -2240, -0.1, 2.1], [-3250, -1880, 0.3, 2.3], [-2960, -1760, 0.25, 2.2]].entries()) {
+    set(x!, z!, turn!, s!, () => stilt(b, i));
+    yield;
+  }
+  for (const [x, z, turn, s] of HERD) {
+    set(x, z, turn, s, () => buffalo(b));
+    yield;
+  }
   for (const [x, z, s] of [[-620, -2360, 92], [-500, -2300, 70], [1560, -2150, 96], [-1950, -1500, 104], [2150, -1350, 110], [-2050, -1360, 80]] as const) set(x, z, 0, 1, () => haystack(b, s));
+  yield;
   for (const [x, z, k] of [[-2520, -1250, 1.05], [1800, -1230, 0.92], [2680, -1800, 1.1], [3500, -2300, 1.2]] as const) {
     set(x, z, 0, k * 0.8, () => bamboo(b, [[-46, 0, 500, -90], [40, 10, 590, 80]], Math.round(x)));
+    yield;
   }
   for (const [x, z, h] of [[-1780, -2760, 190], [-1130, -2900, 200], [-700, -2620, 170], [-1900, -2420, 210], [1330, -2700, 190], [1700, -2560, 200], [2620, -2600, 200], [420, -2820, 170], [-300, -2750, 180], [1240, -3080, 190], [-2350, -1980, 210], [2900, -1450, 210], [-3500, -1500, 230], [-120, -3080, 170], [1980, -3050, 200]] as const) {
     set(x, z, 0, 1, () => tree(b, h * 1.15, h % 20 ? '#9BD38C' : '#8CCB9A', h % 20 ? '#BFE59E' : '#B2E0A6'));
+    yield;
   }
   set(-1480, -800, 0.2, 1.25, () => scarecrow(b));
   set(1980, -1560, -0.2, 1.2, () => scarecrow(b));
+  yield;
   rocks(b);
+  yield;
   // Boulders and reeds along the river.
   for (let z = -3000; z < -300; z += 300) {
     for (const d of [-1, 1]) {
@@ -270,6 +281,7 @@ export function createLife(): { still: THREE.Object3D[]; moving: THREE.Object3D[
     const x = -960 + k * 192;
     b.dome([x, FLOOR - 4, (k % 2 ? -150 : -120) + (Math.abs(x) > 850 ? 110 : 0)], [rnd(70, 100), rnd(56, 84), 60], k % 2 ? '#9BD38C' : '#B4DF9A', 1);
   }
+  yield;
   // Frame of the water wheel.
   const [wx, wz] = [river(-2350) - 196, -2350];
   const wy = FLOOR + 176;
@@ -283,7 +295,9 @@ export function createLife(): { still: THREE.Object3D[]; moving: THREE.Object3D[
   const fy = landY(fx, fz);
   b.tube([[fx, fy - 10, fz], [fx + 4, fy + 260, fz], [fx + 16, fy + 520, fz], [fx + 66, fy + 575, fz]], 7, '#B5D07E', 10, 6);
   b.bar([fx + 8, fy + 520, fz + 4], [fx + 140, fy + 520, fz + 4], 4.5, '#C79A66', 5);
+  yield;
   const land = b.build(1.5, INK);
+  yield;
 
   // Ripples on the river.
   const water = new Flat();
@@ -311,6 +325,7 @@ export function createLife(): { still: THREE.Object3D[]; moving: THREE.Object3D[
   });
   stream.wrapT = THREE.RepeatWrapping;
 
+  yield;
   const mill = wheel();
   mill.position.set(wx, wy, wz);
   const cloth = banner(fx + 8, fy + 516, fz + 6);

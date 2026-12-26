@@ -52,6 +52,7 @@ body {
 }
 
 #world, #game { position: fixed; left: 0; width: 100%; display: block; } /* top and height: resize() in view.ts */
+#world { opacity: 0; transition: opacity .35s; } /* until there is something to see */
 
 #ui { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 #ui [hidden] { display: none; }

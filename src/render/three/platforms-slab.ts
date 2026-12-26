@@ -10,6 +10,7 @@ import {
   Clay, ball, bow, boxRim, cord, crest, leafy, puffy, quad, relief, sauce, spot, stack, trace,
   type P2, type Relief, type Rim, type Row, type V3,
 } from './platforms-geo.ts';
+import type { Slow } from './slices.ts';
 
 const HALF = 620;
 const BACK = -186;
@@ -319,14 +320,23 @@ function corners(c: Clay): void {
   });
 }
 
-export function slab(c: Clay): void {
-  const layers = [cake(rim(false), 0, 5), cake(rim(true), 6, 6)];
+export function* slab(c: Clay): Slow<void> {
+  const layers = [cake(rim(false), 0, 5)];
+  yield;
+  layers.push(cake(rim(true), 6, 6));
+  yield;
   const on = relief(...layers);
-  for (const geo of layers) halve(c, 'body', geo);
+  yield;
+  for (const geo of layers) {
+    halve(c, 'body', geo);
+    yield;
+  }
 
   // Coconut-milk glaze, running a little over the lip.
   const run = (x: number) => (0.5 + 0.5 * Math.sin(x * 0.036 + Math.sin(x * 0.013))) * 10;
   halve(c, 'body', sauce(rim(false), (p) => 12 + run(p.x) + Math.sin(p.x * 0.021) * 2, 8.5, (i, _j, vi) => (i >= 5 || vi >= 6 ? '#D6F3B4' : vi >= 3 ? '#FFFFFF' : '#E6F9CF')));
+
+  yield;
 
   // Bubbles and mung specks trapped in the jelly.
   const r = rng(11);
@@ -339,6 +349,7 @@ export function slab(c: Clay): void {
       c.slot = x < 0 ? HALVES.left : HALVES.right;
       c.add('flat', spot(on, x, y, w, i % 2 ? 1.5 : h, a, 0.5), i % 2 ? '#F0AE38' : '#D6F5BC');
     }
+    yield;
   }
   for (const [x, len] of DRIPS) {
     c.slot = x < 0 ? HALVES.left : HALVES.right;
@@ -348,14 +359,12 @@ export function slab(c: Clay): void {
   for (const [y, h] of [[-52, 17], [-86, 7]] as const) c.add('flat', spot(on, -590, y, 3.4, h, 0, 1), '#FFFFFF');
 
   leafBand(c);
-  patch(c, on);
-  c.slot = HALVES.right;
-  antHome(c, on);
-  sleepyFace(c, on);
-  cutFaces(c);
-  torn(c, on);
-  toppings(c);
-  corners(c);
+  yield;
+  for (const more of [patch, antHome, sleepyFace, cutFaces, torn, toppings, corners]) {
+    c.slot = HALVES.right;
+    more(c, on);
+    yield;
+  }
 }
 
 /** One ant carrying a sesame seed, feet at y = 0, walking towards +x. */

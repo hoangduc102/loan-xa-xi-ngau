@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { freeze, type Piece } from '../kit.ts';
+import type { Slow } from '../slices.ts';
 import { createBoats } from './market-boats.ts';
 import { Signs, lamps, wind } from './market-kit.ts';
 import { WATER, createRiver } from './market-river.ts';
@@ -10,9 +11,9 @@ import { WATER, createRiver } from './market-river.ts';
 const sinks = (h: number): number => (h > 300 ? 54 : h > 100 ? 84 : 44);
 
 /** The river alone, for home-made ground. It stands as high as the lowest raft wants to float. */
-export function createBack(): Piece {
+export function* createBack(): Slow<Piece> {
   const signs = new Signs(256, 128);
-  const river = createRiver(signs);
+  const river = yield* createRiver(signs);
   signs.paint();
   let level = NaN;
   return {
@@ -29,11 +30,11 @@ export function createBack(): Piece {
   };
 }
 
-export function create(): Piece {
+export function* create(): Slow<Piece> {
   const root = new THREE.Group();
   const signs = new Signs(512, 128);
-  const river = createRiver(signs);
-  const boats = createBoats(signs);
+  const river = yield* createRiver(signs);
+  const boats = yield* createBoats(signs);
   root.add(river.root, boats.root);
   signs.paint();
   for (const o of [...river.still, boats.still]) freeze(o);

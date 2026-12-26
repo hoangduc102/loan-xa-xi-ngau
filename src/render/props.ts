@@ -149,9 +149,9 @@ let baking: Promise<void> | null = null;
 /** Does a pile of small jobs in short turns, so that the page stays smooth meanwhile. */
 export async function inTurns(jobs: (() => unknown)[]): Promise<void> {
   while (jobs.length) {
+    await new Promise((r) => setTimeout(r, 12)); // whoever asked has enough to do right now
     const until = performance.now() + 7;
-    do jobs.shift()!(); while (jobs.length && performance.now() < until);
-    await new Promise((r) => setTimeout(r, 12));
+    while (jobs.length && performance.now() < until) jobs.shift()!();
   }
 }
 

@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { C } from '../../contracts.ts';
 import { mix } from '../../stage/kit.ts';
 import { canvasTexture } from '../kit.ts';
-import { Batch, lamps, wind, type V3 } from '../scenery-batch.ts';
+import { Batch, blank, facing, frameAt, lamps, weld, wind, type V3 } from '../scenery-batch.ts';
+import { Corners, Floats } from '../slices.ts';
 import { EYE_Z } from '../world.ts';
 
 export { lamps, wind, type V3 };
@@ -72,30 +73,6 @@ const shared = (hull: boolean, crisp: boolean, fog: boolean): THREE.Material => 
   return m;
 };
 
-/** For every vertex the number of its place, so that corners can share one outline direction. */
-interface Weld { of: Uint32Array; n: number }
-const welds = new WeakMap<Geo, Weld>();
-
-function weld(geo: Geo): Weld {
-  let w = welds.get(geo);
-  if (w) return w;
-  const p = geo.getAttribute('position').array;
-  let far = 1e-6;
-  for (let i = 0; i < p.length; i++) far = Math.max(far, Math.abs(p[i]!));
-  const q = 60000 / far;
-  const seen = new Map<number, number>();
-  const of = new Uint32Array(p.length / 3);
-  for (let i = 0; i < of.length; i++) {
-    const key = ((Math.round(p[i * 3]! * q) + 65536) * 131072 + Math.round(p[i * 3 + 1]! * q) + 65536) * 131072 + Math.round(p[i * 3 + 2]! * q) + 65536;
-    let id = seen.get(key);
-    if (id === undefined) seen.set(key, (id = seen.size));
-    of[i] = id;
-  }
-  w = { of, n: seen.size };
-  welds.set(geo, w);
-  return w;
-}
-
 const inks = new Map<string, THREE.Color>();
 const inkColor = (hex: string): THREE.Color => {
   let c = inks.get(hex);
@@ -104,7 +81,6 @@ const inkColor = (hex: string): THREE.Color => {
 };
 
 const PLAIN = {};
-let sums = new Float32Array(3000);
 const v = new THREE.Vector3();
 const tone = new THREE.Color();
 const normals = new THREE.Matrix3();
@@ -114,14 +90,15 @@ export class Pile extends Batch {
   wash: ((c: THREE.Color, x: number, y: number, z: number) => void) | null = null;
   /** For models that turn around: keeps their backs. */
   round = false;
-  private readonly p: number[] = [];
-  private readonly nr: number[] = [];
-  private readonly rgb: number[] = [];
-  private readonly fx: number[] = [];
-  private readonly pen: number[] = [];
-  private readonly line: (string | undefined)[] = [];
-  private readonly face: number[] = [];
-  private readonly hull: number[] = [];
+  private readonly p = new Floats();
+  private readonly nr = new Floats();
+  private readonly rgb = new Floats();
+  private readonly fx = new Floats();
+  private readonly pen = new Floats();
+  private readonly line: [from: number, color: string][] = []; // outline colours of their own, from which vertex on
+  private readonly face = new Corners();
+  private readonly hull = new Corners();
+  private last: string | undefined; // outline colour of the part before
   private frame = new THREE.Matrix4();
   private readonly shades = new Map<string, THREE.Color>();
 
@@ -130,10 +107,7 @@ export class Pile extends Batch {
 
   override at(p: V3, r: V3, s: number | V3, draw: () => void): void {
     const was = this.frame;
-    const k = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s);
-    this.frame = was.clone().multiply(new THREE.Matrix4().compose(
-      new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, 'YXZ')), k,
-    ));
+    this.frame = frameAt(was, p, r, s);
     draw();
     this.frame = was;
   }
@@ -162,52 +136,55 @@ export class Pile extends Batch {
     const n = geo.getAttribute('normal').array;
     const own = color === null ? geo.getAttribute('color').array : null;
     const count = p.length / 3;
-    const base = this.p.length / 3;
+    const base = this.p.n / 3;
     const c = this.shade(color ?? '#ffffff');
+    const haze = own && this.pale ? inkColor(this.haze) : null;
     normals.getNormalMatrix(this.frame);
     const w = ink ? weld(geo) : null;
-    if (w) {
-      if (sums.length < w.n * 3) sums = new Float32Array(w.n * 3 + 3000);
-      sums.fill(0, 0, w.n * 3);
-    }
+    const sums = w && blank(w.n);
+    for (const list of [this.p, this.nr, this.rgb, this.pen]) list.room(count * 3);
+    this.fx.room(count * 2);
+    if (line !== this.last) this.line.push([base, (this.last = line) ?? '']);
     for (let i = 0; i < count; i++) {
-      const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
-      this.fx.push(typeof sway === 'number' ? sway : sway(x, y, z), glow);
+      const x = p[i * 3]!, y = p[i * 3 + 1]!, z = p[i * 3 + 2]!;
+      this.fx.add2(typeof sway === 'number' ? sway : sway(x, y, z), glow);
       v.set(x, y, z).applyMatrix4(this.frame);
-      this.p.push(v.x, v.y, v.z);
-      if (own) tone.setRGB(own[i * 3]!, own[i * 3 + 1]!, own[i * 3 + 2]!).lerp(inkColor(this.haze), this.pale);
-      else tone.copy(c);
+      this.p.add3(v.x, v.y, v.z);
+      if (!own) tone.copy(c);
+      else tone.setRGB(own[i * 3]!, own[i * 3 + 1]!, own[i * 3 + 2]!);
+      if (haze) tone.lerp(haze, this.pale);
       this.wash?.(tone, v.x, v.y, v.z);
-      this.rgb.push(tone.r, tone.g, tone.b);
+      this.rgb.add3(tone.r, tone.g, tone.b);
       v.set(n[i * 3]!, n[i * 3 + 1]!, n[i * 3 + 2]!).applyMatrix3(normals).normalize();
-      this.nr.push(v.x, v.y, v.z);
-      if (w) {
+      this.nr.add3(v.x, v.y, v.z);
+      if (w && sums) {
         const o = w.of[i]! * 3;
         sums[o]! += v.x;
         sums[o + 1]! += v.y;
         sums[o + 2]! += v.z;
       }
-      this.line.push(line);
     }
     for (let i = 0; i < count; i++) {
-      if (!w) {
-        this.pen.push(0, 0, 0);
+      if (!w || !sums) {
+        this.pen.add3(0, 0, 0);
         continue;
       }
       const o = w.of[i]! * 3;
-      const l = (Math.hypot(sums[o]!, sums[o + 1]!, sums[o + 2]!) || 1) / ink;
-      this.pen.push(sums[o]! / l, sums[o + 1]! / l, sums[o + 2]! / l);
+      const k = ink / (Math.hypot(sums[o]!, sums[o + 1]!, sums[o + 2]!) || 1);
+      this.pen.add3(sums[o]! * k, sums[o + 1]! * k, sums[o + 2]! * k);
     }
     const index = geo.index?.array;
     const total = index ? index.length : count;
-    const flip = this.frame.determinant() < 0;
+    const [second, third] = this.frame.determinant() < 0 ? [2, 1] : [1, 2];
+    this.face.room(total);
+    this.hull.room(total);
     for (let i = 0; i < total; i += 3) {
       const a = base + (index ? index[i]! : i);
-      const b = base + (index ? index[i + (flip ? 2 : 1)]! : i + (flip ? 2 : 1));
-      const d = base + (index ? index[i + (flip ? 1 : 2)]! : i + (flip ? 1 : 2));
-      const side = this.round ? 0 : this.seen(a, b, d);
-      if (side >= 0) this.face.push(a, b, d);
-      if (ink && side <= 0) this.hull.push(a, b, d);
+      const b = base + (index ? index[i + second]! : i + second);
+      const d = base + (index ? index[i + third]! : i + third);
+      const side = this.round ? 0 : facing(this.p.a, a, b, d, EYE_X, EYE_Y);
+      if (side >= 0) this.face.add(a, b, d);
+      if (ink && side <= 0) this.hull.add(a, b, d);
     }
   }
 
@@ -216,18 +193,6 @@ export class Pile extends Batch {
     let c = this.shades.get(key);
     if (!c) this.shades.set(key, (c = new THREE.Color(this.pale ? mix(color, this.haze, this.pale) : color)));
     return c;
-  }
-
-  /** 1 if the triangle faces every place the eye can be, -1 if it faces none, else 0. */
-  private seen(i: number, j: number, k: number): number {
-    const q = this.p;
-    const [ax, ay, az] = [q[i * 3]!, q[i * 3 + 1]!, q[i * 3 + 2]!];
-    const [ux, uy, uz] = [q[j * 3]! - ax, q[j * 3 + 1]! - ay, q[j * 3 + 2]! - az];
-    const [vx, vy, vz] = [q[k * 3]! - ax, q[k * 3 + 1]! - ay, q[k * 3 + 2]! - az];
-    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    let n = 0;
-    for (const x of EYE_X) for (const y of EYE_Y) if (nx * (x - ax) + ny * (y - ay) + nz * (EYE_Z - az) > 0) n++;
-    return n === 4 ? 1 : n === 0 ? -1 : 0;
   }
 
   // ---- more shapes ----
@@ -249,27 +214,34 @@ export class Pile extends Batch {
    * plane; `crisp` gives it the contrast of a platform.
    */
   override build(width: number, inkHex: string = C.ink, fog = true, crisp = false): THREE.Mesh {
-    const attr = (list: number[], size: number) => new THREE.Float32BufferAttribute(list, size);
+    const attr = (list: Floats, size: number) => new THREE.BufferAttribute(list.done(), size);
     const [position, fx] = [attr(this.p, 3), attr(this.fx, 2)];
     const body = new THREE.BufferGeometry();
     body.setAttribute('position', position);
     body.setAttribute('normal', attr(this.nr, 3));
     body.setAttribute('color', attr(this.rgb, 3));
     body.setAttribute('fx', fx);
-    body.setIndex(this.face);
+    body.setIndex(new THREE.BufferAttribute(this.face.done(), 1));
     const mesh = new THREE.Mesh(body, shared(false, crisp, fog));
     mesh.frustumCulled = false;
-    if (!this.hull.length) return mesh;
-    const pen = new Float32Array(this.pen);
-    const col = new Float32Array(this.pen.length);
+    if (!this.hull.n) return mesh;
+    const pen = this.pen.done();
+    const col = new Float32Array(pen.length);
     for (let i = 0; i < pen.length; i++) pen[i]! *= width;
-    this.line.forEach((l, i) => inkColor(l ?? inkHex).toArray(col, i * 3));
+    [[0, ''] as const, ...this.line].forEach(([from, own], k) => {
+      const { r, g, b } = inkColor(own || inkHex);
+      for (let i = from * 3, to = (this.line[k]?.[0] ?? Infinity) * 3; i < to && i < col.length; i += 3) {
+        col[i] = r;
+        col[i + 1] = g;
+        col[i + 2] = b;
+      }
+    });
     const hull = new THREE.BufferGeometry();
     hull.setAttribute('position', position);
     hull.setAttribute('pen', new THREE.BufferAttribute(pen, 3));
     hull.setAttribute('color', new THREE.BufferAttribute(col, 3));
     hull.setAttribute('fx', fx);
-    hull.setIndex(this.hull);
+    hull.setIndex(new THREE.BufferAttribute(this.hull.done(), 1));
     const outline = new THREE.Mesh(hull, shared(true, false, fog));
     outline.frustumCulled = false;
     mesh.add(outline);

@@ -10,6 +10,7 @@ import {
   Clay, ball, bow, boxRim, cord, crest, curveRim, face, puffy, quad, relief, sauce, spot, stack, trace,
   type P2, type Relief, type Rim, type V3,
 } from '../platforms-geo.ts';
+import type { Slow } from '../slices.ts';
 
 export const PLATS = MAPS[6]!.ground!;
 
@@ -49,7 +50,7 @@ interface Flavour { tones: readonly string[]; chip: string; chipLight: string; s
 const DURIAN: Flavour = { tones: ['#EDB94A', '#F9CF62', '#FFE08A', '#FFE9A6', '#FFF2C4'], chip: '#FFF8DC', chipLight: '#F2B73E', seed: 5 };
 const TARO: Flavour = { tones: ['#9775CF', '#AC8ADF', '#C0A2EC', '#CFB6F4', '#E1D0FA'], chip: '#8662C0', chipLight: '#F0E6FF', seed: 17 };
 
-function bar(c: Clay, f: Flavour): Relief {
+function* bar(c: Clay, f: Flavour): Slow<Relief> {
   const HW = 265;
   const [BACK, FRONT] = [-96, 46];
   const r = rng(f.seed);
@@ -60,23 +61,28 @@ function bar(c: Clay, f: Flavour): Relief {
   const under = relief(base);
   c.add('body', base);
   for (let x = -HW + 22; x < HW - 10; x += 26) c.add('flat', trace(under, [[x, -103], [x, -112], [x, -125]], 1.5, '#C98947', 0.2, 3));
+  yield;
   // The ice cream itself: scooped, so it bulges unevenly.
   const lump = (p: Rim, k: number) => 3.4 * Math.sin(p.x * 0.03 + k * 1.7 + f.seed) + 1.8 * Math.sin(p.x * 0.083 + k * 2.6) + Math.sin(p.z * 0.07);
   const body = stack(boxRim(HW, BACK, FRONT, 26, xs(HW, 15), 4, 4), [
     { y: -101, out: -4 }, { y: -92, out: (p) => 1 + lump(p, 0) * 0.5 }, { y: (p) => -72 + lump(p, 1), out: (p) => 2 + lump(p, 2) * 0.6 }, { y: (p) => -50 + lump(p, 3), out: (p) => 1 + lump(p, 4) * 0.6 },
     { y: -26, out: 0 }, { y: -8, out: -4 },
   ], (i, _j, vi) => f.tones[Math.max(0, Math.min(4, i < 0 ? 0 : vi))]!);
+  yield;
   const on = relief(body);
   c.add('body', body);
+  yield;
   // Hard crust of ice, running down in icicles.
   const drips: V3[] = [];
   for (let x = -HW + 24; x < HW - 20; x += r(26, 46)) drips.push([x, r(8, 30), r(9, 14)]);
   c.add('body', sauce(boxRim(HW, BACK, FRONT, 26, xs(HW, 6), 4, 4), pour(12, drips), 7.5, (i, _j, vi) => (i >= 5 ? '#E2F6FF' : vi >= 4 ? '#FFFFFF' : vi >= 3 ? '#C9ECFC' : '#A6DDF7')));
+  yield;
   // Gloss: long streaks on the lid, short ones on the lip.
   for (const [x, z, w, d] of [[-190, 26, 52, 3.4], [-122, 26, 9, 3.4], [-40, -34, 84, 4.4], [66, -34, 10, 4.4], [120, 22, 66, 3.6], [206, 22, 9, 3.4], [-170, -66, 60, 4], [150, -72, 74, 4]] as const) c.add('flat', ball(12, 2), '#FFFFFF', [x, 0.3, z], [0, 0, 0], [w, 0.3, d]);
   // Cracks in the ice.
   for (const [x, z, s] of [[-86, 8, 1], [206, -20, -1]] as const) for (const pts of [[[0, 0], [16, 7], [22, 18], [40, 22]], [[16, 7], [30, 0], [44, 3]], [[0, 0], [-14, -8], [-30, -6]]] as const) c.add('flat', cord(pts.map(([dx, dz]): V3 => [x + dx * s, 0.4, z + dz]), 0.9, '#A5DBF5', { n: pts.length - 1, sides: 3 }));
   for (const [x, , w] of drips) if (w > 11) c.add('flat', ball(7, 4), '#FFFFFF', [x - 3, -10, FRONT + 6], [0, 0, 0], [2, 4.6, 1.6]);
+  yield;
   // Bits of fruit.
   for (let k = 0; k < 20; k++) {
     const x = r(-HW + 20, HW - 20);
@@ -84,13 +90,15 @@ function bar(c: Clay, f: Flavour): Relief {
     if (Math.abs(x) < 78 || (x > 110 && x < 215 && f === TARO)) continue;
     c.add(k % 3 ? 'flat' : 'soft', ball(7, 4), k % 2 ? f.chip : f.chipLight, [x, y, (on(x, y) ?? FRONT) - 0.4], [0, 0, r(-0.8, 0.8)], [r(4, 7), r(2.6, 4), 2]);
   }
+  yield;
   for (let x = -HW + 34; x < HW; x += r(60, 110)) icicle(c, x, -128, r(10, 34), r(14, 30), r(4, 6.4));
   return on;
 }
 
 /** The durian bar is freezing: chattering teeth and a scarf that is far too short. */
-function durian(c: Clay): void {
-  const on = bar(c, DURIAN);
+function* durian(c: Clay): Slow<void> {
+  const on = yield* bar(c, DURIAN);
+  yield;
   const z = crest(on, 0, -68, 22);
   for (const d of [-1, 1]) {
     c.add('flat', spot(on, d * 50, -78, 11, 7), '#FF9A86');
@@ -119,8 +127,9 @@ function scarf(c: Clay, x: number, color: string, stripe: string): void {
 }
 
 /** The taro bar sleeps through it all, with a shrimp it froze long ago. */
-function taro(c: Clay): void {
-  const on = bar(c, TARO);
+function* taro(c: Clay): Slow<void> {
+  const on = yield* bar(c, TARO);
+  yield;
   face(c, on, 0, -58, 28, 'zz', C.ink, '#FF9DCB');
   const z = crest(on, 14, -66, 8);
   c.add('trim', cord([[9, -64, z], [11, -78, z + 2], [11, -96, z + 1]], (u) => 5 * (1 - u) ** 0.7, '#CDEDFB', { n: 5, sides: 7 }));
@@ -309,16 +318,19 @@ function flan(c: Clay, awake: boolean): void {
 }
 
 /** All platforms in one model; `moves[i]` is how far platform i is from its place in PLATS. */
-export function buildPlats(): THREE.Group {
+export function* buildPlats(): Slow<THREE.Group> {
   const c = new Clay();
   const draw = [
-    () => durian(c), () => taro(c), () => cone(c), () => wafer(c, '#FFB7CC', '#F58FB0', true), () => wafer(c, '#BFE59A', '#93C96E', false),
+    () => cone(c), () => wafer(c, '#FFB7CC', '#F58FB0', true), () => wafer(c, '#BFE59A', '#93C96E', false),
     () => banana(c), () => melon(c), () => flan(c, true), () => flan(c, false),
   ];
-  PLATS.forEach((p, i) => {
+  for (const [i, p] of PLATS.entries()) {
     c.slot = i;
-    c.at([(p.x0 + p.x1) / 2, -p.y, 0], [0, 0, 0], 1, draw[i]!);
-  });
-  return c.build();
+    const place: V3 = [(p.x0 + p.x1) / 2, -p.y, 0];
+    if (i < 2) yield* c.slowly(place, (i ? taro : durian)(c));
+    else c.at(place, [0, 0, 0], 1, draw[i - 2]!);
+    yield;
+  }
+  return yield* c.build();
 }
 

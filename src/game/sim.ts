@@ -310,6 +310,21 @@ const sliding = (s: State): boolean => s.map < CAKE_MAPS && s.mapFrom < CAKE_MAP
 /** The arena whose ground is under our feet right now. */
 export const arena = (s: State): number => (sliding(s) || s.mapK >= 0.5 ? s.map : s.mapFrom);
 
+/**
+ * Where a ticket goes: anywhere but here. It is settled the moment the ticket falls out of its
+ * crate, so whoever draws the match can get that place ready before somebody picks it up.
+ */
+export function ticketTo(s: State, it: Item): number {
+  let k = Math.imul(it.id + 1, 0x9e3779b1);
+  k = Math.imul(k ^ (k >>> 15), 0x85ebca6b);
+  k = (k ^ (k >>> 13)) >>> 0;
+  const places = MAPS.length + (s.yard ? 1 : 0);
+  const here = arena(s);
+  let to = (here + 1 + (k % (places - 1))) % places;
+  while (to === here || to === s.map) to = (to + 1) % places; // a change may be under way already
+  return to;
+}
+
 function stepPlats(s: State, ev: Ev[]): void {
   const cake = sliding(s);
   if (s.mapK < 1) {
@@ -1635,10 +1650,10 @@ function pick(s: State, i: number, it: Item, ev: Ev[]): void {
       ev.push({ t: 'cut' });
       break;
     case TICKET: {
+      const to = ticketTo(s, it);
       // From wherever we really are, should a change still be under way.
       s.mapFrom = arena(s);
-      const places = MAPS.length + (s.yard ? 1 : 0);
-      s.map = (s.mapFrom + 1 + Math.floor(random(s) * (places - 1))) % places;
+      s.map = to;
       s.mapK = 0;
       ev.push({ t: 'map', to: s.map });
       break;

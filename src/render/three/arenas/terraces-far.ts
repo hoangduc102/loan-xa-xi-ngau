@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Art, bake, circle, ell, mix } from '../../stage/kit.ts';
 import { canvasTexture } from '../kit.ts';
 import { Batch } from '../scenery-batch.ts';
+import type { Slow } from '../slices.ts';
 import { Flat } from './terraces-flat.ts';
 
 const WIDE = 9500;
@@ -42,12 +43,14 @@ const MIST: readonly (readonly [number, number, number, number, number])[] = [
   [-2500, -40, -5200, 1500, 120], [-3400, -120, -5190, 1500, 110], [-300, -170, -5180, 1900, 130], [1000, -240, -5170, 1500, 110], [2700, -30, -5200, 1500, 120], [3700, -110, -5190, 1300, 110],
 ];
 
-export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; sun: THREE.Mesh } {
+export function* createFar(): Slow<{ still: THREE.Object3D[]; clouds: THREE.Mesh[]; sun: THREE.Mesh }> {
   const back = new Flat();
   SKY.forEach(([y, c], i) => {
     const edge = (at: number, n: number) => (x: number) => at + (n ? 60 * Math.sin(x / (560 + n * 80) + n * 1.9) + 18 * Math.sin(x / 240 + n) : 0);
     back.strip(-WIDE, WIDE, 70, -6600, edge(y, i), i < SKY.length - 1 ? edge(SKY[i + 1]![0], i + 1) : () => -2600, c);
   });
+
+  yield;
 
   const hills = new Flat();
   for (const { z, color, foot, line, base, peaks } of RANGES) {
@@ -65,12 +68,15 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
         [px + w * 0.16, y - h * 0.42, z + 3], [px + w * 0.04, y - h * 0.56, z + 3], [px + w * 0.02, y - h * 0.24, z + 3],
       ], mix(color, '#F4FBE8', 0.34));
     }
+    yield;
   }
   for (const [x, y, z, w, h] of MIST) {
     hills.capsule(x, y, z, w, h, '#F3FBF2');
     hills.capsule(x + w * 0.3, y - h * 0.72, z + 2, w * 0.7, h * 0.8, '#F3FBF2');
     hills.capsule(x - w * 0.24, y + h * 0.62, z + 2, w * 0.5, h * 0.66, '#F3FBF2');
   }
+
+  yield;
 
   // Clouds with a curl, two groups that drift against each other.
   const clouds = [
@@ -84,6 +90,8 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
     m.traverse((o) => { o.renderOrder = -900; });
     return m;
   });
+
+  yield;
 
   const art = bake(-100, -120, 200, 200, 512 / 200, (g) => {
     const a = new Art(g, '#DDA05E', 3);
@@ -102,6 +110,7 @@ export function createFar(): { still: THREE.Object3D[]; clouds: THREE.Mesh[]; su
       a.fill('#FFFFFF', () => ell(g, -18, -44, 5, 17, 0.55), 0.8);
     });
   });
+  yield;
   const tex = canvasTexture(512, 512, (g) => {
     g.fillStyle = 'rgba(255,229,154,0.012)'; // keeps filtered edges from turning black
     g.fillRect(0, 0, 512, 512);

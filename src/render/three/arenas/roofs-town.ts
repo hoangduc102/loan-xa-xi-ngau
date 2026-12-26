@@ -6,6 +6,7 @@ import { rng } from '../../stage/kit.ts';
 import type { House } from '../../stage/village.ts';
 import { garland, house } from '../scenery-props.ts';
 import { Flat, Pile, type Look, type Signs, type V3 } from './market-kit.ts';
+import type { Slow } from '../slices.ts';
 import { CRANE, STREET, cut, glowBelow, type Boards } from './roofs-houses.ts';
 
 const FLAT: Look = { ink: 0 };
@@ -96,7 +97,7 @@ const GABLE = ((): THREE.BufferGeometry => {
   return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
 })();
 
-function rows(p: Pile): void {
+function* rows(p: Pile): Slow<void> {
   const rnd = rng(19);
   for (const [z, top, w0, half, pale] of [[-3150, -120, 430, 5900, 0.62], [-2500, -240, 350, 5000, 0.54], [-1900, -330, 280, 4300, 0.46], [-1450, -390, 235, 3700, 0.38]] as const) {
     p.pale = pale;
@@ -124,6 +125,7 @@ function rows(p: Pile): void {
         p.box([cx + ((i + 0.5) / n - 0.5) * w * 0.84, up - w0 * (0.3 + r * 0.42), zz + d / 2], [w * 0.16, w0 * 0.22, 3], on ? '#FFE3A0' : '#B9B4E6', { ink: 0, glow: on ? 0.8 : 0 });
       }
       x += w;
+      yield;
     }
   }
 }
@@ -155,7 +157,7 @@ const ACROSS: readonly House[] = [
   H(30, 5, '#FFF0CF', '#E9A95B', 'tank', 'shutter', '#C9A6F0'), H(34, 4, '#FFC4D6', '#D97AA0', 'garden', 'round', '#79BFE6'),
 ];
 
-function street(p: Pile, signs: Signs, b: Boards): void {
+function* street(p: Pile, signs: Signs, b: Boards): Slow<void> {
   p.pale = 0.12;
   p.add(new THREE.PlaneGeometry(9000, 1500).rotateX(-Math.PI / 2).translate(0, STREET, -640), '#B98FC0', FLAT);
   for (const z of [-820, -330]) p.box([0, STREET + 4, z], [8600, 12, 44], '#D9A8C4', FLAT);
@@ -173,6 +175,7 @@ function street(p: Pile, signs: Signs, b: Boards): void {
     p.at([x + (h.w * k) / 2, STREET, ROW + (i % 2) * 26 - 90], [0, 0, 0], k, () => house(p, h));
     if (i % 2) signs.hang(b.far[(i >> 1) % 5]!, [x + (h.w * k) / 2, STREET + 235 + (i % 3) * 140, ROW + 104], 130, 52);
     x += h.w * k + 8;
+    yield;
   }
   // Stalls with their umbrellas.
   p.pale = 0.18;
@@ -191,15 +194,19 @@ function street(p: Pile, signs: Signs, b: Boards): void {
       p.ball([52, 62, 8], 14, '#FFE3CF', 0);
       p.at([52, 72, 8], [0, 0, 0], 1, () => p.add(new THREE.ConeGeometry(25, 17, 9), '#FBE6B4'));
     });
+    yield;
   }
 }
 
-function lanterns(p: Pile): void {
+function* lanterns(p: Pile): Slow<void> {
   p.pale = 0.1;
   for (const [a, b, drop] of [
     [[-1330, -160, -360], [-1010, -210, -900], 60], [[-1010, -210, -900], [-560, -190, -900], 70], [[-2250, -170, -820], [-1330, -160, -360], 90],
     [[1020, -200, -900], [1390, -150, -380], 60], [[1390, -150, -380], [2300, -180, -860], 90], [[620, -190, -900], [1020, -200, -900], 60],
-  ] as const) garland(p, a, b, drop, 'lantern', 100);
+  ] as const) {
+    garland(p, a, b, drop, 'lantern', 100);
+    yield;
+  }
 }
 
 /** Wires from pole to pole; nobody knows any more which of them still works. */
@@ -294,23 +301,29 @@ function scooter(): THREE.Mesh {
 }
 
 /** `manned`: the houses of the arena stand in front, so wires and crane may come close to them. */
-export function createTown(signs: Signs, b: Boards, manned: boolean): { root: THREE.Group; still: THREE.Object3D[]; update(t: number): void } {
+export function* createTown(signs: Signs, b: Boards, manned: boolean): Slow<{ root: THREE.Group; still: THREE.Object3D[]; update(t: number): void }> {
   const root = new THREE.Group();
   const far = new Pile();
   far.haze = HAZE;
-  rows(far);
+  yield* rows(far);
   lookout(far);
   kites(far);
+  yield;
   const near = new Pile();
   near.haze = HAZE;
   near.wash = (c, _x, y) => glowBelow(c, y, -330, STREET, 0.6);
-  street(near, signs, b);
+  yield* street(near, signs, b);
   near.wash = null;
-  lanterns(near);
+  yield* lanterns(near);
   crane(near, manned ? CRANE : { x: 330, y: 560, z: -520 });
+  yield;
   wires(near, manned ? -124 : -470);
+  yield;
   const haze = mist();
-  const still = [backdrop(), far.build(1.5, '#9F7DB4'), near.build(1.9, '#7F5F9C'), signs.build()];
+  const still: THREE.Object3D[] = [backdrop(), far.build(1.5, '#9F7DB4')];
+  yield;
+  still.push(near.build(1.9, '#7F5F9C'), signs.build());
+  yield;
   root.add(...still, haze);
 
   const N = 12;

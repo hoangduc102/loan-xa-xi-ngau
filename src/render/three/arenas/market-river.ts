@@ -10,6 +10,7 @@ import {
   basket, heap, hut, nipa, person, ripples, sampan, shelter, type Hut,
 } from './market-goods.ts';
 import { Flat, Pile, letters, wind, type Signs } from './market-kit.ts';
+import type { Slow } from '../slices.ts';
 
 export const WATER = -70;
 const FRONT = 150; // z of the cut
@@ -235,7 +236,7 @@ const HUTS: readonly (readonly [number, number, number, Hut])[] = [
   [-4550, -2380, 0.12, { w: 320, wall: '#D9EBB4', trim: '#83B566', roof: TILE, kind: 'gable' }],
 ];
 
-function bank(): THREE.Mesh {
+function* bank(): Slow<THREE.Mesh> {
   const p = new Pile();
   p.haze = HAZE;
   p.pale = 0.3;
@@ -249,16 +250,27 @@ function bank(): THREE.Mesh {
     const x = -5700 + i * 252 + rnd(-60, 60);
     const r = rnd(80, 130);
     p.dome([x, LAND - 14, BANK + rnd(-10, 40)], [r * 1.35, r, r * 0.7], ['#B9DCA6', '#CBE3A8', '#A9D5AE'][i % 3]!, 1);
+    if (i % 12 === 11) yield;
   }
-  for (const [x, z, turn, h] of HUTS) p.at([x, level(z), z], [0, turn, 0], 1, () => hut(p, h));
+  for (const [x, z, turn, h] of HUTS) {
+    p.at([x, level(z), z], [0, turn, 0], 1, () => hut(p, h));
+    yield;
+  }
   for (const [x, z, h, n] of [
     [-3050, -2400, 330, 7], [-1880, -2420, 330, 8], [-1120, -2200, 300, 7], [-900, -2480, 340, 7], [-60, -2520, 310, 7], [260, -2380, 330, 8], [1080, -2460, 330, 7], [1860, -2340, 330, 8],
     [2820, -2380, 340, 7], [3800, -2420, 350, 7], [-4050, -2420, 350, 7], [5000, -2420, 360, 7], [-5100, -2420, 360, 7],
-  ] as const) nipa(p, [x, level(z) - 8, z], h, x, n);
+  ] as const) {
+    nipa(p, [x, level(z) - 8, z], h, x, n);
+    yield;
+  }
   for (const [x, z, h, lean] of [
     [-2900, -2900, 620, -120], [-2380, -2860, 540, 90], [-1700, -2950, 600, -70], [-640, -2900, 560, 90], [480, -2950, 590, -90], [1190, -2860, 520, 80], [1700, -3000, 620, -70], [2650, -2900, 590, 110], [3600, -2900, 600, -80], [-3900, -2900, 620, 90], [4700, -2900, 620, -80], [-5000, -2900, 620, 80],
-  ] as const) p.at([x, LAND, z], [0, 0, 0], 1, () => coconut(p, h, lean, x));
+  ] as const) {
+    p.at([x, LAND, z], [0, 0, 0], 1, () => coconut(p, h, lean, x));
+    yield;
+  }
   monkeyBridge(p);
+  yield;
   return p.build(1.6, '#A08BA4');
 }
 
@@ -288,11 +300,11 @@ function monkeyBridge(p: Pile): void {
 // ---------------------------------------------------------------- traffic
 
 /** Other sellers on the water. Two groups drift against each other. */
-export function traffic(signs: Signs, soup: number): THREE.Group[] {
-  const make = (draw: (p: Pile) => void) => {
+export function* traffic(signs: Signs, soup: number): Slow<THREE.Group[]> {
+  const make = function* (draw: (p: Pile) => Slow<void>): Slow<THREE.Group> {
     const p = new Pile();
     p.haze = HAZE;
-    draw(p);
+    yield* draw(p);
     const g = new THREE.Group();
     g.add(p.build(2, '#8C6C8C'));
     return g;
@@ -301,7 +313,7 @@ export function traffic(signs: Signs, soup: number): THREE.Group[] {
     p.pale = pale;
     p.at([x, level(z), z], [0, turn, 0], s, draw);
   };
-  const near = make((p) => {
+  const near = yield* make(function* (p) {
     // Noodle soup, still steaming.
     set(p, SOUP[0], SOUP[1], 0.1, 1.5, 0.16, () => {
       ripples(p, [0, 0, 0], 106, 42);
@@ -315,19 +327,29 @@ export function traffic(signs: Signs, soup: number): THREE.Group[] {
       for (const x of [22, 66]) p.rod([x, 20, -16], [x, 78, -16], 1.6, 1.6, '#B98A62', 5, { ink: 0.6 });
       for (let i = 0; i < 4; i++) p.box([26 + i * 12, 78, -8], [12.2, 3, 26], i % 2 ? '#FFF6E4' : '#F28C8C', {}, [0.3, 0, 0]);
     });
+    yield;
     set(p, 395, -560, -0.16, 1.45, 0.24, () => flowerBoat(p));
+    yield;
     set(p, -1010, -760, 0.24, 1.6, 0.3, () => marketBoat(p, ['#79B7C6', '#FFF0D0', '#F2B36B'], ['#8CCB7E', '#B4DC8A', '#6FB56A'], '#8FBF7C'));
+    yield;
     set(p, 1080, -900, -0.2, 1.7, 0.32, () => marketBoat(p, ['#D98B6A', '#FFF0D0', '#8FCBC0'], ['#FFB057', '#FFC66E', '#FF9A5A'], '#F29BA8'));
+    yield;
   });
   signs.hang(soup, [SOUP[0] + 70, level(SOUP[1]) + 78, SOUP[1] - 4], 88, 30, [0, 0.1, 0]);
   near.add(signs.build());
-  const far = make((p) => {
+  const far = yield* make(function* (p) {
     set(p, -130, -1240, 0.1, 1.6, 0.38, () => marketBoat(p, ['#C78BB4', '#FFF0D0', '#FFD27A'], ['#F27F98', '#FF9DBB', '#E86F8E'], '#7FB0DA'));
+    yield;
     set(p, -1500, -1500, 0.2, 1.7, 0.42, () => flowerBoat(p));
+    yield;
     set(p, 690, -1560, -0.1, 1.6, 0.42, () => marketBoat(p, ['#6FA8C9', '#FFF0D0', '#F28C8C'], ['#FFD977', '#F6C64F'], '#F2B36B'));
+    yield;
     set(p, 2100, -1300, -0.2, 1.7, 0.4, () => marketBoat(p, ['#D9705F', '#FFF0D0', '#8FCBC0'], ['#8CCB7E', '#B4DC8A'], '#C9A6F0'));
+    yield;
     set(p, -2300, -1250, 0.2, 1.7, 0.4, () => marketBoat(p, ['#8DB86F', '#FFF0D0', '#F2B36B'], ['#FFB057', '#FFC66E'], '#F28C8C'));
+    yield;
     set(p, -780, -1950, 0.1, 1.5, 0.48, () => flowerBoat(p));
+    yield;
   });
   return [near, far];
 }
@@ -366,7 +388,7 @@ function marketBoat(p: Pile, paint: readonly [string, string, string], wares: re
 // ---------------------------------------------------------------- under water, in the air
 
 /** Fish that swim one way for ever; two copies of the shoal take turns. */
-function shoal(way: 1 | -1, seed: number): THREE.Mesh {
+function* shoal(way: 1 | -1, seed: number): Slow<THREE.Mesh> {
   const p = new Pile();
   p.haze = '#79BDB8';
   p.pale = 0.42;
@@ -384,12 +406,13 @@ function shoal(way: 1 | -1, seed: number): THREE.Mesh {
       p.ball([22, 4, 8], [3, 3.6, 1.4], '#5B6B88', 0, { ink: 0 });
       if (i % 4 === 1) for (const d of [-1, 1]) p.tube([[32, -5, 6], [42, -8 + d * 4, 6], [50, -14 + d * 7, 6]], 0.9, '#8F86BE', 4, 3, { ink: 0 }); // catfish
     });
+    yield;
   }
   return p.build(1.7, '#4E8E97', false);
 }
 const LAP = 5000;
 
-function weeds(): THREE.Mesh {
+function* weeds(): Slow<THREE.Mesh> {
   const p = new Pile();
   p.haze = '#62A6AC';
   p.pale = 0.45;
@@ -400,6 +423,7 @@ function weeds(): THREE.Mesh {
       const h = rnd(130, 260);
       p.at([x + k * 34, -770, FRONT + 6], [0, 0, rnd(-0.12, 0.12)], [1, 1, 0.2], () => p.tube([[0, 0, 0], [16, h * 0.35, 0], [-14, h * 0.7, 0], [6, h, 0]], 13 - k * 2, k % 2 ? '#7CC48E' : '#5FAE8E', 7, 5, { ink: 0, sway: (_x, y) => y * 0.05 }));
     }
+    if (i % 4 === 3) yield;
   }
   return p.build(1, undefined, false);
 }
@@ -419,10 +443,12 @@ function egrets(): THREE.Mesh {
 
 // ---------------------------------------------------------------- all of it
 
-export function createRiver(signs: Signs): { root: THREE.Group; still: THREE.Object3D[]; update(t: number): void } {
+export function* createRiver(signs: Signs): Slow<{ root: THREE.Group; still: THREE.Object3D[]; update(t: number): void }> {
   const root = new THREE.Group();
   const { mesh: water, tex } = surface();
+  yield;
   const { near: rays, mist } = veils();
+  yield;
   const soup = signs.cell(176, 60, (g) => {
     g.fillStyle = '#FFF3CF';
     g.fillRect(0, 0, 176, 60);
@@ -431,10 +457,16 @@ export function createRiver(signs: Signs): { root: THREE.Group; still: THREE.Obj
     g.strokeRect(4, 4, 168, 52);
     letters(g, 'HỦ TIẾU', 88, 33, 40, 146, '#C2495C');
   });
-  const [near, far] = traffic(signs, soup) as [THREE.Group, THREE.Group];
-  const shoals = [shoal(1, 3), shoal(-1, 9)] as const;
+  const [near, far] = (yield* traffic(signs, soup)) as [THREE.Group, THREE.Group];
+  const shoals = [yield* shoal(1, 3), yield* shoal(-1, 9)] as const;
   const birds = egrets();
-  const still = [backdrop(), cut(), bank(), weeds(), rays];
+  yield;
+  const still: THREE.Object3D[] = [];
+  for (const make of [backdrop, cut]) {
+    still.push(make());
+    yield;
+  }
+  still.push(yield* bank(), yield* weeds(), rays);
   root.add(...still, water, mist, near, far, ...shoals, birds);
 
   // Steam: white puffs that rise from the pot, swell and are gone.

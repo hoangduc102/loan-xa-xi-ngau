@@ -4,25 +4,29 @@
 import * as THREE from 'three';
 import { PLATS } from '../../game/data.ts';
 import { freeze, type Piece } from './kit.ts';
-import { Clay, moves } from './platforms-geo.ts';
+import { Clay, moves, type V3 } from './platforms-geo.ts';
+import type { Slow } from './slices.ts';
 import { ANT_FROM, ANT_TO, ANT_Z, HALVES, ant, antY, slab } from './platforms-slab.ts';
 import { boat, cloudLeft, cloudRight, iceBar, jelly, pia, propeller, snore, wafers } from './platforms-sweets.ts';
 
-const MODELS = [slab, cloudLeft, cloudRight, wafers, iceBar, pia, jelly, boat]; // same order as PLATS
+const MODELS = [cloudLeft, cloudRight, wafers, iceBar, pia, jelly, boat]; // same order as PLATS, after the slab
 const BOAT = 7;
 const ANTS = 3;
 const AWAY = 1e5; // parts that are not shown wait up here
 const ONE = new THREE.Vector3(1, 1, 1);
 
-export function createPlatforms(): Piece {
+export function* createPlatforms(): Slow<Piece> {
   const root = new THREE.Group();
 
   const cakes = new Clay();
-  PLATS.forEach((p, i) => {
+  for (const [i, p] of PLATS.entries()) {
     cakes.slot = i;
-    cakes.at([(p.x0 + p.x1) / 2, -p.y, 0], [0, 0, 0], 1, () => MODELS[i]!(cakes));
-  });
-  const model = cakes.build();
+    const place: V3 = [(p.x0 + p.x1) / 2, -p.y, 0];
+    if (i) cakes.at(place, [0, 0, 0], 1, () => MODELS[i - 1]!(cakes));
+    else yield* cakes.slowly(place, slab(cakes));
+    yield;
+  }
+  const model = yield* cakes.build();
   freeze(model);
   root.add(model);
 
@@ -34,9 +38,11 @@ export function createPlatforms(): Piece {
     root.add(p.root);
     return p;
   };
+  yield;
   const bubble = pool(snore, 1);
   const screw = pool(propeller, 1);
   const ants = pool(ant, ANTS);
+  yield;
 
   const m = new THREE.Matrix4();
   const at = new THREE.Vector3();

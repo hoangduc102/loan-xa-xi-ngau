@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from '../contracts.ts';
 import { paint } from './kit.ts';
+import { finish, Floats, type Slow } from './slices.ts';
 
 export type V3 = readonly [number, number, number];
 export type P2 = readonly [number, number];
@@ -364,49 +365,71 @@ const EYES = [[-1300, -260], [1300, -260], [-1300, 930], [1300, 930]] as const;
 const EYE_Z = 1500;
 
 /**
- * Joins parts into one geometry, as clay or as ink hull. The clay never needs triangles that
+ * Joins parts into two geometries, the clay and its ink hull. The clay never needs triangles that
  * always look away from the eye and the hull never those that always face it, which saves
  * about half when `still` says that the model does not turn.
  */
-function join(parts: readonly Part[], hull: boolean, still: boolean): Geo {
-  const list = hull ? parts.filter((p) => PEN[p.bin]) : parts;
-  const max = list.reduce((n, p) => n + p.geo.getAttribute('position').count, 0);
-  const names = { position: 3, normal: 3, color: 3, slot: 1, ...(hull ? { pen: 1 } : {}) };
-  const out = Object.fromEntries(Object.entries(names).map(([k, size]) => [k, new Float32Array(max * size)]));
-  const [a, b, c, e] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  let n = 0;
-  for (const { geo, bin, slot } of list) {
-    const p = geo.getAttribute('position');
+function* join(parts: readonly Part[], still: boolean): Slow<[clay: Geo, hull: Geo]> {
+  const sheets = [false, true].map(() => ({ position: new Floats(), normal: new Floats(), color: new Floats(), slot: new Floats(), pen: new Floats() }));
+  const [clay, hull] = sheets as [typeof sheets[0], typeof sheets[0]];
+  let since = 0;
+  for (const { geo, bin, slot } of parts) {
+    const p = geo.getAttribute('position').array;
+    const n = geo.getAttribute('normal').array;
+    const c = geo.getAttribute('color').array;
+    const pen = PEN[bin];
     const ink = rgb(bin === 'soft' ? '#8A6A78' : C.ink);
-    for (let i = 0; i < p.count; i += 3) {
-      a.fromBufferAttribute(p, i);
-      b.fromBufferAttribute(p, i + 1).sub(a);
-      c.fromBufferAttribute(p, i + 2).sub(a);
-      b.cross(c);
-      if (b.lengthSq() < 1e-8) continue;
+    for (const o of sheets) for (const [k, list] of Object.entries(o)) list.room(k === 'slot' || k === 'pen' ? p.length / 3 : p.length);
+    for (let i = 0; i < p.length; i += 9) {
+      const ax = p[i]!, ay = p[i + 1]!, az = p[i + 2]!;
+      const ux = p[i + 3]! - ax, uy = p[i + 4]! - ay, uz = p[i + 5]! - az;
+      const vx = p[i + 6]! - ax, vy = p[i + 7]! - ay, vz = p[i + 8]! - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const size = nx * nx + ny * ny + nz * nz;
+      if (size < 1e-8) continue;
+      let lo = 1;
+      let hi = -1;
       if (still) {
-        b.normalize();
-        let lo = 1;
-        let hi = -1;
-        for (const [x, y] of EYES) {
-          const d = b.dot(e.set(x, y, EYE_Z - a.z).normalize());
-          lo = Math.min(lo, d);
-          hi = Math.max(hi, d);
+        const deep = EYE_Z - az;
+        const l = Math.sqrt(size);
+        for (let e = 0; e < 4; e++) {
+          const x = EYES[e]![0], y = EYES[e]![1];
+          const d = (nx * x + ny * y + nz * deep) / (l * Math.sqrt(x * x + y * y + deep * deep));
+          if (d < lo) lo = d;
+          if (d > hi) hi = d;
         }
-        if (hull ? lo > 0.06 : hi < -0.02) continue;
       }
-      for (const k of ['position', 'normal', 'color']) {
-        if (hull && k === 'color') for (let q = 0; q < 3; q++) ink.toArray(out[k]!, (n + q) * 3);
-        else out[k]!.set((geo.getAttribute(k).array as Float32Array).subarray(i * 3, i * 3 + 9), n * 3);
+      if (!still || hi >= -0.02) {
+        for (let q = i; q < i + 9; q += 3) {
+          clay.position.add3(p[q]!, p[q + 1]!, p[q + 2]!);
+          clay.normal.add3(n[q]!, n[q + 1]!, n[q + 2]!);
+          clay.color.add3(c[q]!, c[q + 1]!, c[q + 2]!);
+        }
+        clay.slot.add3(slot, slot, slot);
       }
-      out.slot!.fill(slot, n, n + 3);
-      out.pen?.fill(PEN[bin], n, n + 3);
-      n += 3;
+      if (pen && (!still || lo <= 0.06)) {
+        for (let q = i; q < i + 9; q += 3) {
+          hull.position.add3(p[q]!, p[q + 1]!, p[q + 2]!);
+          hull.normal.add3(n[q]!, n[q + 1]!, n[q + 2]!);
+          hull.color.add3(ink.r, ink.g, ink.b);
+        }
+        hull.slot.add3(slot, slot, slot);
+        hull.pen.add3(pen, pen, pen);
+      }
+    }
+    since += p.length;
+    if (since > 20_000) {
+      since = 0;
+      yield;
     }
   }
-  const g = new THREE.BufferGeometry();
-  for (const [k, size] of Object.entries(names)) g.setAttribute(k, new THREE.BufferAttribute(out[k]!.slice(0, n * size), size));
-  return g;
+  return sheets.map((o, k) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color'] as const) g.setAttribute(name, new THREE.BufferAttribute(o[name].done(), 3));
+    g.setAttribute('slot', new THREE.BufferAttribute(o.slot.done(), 1));
+    if (k) g.setAttribute('pen', new THREE.BufferAttribute(o.pen.done(), 1));
+    return g;
+  }) as [Geo, Geo];
 }
 
 /** Up to `n` moving copies of a model, drawn in one go. */
@@ -437,10 +460,19 @@ export class Clay {
     this.frame = was;
   }
 
+  /** Like `at`, for a big model that is made in slices. Nothing else may be added meanwhile. */
+  *slowly(at: V3, work: Slow<void>): Slow<void> {
+    const was = this.frame;
+    this.frame = was.clone().multiply(place(at, [0, 0, 0], 1));
+    yield* work;
+    this.frame = was;
+  }
+
   /** One model whose slots follow `moves`. */
-  build(): THREE.Group {
+  *build(): Slow<THREE.Group> {
     const root = new THREE.Group();
-    root.add(new THREE.Mesh(join(this.parts, false, true), clayMoving), new THREE.Mesh(join(this.parts, true, true), clayMovingInk));
+    const [body, hull] = yield* join(this.parts, true);
+    root.add(new THREE.Mesh(body, clayMoving), new THREE.Mesh(hull, clayMovingInk));
     for (const m of root.children) m.frustumCulled = false;
     root.children[1]!.renderOrder = -1;
     return root;
@@ -449,11 +481,10 @@ export class Clay {
   /** One model on its own that is moved as a whole: for ground that comes and goes. */
   one(): THREE.Group {
     const root = new THREE.Group();
-    for (const hull of [false, true]) {
-      const geo = join(this.parts, hull, true);
+    finish(join(this.parts, true)).forEach((geo, k) => {
       geo.deleteAttribute('slot');
-      root.add(new THREE.Mesh(geo, hull ? clayInk : clay));
-    }
+      root.add(new THREE.Mesh(geo, k ? clayInk : clay));
+    });
     return root;
   }
 
@@ -461,8 +492,8 @@ export class Clay {
     const root = new THREE.Group();
     const mats = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16);
     mats.setUsage(THREE.DynamicDrawUsage);
-    const list = [false, true].map((hull) => {
-      const mesh = new THREE.InstancedMesh(join(this.parts, hull, false), hull ? clayInk : clay, n);
+    const list = finish(join(this.parts, false)).map((geo, hull) => {
+      const mesh = new THREE.InstancedMesh(geo, hull ? clayInk : clay, n);
       mesh.instanceMatrix = mats;
       mesh.frustumCulled = false;
       if (hull) mesh.renderOrder = -1;

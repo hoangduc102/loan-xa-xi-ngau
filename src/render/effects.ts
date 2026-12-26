@@ -6,7 +6,7 @@ import { BOMB_RADIUS, DURIAN_RADIUS, ITEM_NAMES } from '../game/data.ts';
 import { scaleOf } from '../game/sim.ts';
 import { DURIAN, ATTACK, FREE, OUT, OVER, STUN, type Ev, type State } from '../game/types.ts';
 import { C, INK_W, STICKER_W, type DrawBuffs, type Effects } from './contracts.ts';
-import { bakeAll, dots, fine, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
+import { bakeAll, dots, fine, inTurns, line, oval, put, sprite, type Paint, type Sprite } from './props.ts';
 
 type G = CanvasRenderingContext2D;
 type Art = () => Sprite;
@@ -476,7 +476,7 @@ function loadFont(): void {
   document.fonts.load(`40px "Coiny"`, ALL_TEXT).then((faces) => {
     if (!faces.length || fontReady) return;
     fontReady = true;
-    for (let i = 0; i < TEXTS.length; i++) wordArt[i] = bakeWord(i);
+    void inTurns(TEXTS.map((_, i) => () => (wordArt[i] = bakeWord(i))));
   }, () => {});
 }
 

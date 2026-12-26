@@ -13,7 +13,7 @@ import { createEffects, drawBuffs } from './render/effects.ts';
 import { drawFighter } from './render/fighter.ts';
 import { createDuoFx } from './render/duo-fx.ts';
 import { createHouseDie } from './render/house-die.ts';
-import { createItemFx } from './render/item-fx.ts';
+import { createItemFx, slides } from './render/item-fx.ts';
 import { drawNewItem, warmItems } from './render/items-new.ts';
 import { drawCrate, drawItem, drawShot } from './render/props.ts';
 import { createShotFxA } from './render/shots/a.ts';
@@ -34,7 +34,7 @@ const HAND_W_TALL = 1240; // the same for a phone held upright
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const g = canvas.getContext('2d')!;
-const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
+let worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!;
 // One of the two, once buildStage() has run; until then there is only the pink of the table behind the menu.
 let world: World | null = null;
 let stage: Stage | null = null;
@@ -61,11 +61,10 @@ export function showMatch(p: Play): void {
 }
 
 /**
- * Builds the scenery. That takes a moment, a long one on a phone, so the menu is on screen first.
- * Afterwards the sprites of skills and items are baked, and the other arenas built, while the
- * player is still choosing (`idle`).
+ * Gets the scenery going once the menu is on screen; `build` then makes it a little at a time.
+ * The sprites of skills and items are baked while the player is still choosing.
  */
-export async function buildStage(idle: () => boolean): Promise<void> {
+export async function buildStage(): Promise<void> {
   // ?2d forces the flat stage, which is also the fallback where WebGL is missing or too slow.
   if (!new URLSearchParams(location.search).has('2d')) {
     try {
@@ -81,7 +80,50 @@ export async function buildStage(idle: () => boolean): Promise<void> {
   resize();
   setTimeout(warmItems, 300);
   setTimeout(warmSkills, 600);
-  setTimeout(() => void world?.prepare(idle, () => { stale = true; }), 1200);
+  setTimeout(() => world?.load(), 1200); // small files, and a ticket may ask for any arena soon
+}
+
+let rhythm = TICK; // time between two pictures lately
+let building = false; // the last picture had to share its time with that
+let lostFor = 0; // how long the graphics card has been gone while somebody was looking
+
+/** While a ticket is being shown nothing else can be seen. */
+const covered = (): boolean => state.mapK > 0.34 && state.mapK < 0.65 && !slides(state);
+
+/**
+ * Carries on with the scenery, for a share of the time between two pictures: most of it while
+ * nobody can see anything else, little of it in the middle of a fight. `busy`: a match is on screen.
+ */
+export function build(dt: number, busy: boolean): void {
+  if (!world) return;
+  if (world.lost) return rescue(dt);
+  lostFor = 0;
+  rhythm += (clamp(dt, 4, 34) - rhythm) * 0.1;
+  const due = !busy ? 0.75 : state.phase === READY ? 0.6 : covered() ? 0.85 : world.ready(state) ? 0.3 : 0.5;
+  const done = world.build(state, Math.min(busy ? 14 : 20, rhythm * due), !busy);
+  building = done !== 'nothing';
+  if (done === 'wiped') stale = true;
+}
+
+/**
+ * Phones take the graphics memory away from pages in the background and usually give it back in
+ * a moment. If not, the world moves to a canvas of its own, or else to the flat stage.
+ */
+function rescue(dt: number): void {
+  lostFor += Math.min(dt, 100);
+  if (lostFor < 1500) return;
+  lostFor = -2500; // before trying once more
+  const fresh = worldCanvas.cloneNode() as HTMLCanvasElement;
+  worldCanvas.replaceWith(fresh);
+  worldCanvas = fresh;
+  if (!world!.revive(fresh)) flatten();
+  resize();
+}
+
+function flatten(): void {
+  world = null;
+  worldCanvas.remove();
+  stage = createStage();
 }
 
 /** Feeds what happened and moves the effects and the camera on. `ticks` may be fractional. */
@@ -187,20 +229,26 @@ export function draw(t: number, far = true): void {
   view.x = cam.x + effects.shakeX * still;
   view.y = cam.y + effects.shakeY * still;
   view.zoom = cam.zoom * scale;
+  // Behind a menu the arena comes in one piece; a match starts on plain blocks if it has to.
+  const there = !!world && !world.lost && (!guide?.high || world.ready(state));
+  const plain = !!world?.lost;
   if (world) {
-    if (far) world.render(view, state, t);
+    worldCanvas.style.opacity = there ? '1' : '0';
     g.clearRect(0, 0, w, h);
+    if (there && far && !covered()) world.render(view, state, t);
+    if (!there && guide?.high) return;
   } else if (stage) stage.back(g, view, t, state);
   else return g.clearRect(0, 0, w, h);
 
   const z = view.zoom;
   g.setTransform(z, 0, 0, z, w / 2 - view.x * z, h / 2 - view.y * z);
   stage?.platforms(g, t, state);
+  if (plain) drawGround();
   drawTraps(g, state, t);
   for (const f of state.fighters) drawShadow(f);
   effects.under(g);
   for (const l of layers) l.under(g, state, t);
-  if (!world) for (const c of state.crates) drawCrate(g, c, t);
+  if (!world || plain) for (const c of state.crates) drawCrate(g, c, t);
   for (const it of state.items) (it.kind <= DURIAN ? drawItem : drawNewItem)(g, it, t);
 
   drawShots(true, t);
@@ -228,6 +276,19 @@ function drawShots(behind: boolean, t: number): void {
     drawShot(g, o, t);
     drawSkillShot(g, o, t, state);
     drawNewShot(g, o, t, state);
+  }
+}
+
+/** Something to stand on while the graphics card is away. */
+function drawGround(): void {
+  g.lineWidth = 6;
+  g.strokeStyle = C.ink;
+  for (const p of state.plats) {
+    g.beginPath();
+    g.roundRect(p.x0, p.y, p.x1 - p.x0, p.h || 26, 12);
+    g.fillStyle = p.h ? '#C9A6F0' : '#FFDD6B';
+    g.fill();
+    g.stroke();
   }
 }
 
@@ -407,16 +468,13 @@ let slowFor = -4000; // loading is always bumpy: do not judge the first seconds
 export function adapt(dt: number): void {
   pace += (Math.min(dt, 50) - pace) * 0.05;
   // Without focus the browser may throttle us, which says nothing about the machine.
-  if (document.hidden || !document.hasFocus()) return;
+  if (document.hidden || !document.hasFocus() || building) return;
   slowFor = slowFor < 0 || pace > 20.5 ? slowFor + dt : 0;
   if (slowFor < 3000) return;
   slowFor = -2000; // let the new setting settle before judging it
   if (rung < QUALITY.length - 1) rung++;
-  else if (world) {
-    world = null;
-    worldCanvas.remove();
-    stage = createStage();
-  } else return;
+  else if (world) flatten();
+  else return;
   resize();
 }
 
@@ -424,5 +482,6 @@ export function adapt(dt: number): void {
 export const inspect = {
   get pace() { return pace; },
   get rung() { return rung; },
+  get ready() { return !!world?.ready(state); },
   forceRung(n: number) { rung = n; resize(); },
 };

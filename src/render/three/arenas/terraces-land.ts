@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { rng } from '../../stage/kit.ts';
 import { canvasTexture, toonVertex } from '../kit.ts';
+import { Floats, type Slow } from '../slices.ts';
 
 export const FLOOR = -760; // valley floor; a lost fighter disappears before reaching it
 const NEAR_D = 880; // distance from the eye to the first and the last row
@@ -63,14 +64,14 @@ const WATER = new THREE.Color('#A9DFEA');
 const WALLS: readonly string[] = ['#E9CFA0', '#DDB588', '#D8AE80', '#D6B07E', '#C9B873', '#B5C26A', '#A2C766', '#95C763'];
 const LIP = ['#7CC470', '#8CCB6C'];
 
-export function createLand(): THREE.Group {
+export function* createLand(): Slow<THREE.Group> {
   const root = new THREE.Group();
-  const top: number[] = [];
-  const topCol: number[] = [];
-  const topUv: number[] = [];
-  const wall: number[] = [];
-  const wallCol: number[] = [];
-  const wallNor: number[] = [];
+  const top = new Floats();
+  const topCol = new Floats();
+  const topUv = new Floats();
+  const wall = new Floats();
+  const wallCol = new Floats();
+  const wallNor = new Floats();
 
   // Height at every corner of a grid that widens with the distance.
   const N = COLS + 1;
@@ -85,6 +86,7 @@ export function createLand(): THREE.Group {
       pz[o] = EYE_Z - d;
       ph[o] = steps(px[o]!, pz[o]!);
     }
+    if (j % 9 === 8) yield;
   }
   // Which way is downhill at every corner, so that the light on the walls runs smoothly.
   const gx = new Float32Array(ph.length);
@@ -107,22 +109,31 @@ export function createLand(): THREE.Group {
   const line = new THREE.Color('#9A8FB4');
   const c = new THREE.Color();
   const topPoint = (x: number, z: number, k: number) => {
-    top.push(x, levelY(k), z);
+    top.room(3);
+    topCol.room(3);
+    topUv.room(2);
+    top.add3(x, levelY(k), z);
     if (k < 0) c.copy(WATER);
     else {
       const [a, b] = tones[(k * 4 + 2) % tones.length]!;
       c.copy(a).lerp(b, 0.5 + 0.5 * Math.sin(x / 520 + k * 2.1 + z / 900));
     }
-    topCol.push(c.r, c.g, c.b);
-    if (k < 0) topUv.push(0, 0); // no rice in the river
-    else topUv.push(x / 420, z / 420);
+    topCol.add3(c.r, c.g, c.b);
+    if (k < 0) topUv.add2(0, 0); // no rice in the river
+    else topUv.add2(x / 420, z / 420);
   };
   /** One upright piece of wall between two heights. */
   const band = (ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, tone: THREE.Color) => {
-    wall.push(ax, y0, az, bx, y0, bz, ax, y1, az, ax, y1, az, bx, y0, bz, bx, y1, bz);
+    for (const list of [wall, wallCol, wallNor]) list.room(18);
+    wall.add3(ax, y0, az);
+    wall.add3(bx, y0, bz);
+    wall.add3(ax, y1, az);
+    wall.add3(ax, y1, az);
+    wall.add3(bx, y0, bz);
+    wall.add3(bx, y1, bz);
     for (let q = 0; q < 6; q++) {
-      wallCol.push(tone.r, tone.g, tone.b);
-      wallNor.push(nx, 0.12, nz);
+      wallCol.add3(tone.r, tone.g, tone.b);
+      wallNor.add3(nx, 0.12, nz);
     }
   };
 
@@ -201,6 +212,7 @@ export function createLand(): THREE.Group {
       const [b, d, e] = [a + 1, a + N, a + N + 1];
       if ((i + j) % 2) { triangle(a, b, e); triangle(a, e, d); } else { triangle(a, b, d); triangle(b, e, d); }
     }
+    if (j % 4 === 3) yield;
   }
 
   // Rows of seedlings, printed on every field.
@@ -228,19 +240,20 @@ export function createLand(): THREE.Group {
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
 
-  const mesh = (pos: number[], col: number[], nor: number[] | null, uv: number[] | null) => {
+  yield;
+  const mesh = (pos: Floats, col: Floats, nor: Floats | null, uv: Floats | null) => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pos.done(), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col.done(), 3));
+    if (nor) g.setAttribute('normal', new THREE.BufferAttribute(nor.done(), 3));
     else {
-      const up = new Float32Array(pos.length);
+      const up = new Float32Array(pos.n);
       for (let i = 1; i < up.length; i += 3) up[i] = 1;
       g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
     }
     const mat = toonVertex.clone();
     if (uv) {
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv.done(), 2));
       mat.map = map;
     }
     const m = new THREE.Mesh(g, mat);

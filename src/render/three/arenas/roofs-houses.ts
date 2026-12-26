@@ -7,6 +7,7 @@ import type { State } from '../../../game/types.ts';
 import { C } from '../../contracts.ts';
 import { rng } from '../../stage/kit.ts';
 import { Pile, letters, type Look, type Signs, type V3 } from './market-kit.ts';
+import type { Slow } from '../slices.ts';
 
 const GROUND = MAPS[4]!.ground!;
 export const STREET = -900;
@@ -207,14 +208,17 @@ function loaf(p: Pile, at: V3, s: number, coat: string, patch: string): void {
   });
 }
 
-function houses(p: Pile, signs: Signs, b: Boards): void {
+function* houses(p: Pile, signs: Signs, b: Boards): Slow<void> {
   const [g0, g1, g2, g3, g4] = GROUND as [typeof GROUND[0], typeof GROUND[0], typeof GROUND[0], typeof GROUND[0], typeof GROUND[0]];
 
   // 0: two shops under one terrace of terracotta tiles.
   let y = -g0.y;
   house(p, g0.x0 + 86, 170, y, { wall: '#9ADCC6', trim: '#FFF6E4', wood: '#4FA08E', win: ['wide', 'door', 'arch', 'arch', 'arch'], bays: 1, rail: '#5A6FA8' }, 1);
+  yield;
   house(p, g0.x1 - 85, 168, y, { wall: '#FFC396', trim: '#FFF6E4', wood: '#C96F5E', win: ['arch', 'shutter', 'door', 'arch', 'arch'], bays: 2, rail: '#8A5A78' }, 2);
+  yield;
   slab(p, g0.x0, g0.x1, y, '#F2A07C', '#D9785F');
+  yield;
   for (let x = g0.x0 + 34; x < g0.x1 - 4; x += 34) line(p, x, y, 0, 1.6, F * 2, '#D9826A');
   for (let z = -51; z < F; z += 25.6) line(p, (g0.x0 + g0.x1) / 2, y, z, 336, 1.6, '#D9826A');
   signs.hang(b.bread, [g0.x1 - 85, y - 184, F + 9], 150, 36);
@@ -224,23 +228,30 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
   pot(p, [-556, y, -48], 1, '#6FBF76', '#FFA53F', 3);
   pot(p, [-600, y, -52], 0.8, '#8ACB7E', '#FF8FB3', 4);
   cooler(p, g0.x1 - 85, y - 316);
+  yield;
 
   // 1: old yellow villa with green shutters under round roof tiles.
   y = -g1.y;
   house(p, (g1.x0 + g1.x1) / 2, 306, y, { wall: '#FFD67E', trim: '#FFF6E4', wood: '#5FA97C', win: ['shutter', 'door', 'arch', 'arch', 'arch'], bays: 3, rail: '#5A7F78' }, 4);
+  yield;
   slab(p, g1.x0, g1.x1, y, '#EE8A70', '#C9604F');
+  yield;
   for (let x = g1.x0 + 15.5; x < g1.x1; x += 15.5) line(p, x, y, -2, 2, F * 2, '#CF6B58');
   for (let x = g1.x0 + 7.75; x < g1.x1; x += 15.5) p.at([x, y - 8.4, F + 3], [Math.PI / 2, 0, 0], 1, () => p.add(new THREE.CylinderGeometry(7.6, 7.6, 7, 9), '#F6A183', THIN));
   signs.hang(b.pho, [g1.x0 + 26, y - 216, F + 32], 165, 42, [0, 0, Math.PI / 2]);
   p.box([g1.x0 + 26, y - 216, F + 27], [48, 171, 8], '#FFE59C');
   loaf(p, [-384, y, -44], 1, '#FFF3E0', '#FFB56B');
   aerial(p, -140, y, -56, 104);
+  yield;
 
   // 2: karaoke bar and barber, decked with planks.
   y = -g2.y;
   house(p, g2.x0 + 78, 154, y, { wall: '#C6B0F0', trim: '#FFF6E4', wood: '#7D6BC0', win: ['wide', 'wide', 'arch', 'arch', 'arch'], bays: 1, rail: '#7D6BC0' }, 7);
+  yield;
   house(p, g2.x1 - 78, 154, y, { wall: '#9FCFF0', trim: '#FFF6E4', wood: '#4F8FC0', win: ['door', 'shutter', 'arch', 'arch', 'arch'], bays: 1, rail: '#4F6FA8' }, 5);
+  yield;
   slab(p, g2.x0, g2.x1, y, '#F6D9A4', '#C98F5E');
+  yield;
   for (let z = -57; z < F; z += 16) line(p, (g2.x0 + g2.x1) / 2, y, z, 304, 1.6, '#DDB27A');
   signs.hang(b.karaoke, [g2.x0 + 78, y - 170, F + 9], 148, 34);
   p.box([g2.x0 + 78, y - 170, F + 5], [154, 40, 6], '#7CF0E4', { glow: 0.8 });
@@ -255,12 +266,16 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
   // 3: tall and narrow with portholes, tin on top.
   y = -g3.y;
   house(p, (g3.x0 + g3.x1) / 2, 216, y, { wall: '#FFB4C4', trim: '#FFF6E4', wood: '#C9608A', win: ['round', 'round', 'door', 'arch', 'arch'], bays: 2, rail: '#C9608A' }, 3);
+  yield;
   slab(p, g3.x0, g3.x1, y, '#86D3CB', '#4FA59F');
+  yield;
   for (let x = g3.x0 + 11; x < g3.x1; x += 22) line(p, x, y, 0, 6, F * 2 + 6, '#6DBEB6');
   signs.hang(b.inn, [(g3.x0 + g3.x1) / 2, y - 176, F + 9], 190, 44);
   p.box([(g3.x0 + g3.x1) / 2, y - 176, F + 5], [196, 50, 6], '#FFE59C', { glow: 0.6 });
   cooler(p, g3.x0 + 50, y - 330);
+  yield;
   aerial(p, 588, y, -56, 86);
+  yield;
   // Herbs growing in foam boxes.
   for (const x of [432, 484]) {
     p.box([x, y + 9, -54], [44, 18, 24], '#FFFFFF', THIN);
@@ -270,7 +285,9 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
   // 4: a roof somebody has turned into a vegetable patch.
   y = -g4.y;
   house(p, (g4.x0 + g4.x1) / 2, 176, y, { wall: '#FFE0A8', trim: '#FFF6E4', wood: '#E08A6A', win: ['door', 'shutter', 'arch', 'arch', 'arch'], bays: 1, rail: '#B0728A' }, 6);
+  yield;
   slab(p, g4.x0, g4.x1, y, '#A9DB8C', '#B98A62');
+  yield;
   const rnd = rng(6);
   for (let i = 0; i < 16; i++) line(p, g4.x0 + 14 + rnd(0, 150), y, rnd(-60, 60), rnd(8, 20), 2.4, i % 2 ? '#8CC873' : '#C6EBA6');
   for (let i = 0; i < 4; i++) {
@@ -288,11 +305,12 @@ function houses(p: Pile, signs: Signs, b: Boards): void {
     p.ball([-17, 44, 6.6], [1.6, 2, 1], C.ink, 0, FLAT);
     for (const [dx, dy, c] of [[24, 44, '#5CC7BE'], [30, 35, '#7E8FE0'], [29, 25, '#F2607A']] as const) p.tube([[10, 26, 0], [dx * 0.8, dy, 0], [dx * 1.1, dy - 8, 0]], 4.6, c, 6, 5);
   });
-  fixtures(p, signs, b);
+  yield;
+  yield* fixtures(p, signs, b);
 }
 
 /** Tank, drying rack and tea stall: soft platforms that never move. */
-function fixtures(p: Pile, signs: Signs, b: Boards): void {
+function* fixtures(p: Pile, signs: Signs, b: Boards): Slow<void> {
   const mid = (i: number, dy = 0, z = 0): V3 => [(GROUND[i]!.x0 + GROUND[i]!.x1) / 2, dy - GROUND[i]!.y, z];
 
   p.at(mid(5), [0, 0, 0], 1, () => {
@@ -313,6 +331,7 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
     }
   });
 
+  yield;
   p.at(mid(6), [0, 0, 0], 1, () => {
     const wood = '#DDBE7C';
     p.box([0, -3.5, -2], [140, 7, 124], '#F3DA9C');
@@ -339,6 +358,7 @@ function fixtures(p: Pile, signs: Signs, b: Boards): void {
     }
   });
 
+  yield;
   p.at(mid(7), [0, 0, 0], 1, () => {
     for (let i = 0; i < 8; i++) p.box([(i - 3.5) * 20, -5, -6], [20, 10, 128], i % 2 ? '#FFF6E4' : '#58BDB4');
     p.box([0, -17, 57], [160, 22, 4], '#58BDB4');
@@ -380,13 +400,14 @@ function pallet(p: Pile, signs: Signs, b: Boards): void {
 
 export const CRANE = { x: 190, y: 650, z: -34 } as const; // where the cable leaves the jib
 
-export function createHouses(signs: Signs, b: Boards): { root: THREE.Group; still: THREE.Object3D[]; update(s: State): void } {
+export function* createHouses(signs: Signs, b: Boards): Slow<{ root: THREE.Group; still: THREE.Object3D[]; update(s: State): void }> {
   const root = new THREE.Group();
   const p = new Pile();
   p.wash = (c, _x, y) => glowBelow(c, y, -260, STREET, 0.72);
-  houses(p, signs, b);
+  yield* houses(p, signs, b);
   const block = p.build(PEN, C.ink, true, true);
   const boards = signs.build();
+  yield;
   const q = new Pile();
   pallet(q, signs, b);
   const lift = new THREE.Group();

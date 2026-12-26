@@ -6,12 +6,12 @@ import {
   WEAPONS, WEAPON_USES,
 } from '../src/game/data.ts';
 import { CAKE_MAPS, MAPS, YARD } from '../src/game/maps.ts';
-import { arena, canJoin, cloneState, createState, step, trapAt } from '../src/game/sim.ts';
+import { arena, canJoin, cloneState, createState, step, ticketTo, trapAt } from '../src/game/sim.ts';
 import { pack, SLING, tidy, unpack, type Yard } from '../src/game/yard.ts';
 import {
   ATK, BAND, BOMB, BUN, CHARM, CHILI, DEAD, DOWN, DURIAN, EMOTE_SHIFT, ENERGY, FIGHT, FREE, HAMMER, ICECREAM, INPUT_MASK, JUMP, KNIFE, SURPRISES,
   LEFT, LEMON, LIXI, MASK, MIRROR, MIX, MORPH, OUT, OVER, PAN, RIGHT, SKILL, SPC, SPEAKER, STUN, SWITCH, TEA, TICKET, ULT, UP,
-  type CharId, type Ev, type State,
+  type CharId, type Ev, type Item, type State,
 } from '../src/game/types.ts';
 
 const duel = (a: CharId = 'li', b: CharId = 'vit', seed = 1) =>
@@ -119,7 +119,7 @@ test('losing the last life ends the match', () => {
 /** Puts an item at the feet of fighter 0 and lets them pick it up. */
 function grant(s: State, kind: number): Ev[] {
   const f = s.fighters[0]!;
-  s.items.push({ id: 99, kind, x: f.x, y: f.y, vx: 0, vy: 0, on: f.on, age: 20 });
+  s.items.push({ id: s.nextId++, kind, x: f.x, y: f.y, vx: 0, vy: 0, on: f.on, age: 20 });
   return run(s, 1, () => [0, 0]);
 }
 
@@ -265,8 +265,11 @@ test('ticket: the whole match can move to any other arena and back', () => {
   for (let n = 0; n < 60; n++) {
     const from = s.map;
     for (const f of s.fighters) Object.assign(f, { lives: 9, act: FREE });
+    const ticket = { id: s.nextId, kind: TICKET } as Item; // the one `grant` is about to drop
+    const promised = ticketTo(s, ticket);
     grant(s, TICKET);
     assert.notEqual(s.map, from);
+    assert.equal(s.map, promised, 'it goes where it said it would');
     seen.add(s.map);
     const ev = run(s, n % 5 === 4 ? 12 : 200, () => [0, 0]); // now and then the next ticket comes at once
     assert.equal(s.plats.length, 9);

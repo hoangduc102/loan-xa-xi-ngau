@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { rng } from '../../stage/kit.ts';
 import { canvasTexture } from '../kit.ts';
 import { wind } from '../scenery-batch.ts';
+import type { Slow } from '../slices.ts';
 import { Flat } from './terraces-flat.ts';
 
 export const FLOOR = -720;
@@ -41,7 +42,7 @@ export function ceiling(q: Arch, x: number): number {
   return FLOOR + Math.sqrt(1 - u * u) ** 0.74 * (q.top - FLOOR);
 }
 
-export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
+export function* createWalls(): Slow<{ still: THREE.Object3D[]; beams: THREE.Mesh }> {
   const f = new Flat();
   // A bright chamber at the very end, with ice cream mountains in it.
   f.strip(-2200, 2600, 1, -4250, () => 1600, () => -900, '#FFF6FB', '#FFEFF6');
@@ -49,6 +50,7 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
     f.strip(x - w, x + w, 28, -4200 + h * 0.1, (q) => { const u = Math.abs((q - x) / w); return FLOOR + h * (1 - u ** 1.7) + 9 * Math.sin(q / 22); }, () => FLOOR - 40, c);
   }
 
+  yield;
   for (const q of ARCHES) {
     // Whipped cream piped along the edge, then layer upon layer of ice cream.
     const edge = (grow: number, wave: number, puff = 0) => Array.from({ length: N + 1 }, (_, i) => {
@@ -63,6 +65,7 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
     for (let i = 1; i < q.tones.length; i++) {
       f.sheet(edge(steps[i]!, 0.02), edge(steps[i]! + pen, 0.02), q.z + 3, q.line);
       f.sheet(edge(steps[i]!, 0.02), edge(steps[i + 1]!, i + 1 < q.tones.length ? 0.02 : 0), q.z, q.tones[i]!);
+      yield;
     }
   }
   // Holes in the ceiling where the light comes in.
@@ -71,6 +74,7 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
     for (const [k, c] of [[1.22, '#FFFFFF'], [1, '#FFF3FA']] as const) f.fan([x, y, z], Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * Math.PI * 2; const r = 1 + 0.08 * Math.sin(a * 3 + x); return [x + Math.cos(a) * w * k * r, y + Math.sin(a) * h * k * r, z + (k > 1 ? 9 : 11)] as const; }), c);
   }
 
+  yield;
   // The stream of chocolate with its banks of cream.
   const bed: (readonly [number, number, number])[] = [[-905, -3300, 120], [-840, -2980, 110], [-560, -2820, 104], [-120, -2560, 104], [360, -2300, 104], [560, -2000, 100], [420, -1680, 98], [120, -1400, 96], [-90, -1100, 96], [-120, -760, 98], [10, -380, 104], [130, 60, 112], [60, 620, 120]];
   const curve = new THREE.CatmullRomCurve3(bed.map(([x, z, w]) => new THREE.Vector3(x, w, z)));
@@ -80,6 +84,7 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
   f.ribbon(wide(1, 38), FLOOR + 3, '#FFFFFF');
   f.ribbon(wide(1, 6), FLOOR + 4, '#8F5B4E');
   f.ribbon(wide(1, -4), FLOOR + 5, '#B67F6B');
+  yield;
   // Swirls of cream in the chocolate, one long gloss along the left side, puffs on the banks.
   const r = rng(4);
   for (let i = 12; i < path.length - 4; i += 9) {
@@ -97,6 +102,7 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
       f.fan([cx, FLOOR + 7.5, cz], Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return [cx + Math.cos(a) * q, FLOOR + 7.5, cz + Math.sin(a) * q * 0.8] as const; }), '#FFFFFF');
     }
   }
+  yield;
   // Light lying on the floor.
   for (const [x, z, w, d] of [[-700, -1750, 330, 120], [820, -1800, 280, 100], [120, -2450, 330, 110]] as const) f.fan([x, FLOOR + 1.5, z], Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [x + Math.cos(a) * w, FLOOR + 1.5, z + Math.sin(a) * d] as const; }), '#FFFDFF');
 
@@ -106,7 +112,12 @@ export function createWalls(): { still: THREE.Object3D[]; beams: THREE.Mesh } {
   }
   const beams = rays.build(false, 0.2);
   beams.renderOrder = 4;
-  return { still: [f.build(), ground()], beams };
+  yield;
+  const still = [f.build()];
+  yield;
+  still.push(ground());
+  yield;
+  return { still, beams };
 }
 
 /** Frozen milk, combed into swirls. */

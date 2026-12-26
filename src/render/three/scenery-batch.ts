@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mix } from '../stage/kit.ts';
 import { EYE_Z } from './world.ts';
 import { toonVertex } from './kit.ts';
+import { Corners, Floats } from './slices.ts';
 
 export type V3 = readonly [number, number, number];
 
@@ -49,6 +50,15 @@ const EYE_X = [-1700, 1600] as const;
 const EYE_Y = [200, 900] as const;
 const IDENTITY = new THREE.Matrix4();
 
+const [atPlace, atTurn, atSize, atLean, atFrame] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Euler(), new THREE.Matrix4()];
+/** A frame inside another one. */
+export function frameAt(old: THREE.Matrix4, p: V3, r: V3, s: number | V3): THREE.Matrix4 {
+  if (typeof s === 'number') atSize.setScalar(s);
+  else atSize.set(s[0], s[1], s[2]);
+  atFrame.compose(atPlace.set(p[0], p[1], p[2]), atTurn.setFromEuler(atLean.set(r[0], r[1], r[2], 'YXZ')), atSize);
+  return new THREE.Matrix4().multiplyMatrices(old, atFrame);
+}
+
 const TAU = Math.PI * 2;
 
 // Unit shapes, reused through the transform stack.
@@ -56,15 +66,65 @@ const SPHERES = [new THREE.SphereGeometry(1, 6, 4), new THREE.SphereGeometry(1, 
 const DOMES = [new THREE.SphereGeometry(1, 7, 3, 0, TAU, 0, 1.85), new THREE.SphereGeometry(1, 11, 4, 0, TAU, 0, 1.85), new THREE.SphereGeometry(1, 20, 7, 0, TAU, 0, 1.85)];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
+/** For every vertex the number of its place, so that corners can share one outline direction. */
+export interface Weld { of: Uint32Array; n: number }
+const welds = new WeakMap<THREE.BufferGeometry, Weld>();
+
+export function weld(geo: THREE.BufferGeometry): Weld {
+  let w = welds.get(geo);
+  if (w) return w;
+  const p = geo.getAttribute('position').array;
+  let far = 1e-6;
+  for (let i = 0; i < p.length; i++) far = Math.max(far, Math.abs(p[i]!));
+  const q = 60000 / far;
+  const seen = new Map<number, number>();
+  const of = new Uint32Array(p.length / 3);
+  for (let i = 0; i < of.length; i++) {
+    const key = ((Math.round(p[i * 3]! * q) + 65536) * 131072 + Math.round(p[i * 3 + 1]! * q) + 65536) * 131072 + Math.round(p[i * 3 + 2]! * q) + 65536;
+    let id = seen.get(key);
+    if (id === undefined) seen.set(key, (id = seen.size));
+    of[i] = id;
+  }
+  w = { of, n: seen.size };
+  welds.set(geo, w);
+  return w;
+}
+
+let sums = new Float32Array(3000);
+/** A clean sheet to add up the directions at `n` places. */
+export function blank(n: number): Float32Array {
+  if (sums.length < n * 3) sums = new Float32Array(n * 3 + 3000);
+  return sums.fill(0, 0, n * 3);
+}
+
+/**
+ * 1 if the triangle faces every place the eye can be, -1 if it faces none, else 0. Backs of
+ * things (and fronts of outlines) are never seen, so they are left out.
+ */
+export function facing(q: Float32Array, i: number, j: number, k: number, eyeX: readonly [number, number], eyeY: readonly [number, number]): number {
+  const ax = q[i * 3]!, ay = q[i * 3 + 1]!, az = q[i * 3 + 2]!;
+  const ux = q[j * 3]! - ax, uy = q[j * 3 + 1]! - ay, uz = q[j * 3 + 2]! - az;
+  const vx = q[k * 3]! - ax, vy = q[k * 3 + 1]! - ay, vz = q[k * 3 + 2]! - az;
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const deep = nz * (EYE_Z - az);
+  const x0 = nx * (eyeX[0] - ax), x1 = nx * (eyeX[1] - ax), y0 = ny * (eyeY[0] - ay), y1 = ny * (eyeY[1] - ay);
+  const seen = +(x0 + y0 + deep > 0) + +(x0 + y1 + deep > 0) + +(x1 + y0 + deep > 0) + +(x1 + y1 + deep > 0);
+  return seen === 4 ? 1 : seen === 0 ? -1 : 0;
+}
+
+const spot = new THREE.Vector3();
+const shade = new THREE.Color();
+const normals = new THREE.Matrix3();
+
 export class Batch {
-  private readonly pos: number[] = [];
-  private readonly nor: number[] = [];
-  private readonly col: number[] = [];
-  private readonly swy: number[] = [];
-  private readonly glw: number[] = [];
-  private readonly out: number[] = []; // smooth outline direction
-  private readonly idx: number[] = [];
-  private readonly inkIdx: number[] = [];
+  private readonly pos = new Floats();
+  private readonly nor = new Floats();
+  private readonly col = new Floats();
+  private readonly swy = new Floats();
+  private readonly glw = new Floats();
+  private readonly out = new Floats(); // smooth outline direction
+  private readonly idx = new Corners();
+  private readonly inkIdx = new Corners();
   private m = IDENTITY;
   /** Everything added is washed out towards this colour. */
   haze = '#EEF6FA';
@@ -73,69 +133,56 @@ export class Batch {
   /** Runs `draw` inside a moved, rotated (z, then x, then y) and scaled frame. */
   at(p: V3, r: V3, s: number | V3, draw: () => void): void {
     const old = this.m;
-    const k = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s);
-    this.m = old.clone().multiply(new THREE.Matrix4().compose(
-      new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, 'YXZ')), k,
-    ));
+    this.m = frameAt(old, p, r, s);
     draw();
     this.m = old;
   }
 
   add(geo: THREE.BufferGeometry, color: string, look: Look = {}): void {
     const { ink = 1, sway = 0, glow = 0 } = look;
-    const p = geo.getAttribute('position');
-    const n = geo.getAttribute('normal');
-    const base = this.pos.length / 3;
-    const c = new THREE.Color(mix(color, this.haze, this.pale));
-    const nm = new THREE.Matrix3().getNormalMatrix(this.m);
-    const v = new THREE.Vector3();
-    const sum = new Map<string, THREE.Vector3>();
-    const keys: string[] = [];
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      this.swy.push(typeof sway === 'number' ? sway : sway(v.x, v.y, v.z));
-      this.glw.push(glow);
-      const key = `${v.x.toFixed(3)} ${v.y.toFixed(3)} ${v.z.toFixed(3)}`;
-      v.applyMatrix4(this.m);
-      this.pos.push(v.x, v.y, v.z);
-      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
-      this.nor.push(v.x, v.y, v.z);
-      this.col.push(c.r, c.g, c.b);
+    const p = geo.getAttribute('position').array;
+    const n = geo.getAttribute('normal').array;
+    const count = p.length / 3;
+    const base = this.pos.n / 3;
+    const c = shade.set(mix(color, this.haze, this.pale));
+    normals.getNormalMatrix(this.m);
+    const { of, n: places } = weld(geo);
+    const sum = blank(places);
+    for (const list of [this.pos, this.nor, this.col, this.out]) list.room(count * 3);
+    for (const list of [this.swy, this.glw]) list.room(count);
+    for (let i = 0; i < count; i++) {
+      const x = p[i * 3]!, y = p[i * 3 + 1]!, z = p[i * 3 + 2]!;
+      this.swy.a[this.swy.n++] = typeof sway === 'number' ? sway : sway(x, y, z);
+      this.glw.a[this.glw.n++] = glow;
+      spot.set(x, y, z).applyMatrix4(this.m);
+      this.pos.add3(spot.x, spot.y, spot.z);
+      spot.set(n[i * 3]!, n[i * 3 + 1]!, n[i * 3 + 2]!).applyMatrix3(normals).normalize();
+      this.nor.add3(spot.x, spot.y, spot.z);
+      this.col.add3(c.r, c.g, c.b);
       // Corners share one averaged direction, so the outline never tears.
-      const a = sum.get(key);
-      if (a) a.add(v);
-      else sum.set(key, v.clone());
-      keys.push(key);
+      const o = of[i]! * 3;
+      sum[o]! += spot.x;
+      sum[o + 1]! += spot.y;
+      sum[o + 2]! += spot.z;
     }
-    for (const key of keys) {
-      const a = sum.get(key)!;
-      const l = (a.length() || 1) / ink;
-      this.out.push(a.x / l, a.y / l, a.z / l);
+    for (let i = 0; i < count; i++) {
+      const o = of[i]! * 3;
+      const k = ink / (Math.hypot(sum[o]!, sum[o + 1]!, sum[o + 2]!) || 1);
+      this.out.add3(sum[o]! * k, sum[o + 1]! * k, sum[o + 2]! * k);
     }
-    const index = geo.index;
-    const count = index ? index.count : p.count;
-    const flip = this.m.determinant() < 0;
-    for (let i = 0; i < count; i += 3) {
-      const t = [0, flip ? 2 : 1, flip ? 1 : 2].map((k) => base + (index ? index.getX(i + k) : i + k));
-      const side = this.facing(t[0]!, t[1]!, t[2]!);
-      if (side >= 0) this.idx.push(...t);
-      if (ink && side <= 0) this.inkIdx.push(...t);
+    const index = geo.index?.array;
+    const total = index ? index.length : count;
+    const [second, third] = this.m.determinant() < 0 ? [2, 1] : [1, 2];
+    this.idx.room(total);
+    this.inkIdx.room(total);
+    for (let i = 0; i < total; i += 3) {
+      const a = base + (index ? index[i]! : i);
+      const b = base + (index ? index[i + second]! : i + second);
+      const d = base + (index ? index[i + third]! : i + third);
+      const side = facing(this.pos.a, a, b, d, EYE_X, EYE_Y);
+      if (side >= 0) this.idx.add(a, b, d);
+      if (ink && side <= 0) this.inkIdx.add(a, b, d);
     }
-  }
-
-  /**
-   * 1 if the triangle faces every place the eye can be, -1 if it faces none, else 0.
-   * Backs of things (and fronts of outlines) are never seen, so they are left out.
-   */
-  private facing(i: number, j: number, k: number): number {
-    const q = this.pos;
-    const [ax, ay, az] = [q[i * 3]!, q[i * 3 + 1]!, q[i * 3 + 2]!];
-    const [ux, uy, uz] = [q[j * 3]! - ax, q[j * 3 + 1]! - ay, q[j * 3 + 2]! - az];
-    const [vx, vy, vz] = [q[k * 3]! - ax, q[k * 3 + 1]! - ay, q[k * 3 + 2]! - az];
-    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    let seen = 0;
-    for (const x of EYE_X) for (const y of EYE_Y) if (nx * (x - ax) + ny * (y - ay) + nz * (EYE_Z - az) > 0) seen++;
-    return seen === 4 ? 1 : seen === 0 ? -1 : 0;
   }
 
   // ---- shortcuts, all centred on the given point ----
@@ -185,14 +232,14 @@ export class Batch {
   /** Builds the mesh. `width` is the outline width as it appears on the fighting plane. */
   build(width: number, inkColor: string, fog = true): THREE.Mesh {
     const body = new THREE.BufferGeometry();
-    const position = new THREE.Float32BufferAttribute(this.pos, 3);
-    const sway = new THREE.Float32BufferAttribute(this.swy, 1);
+    const attr = (list: Floats, size: number) => new THREE.BufferAttribute(list.done(), size);
+    const [position, sway] = [attr(this.pos, 3), attr(this.swy, 1)];
     body.setAttribute('position', position);
-    body.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    body.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    body.setAttribute('normal', attr(this.nor, 3));
+    body.setAttribute('color', attr(this.col, 3));
     body.setAttribute('sway', sway);
-    body.setAttribute('glow', new THREE.Float32BufferAttribute(this.glw, 1));
-    body.setIndex(this.idx);
+    body.setAttribute('glow', attr(this.glw, 1));
+    body.setIndex(new THREE.BufferAttribute(this.idx.done(), 1));
     const mat = toonVertex.clone();
     mat.fog = fog;
     windy(mat, 'scenery', '#include <begin_vertex>', true);
@@ -200,9 +247,9 @@ export class Batch {
 
     const hull = new THREE.BufferGeometry();
     hull.setAttribute('position', position);
-    hull.setAttribute('normal', new THREE.Float32BufferAttribute(this.out, 3));
+    hull.setAttribute('normal', attr(this.out, 3));
     hull.setAttribute('sway', sway);
-    hull.setIndex(this.inkIdx);
+    hull.setIndex(new THREE.BufferAttribute(this.inkIdx.done(), 1));
     const line = new THREE.MeshBasicMaterial({ color: inkColor, side: THREE.BackSide, fog });
     // The width grows with distance, so lines look equally thin everywhere.
     windy(line, `scenery-ink ${width}`, `vec3 transformed = position + normal * ${width.toFixed(2)} * (${EYE_Z.toFixed(1)} - position.z) / ${EYE_Z.toFixed(1)};`);

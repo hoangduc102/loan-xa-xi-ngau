@@ -30,7 +30,7 @@ import type { DayResult } from './ui/daily.ts';
 import { nameOf } from './ui/hud.ts';
 import { createUi } from './ui/ui.ts';
 import { blank, sharedYard } from './yards.ts';
-import { adapt, animate, buildStage, cam, direct, draw, inspect, resize, showMatch, stale } from './view.ts';
+import { adapt, animate, build, buildStage, cam, direct, draw, inspect, resize, showMatch, stale } from './view.ts';
 
 type Screen = 'menu' | 'room' | 'match' | 'result' | 'bench';
 
@@ -382,6 +382,13 @@ const online = new Online({
   },
 });
 
+/** Without a network nobody could come: better to say so than to wait in an empty room. */
+function alone(): boolean {
+  if (navigator.onLine) return false;
+  ui.toast('Đang mất mạng, chưa rủ bạn được. Đánh với máy thì vẫn chơi được');
+  return true;
+}
+
 const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   build(y, id) {
     bench = new Bench(y ?? blank());
@@ -462,6 +469,7 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
   },
   click: () => audio.ui('click'),
   host(pick) {
+    if (alone()) return;
     if (usingTouch() && fillByItself()) void fill(true);
     training = false;
     climb = trial = coach = daily = null;
@@ -469,6 +477,7 @@ const ui = createUi(document.querySelector<HTMLElement>('#ui')!, {
     void online.create(pick.name, pick.char, pick.hat, pick.mode, pick.level, pick.options);
   },
   join(code, pick) {
+    if (alone()) return;
     if (usingTouch() && fillByItself()) void fill(true);
     training = false;
     climb = trial = coach = daily = null;
@@ -529,6 +538,7 @@ function frame(now: number): void {
   const dt = update(now);
   const weak = usingTouch();
   const busy = screen === 'match' || screen === 'bench';
+  build(dt, busy);
   // Behind the menus only clouds and kites move in the arena: a few pictures a second are enough
   // there. The fight in it gets half the frames on a phone, whose battery is grateful.
   const fight = play === stand && stand.lively;
@@ -563,8 +573,9 @@ document.addEventListener('visibilitychange', () => {
 
 resize();
 leaveMatch('menu');
+document.querySelector('#boot')?.remove();
 requestAnimationFrame(frame);
-requestAnimationFrame(() => setTimeout(() => void buildStage(() => screen !== 'match'))); // after the first picture of the menu
+requestAnimationFrame(() => setTimeout(() => void buildStage())); // after the first picture of the menu
 
 const back = online.returning();
 const invited = Online.invited();
@@ -583,6 +594,8 @@ if (dared && !back && !invited) {
   count('de-ngay/duoc-thach');
 }
 startCounting();
+// Next time the game opens without a network too. Later, when nothing else is waiting for the line.
+if (import.meta.env.PROD) setTimeout(() => void navigator.serviceWorker?.register('./sw.js').catch(() => {}), 8000);
 
 if (import.meta.env.DEV) {
   /** Runs n ticks at once, for checking the game from the console. */
