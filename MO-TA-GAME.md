@@ -222,7 +222,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 
 ## Quyền riêng tư
 
-Game không hỏi tài khoản, không dùng cookie. Tiến độ, tên, sân tự xây chỉ nằm trên máy người chơi; máy cũng giữ một bản game (chưa tới 1 MB) để mở được khi mất mạng. Nếu bật đếm lượt chơi, game gửi cho GoatCounter vài chữ cố định (mở trang, vào trận kiểu gì, xong bài học, điểm của đề) và nội dung lỗi nếu có; không gửi tên, mã phòng hay sân. Trình duyệt nào bật "không theo dõi" thì không đếm.
+Game không hỏi tài khoản, không dùng cookie. Tiến độ, tên, sân tự xây chỉ nằm trên máy người chơi; máy cũng giữ một bản game (khoảng 2 MB) để mở được khi mất mạng. Nếu bật đếm lượt chơi, game gửi cho GoatCounter vài chữ cố định (mở trang, vào trận kiểu gì, xong bài học, điểm của đề) và nội dung lỗi nếu có; không gửi tên, mã phòng hay sân. Trình duyệt nào bật "không theo dõi" thì không đếm.
 
 ## Chi phí
 
