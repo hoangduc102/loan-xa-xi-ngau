@@ -946,12 +946,12 @@ kbd {
 
 @media (max-height: 520px) and (orientation: landscape) {
   .panel { font-size: clamp(9.5px, min(4.1vh, 1.72vw), 17px); }
-  .scene { inset: 0 calc(49% + env(safe-area-inset-right)) 0 env(safe-area-inset-left); }
+  .scene { --at: 49%; inset: 0 calc(49% + env(safe-area-inset-right)) 0 env(safe-area-inset-left); }
   .cake { top: .5em; bottom: .7em; right: calc(.7em + env(safe-area-inset-right)); width: 47.5%; border-radius: 2em; animation: none; }
   .cake::before { height: 2em; border-radius: 2em 2em 0 0; }
   .cake::after { top: 1.6em; }
   .scroll { padding: 3.6em 1.3em .8em; gap: .5em; }
-  .scene > .logo { left: .4em; top: .3em; font-size: 2.45em; }
+  .scene > .logo { left: .4em; top: .3em; font-size: 2.2em; }
   .actors { bottom: 7.1em; height: 14.4em; }
   .actor { width: 15.6em; margin-left: -7.8em; }
   .spot { --ground: .75; bottom: 7.7em; }
