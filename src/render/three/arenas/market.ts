@@ -14,7 +14,7 @@ const sinks = (h: number): number => (h > 300 ? 54 : h > 100 ? 84 : 44);
 export function* createBack(): Slow<Piece> {
   const signs = new Signs(256, 128);
   const river = yield* createRiver(signs);
-  signs.paint();
+  yield* signs.paint();
   let level = NaN;
   return {
     root: river.root,
@@ -36,7 +36,7 @@ export function* create(): Slow<Piece> {
   const river = yield* createRiver(signs);
   const boats = yield* createBoats(signs);
   root.add(river.root, boats.root);
-  signs.paint();
+  yield* signs.paint();
   for (const o of [...river.still, boats.still]) freeze(o);
   return {
     root,

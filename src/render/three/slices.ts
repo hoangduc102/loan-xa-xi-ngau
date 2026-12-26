@@ -2,8 +2,11 @@
 // builder is a generator that stops now and then, and whoever draws the picture lets it carry
 // on for a few milliseconds per frame. Nothing on screen ever has to wait for it.
 
-/** Something being built, a slice at a time. `yield` where the next picture may come in between. */
-export type Slow<T> = Generator<undefined, T, undefined>;
+/**
+ * Something being built, a slice at a time. `yield` where the next picture may come in between,
+ * `yield 'wait'` where there is nothing to do but wait for the graphics card.
+ */
+export type Slow<T> = Generator<'wait' | undefined, T, undefined>;
 
 /** Builds the rest in one go. */
 export function finish<T>(work: Slow<T>): T {

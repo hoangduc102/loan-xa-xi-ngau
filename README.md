@@ -22,6 +22,12 @@ Mở http://localhost:5173. Thêm `?2d` vào cuối link để ép dùng map 2D.
 
 Tạo tài khoản miễn phí ở [GoatCounter](https://www.goatcounter.com/), lấy phần tên trong địa chỉ `<tên>.goatcounter.com`, rồi vào Settings > Secrets and variables > Actions > Variables của repo, thêm biến `COUNTER` bằng tên đó và chạy lại workflow. Không có biến này thì game không gửi gì ra ngoài. Gửi những gì: `src/stats.ts`.
 
+## Chơi khi mất mạng
+
+Ai đã mở game một lần thì lần sau mở được cả khi không có mạng. `npm run build` ghi ra `dist/sw.js` từ `offline/sw.js`, kèm danh sách file của bản đó. Có mạng thì trang luôn được hỏi mới trước, nên người chơi vẫn nhận bản mới ngay. Khi `npm run dev` thì không có phần này; muốn thử thì build rồi mở `dist/` qua một server tĩnh.
+
+Muốn bỏ hẳn: xóa dòng `register('./sw.js')` trong `src/main.ts`, và để `offline/sw.js` chỉ còn hai việc là xóa các kho `loan-xa-*` rồi gọi `self.registration.unregister()`. Đừng chỉ xóa file, máy đã cài sẽ giữ bản cũ.
+
 ## Mã nguồn
 
 | Chỗ | Việc |
@@ -44,7 +50,9 @@ Tạo tài khoản miễn phí ở [GoatCounter](https://www.goatcounter.com/), 
 | `src/daily.ts`, `src/ui/daily.ts` | đề hôm nay: ra đề theo ngày, ba viên xí ngầu, bảng cắm cờ, link thách |
 | `src/coach.ts`, `src/ui/coach.ts` | sáu bài học của trận đầu |
 | `src/stats.ts` | đếm lượt chơi và lỗi |
-| `src/view.ts` | camera, thứ tự vẽ, tự giảm chất lượng trên máy yếu |
+| `src/view.ts` | camera, thứ tự vẽ, tự giảm chất lượng trên máy yếu, tự dựng lại sân khi điện thoại lấy mất bộ nhớ đồ họa |
+| `src/render/three/world.ts`, `src/render/three/slices.ts` | sân 3D được dựng từng lát vài mili giây mỗi khung hình; chưa xong thì đứng tạm trên khối trơn |
+| `index.html`, `offline/sw.js` | màn chờ có logo; giữ game trên máy để mở khi mất mạng |
 | `src/main.ts` | ghép các phần |
 | `dev/` | trang vẽ ảnh bìa (`cover.html`) và xem thử từng phần khi đang `npm run dev`; `clip.html` chiếu một chiêu thành dải phim |
 

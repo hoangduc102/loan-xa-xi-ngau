@@ -209,6 +209,15 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
     yield;
     yield* nearFirst(piece.root);
     apart(piece.root);
+    // The card compiles on its own, so nobody has to stand by.
+    const shaders: Promise<unknown>[] = [];
+    for (const o of meshesOf(piece.root)) {
+      shaders.push(renderer.compileAsync(o, lone, scene));
+      yield;
+    }
+    let compiled = false;
+    Promise.all(shaders).then(() => { compiled = true; }, () => { compiled = true; });
+    for (let n = 0; !compiled && n < 300; n++) yield 'wait';
     yield* warm(piece.root);
     return piece;
   }
@@ -347,15 +356,16 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
       if (this.lost) return 'nothing';
       let done: 'nothing' | 'some' | 'wiped' = 'nothing';
       const until = performance.now() + ms;
+      const waiting = new Set<number>();
       do {
         let key: number | undefined;
         for (const k of wishes(s, ahead)) {
-          if (pieces.has(k) || !makers.has(k)) continue;
+          if (pieces.has(k) || !makers.has(k) || waiting.has(k)) continue;
           key = k;
           break;
         }
         if (key === undefined) {
-          jobs.clear(); // whatever is left of them is not wanted any more
+          if (!waiting.size) jobs.clear(); // whatever is left of them is not wanted any more
           break;
         }
         done = 'some';
@@ -363,7 +373,10 @@ export function createWorld(canvas: HTMLCanvasElement, frugal: boolean): World |
         if (!job) jobs.set(key, (job = whole(makers.get(key)!)));
         try {
           const r = job.next();
-          if (!r.done) continue;
+          if (!r.done) {
+            if (r.value) waiting.add(key);
+            continue;
+          }
           jobs.delete(key);
           keep(key, r.value, s);
         } catch (e) {

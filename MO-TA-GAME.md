@@ -10,6 +10,7 @@ Game đối kháng dễ thương chơi thẳng trên trình duyệt, máy tính 
 - 31 món đồ, 3 loại hòm. Lâu lâu nhà cái gieo xí ngầu, ra mặt nào thì cả sân chịu chuyện đó.
 - Đòn đôi: hai người chung đội cùng ra tuyệt chiêu, ném thêm hai viên xí ngầu khổng lồ.
 - Hai người chơi chung một máy, không cần mạng.
+- Đã mở một lần thì lần sau mất mạng vẫn mở được và đánh với máy bình thường.
 - Xưởng xây sân: tự kéo bục, đặt bẫy, gửi link cho bạn bè.
 - Chơi với máy hoặc với bạn bè qua link mời, không tốn tiền server.
 - 14 phiếu bé ngoan (nhiệm vụ), mỗi phiếu đổi được một phụ kiện.
@@ -182,7 +183,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 | Mặt nạ tráo hồn | hai người đổi nhân vật cho nhau tới hết trận, kèm cả mạng và số trên hạt lô tô (không có trong Loạn đả) |
 | Bánh chưng hẹn giờ | bom dính trên đầu, đánh trúng ai thì chuyền sang người đó |
 | Dao cắt bánh | sàn bánh tách làm đôi, hở vực ở giữa |
-| Tấm vé đổi map | cả trận dọn qua sân khác |
+| Tấm vé đổi map | cả trận dọn qua sân khác; vé đi đâu đã định sẵn từ lúc rơi ra khỏi hòm |
 | Lì xì | rơi thêm 4 hòm |
 | Dây thun | cột hai bên vào nhau |
 | Chanh muối | đối thủ teo nhỏ, dễ văng |
@@ -221,7 +222,7 @@ Hòm thường cho 1 món. Hòm vàng cho 3 món. Hòm mọc chân thấy ngư�
 
 ## Quyền riêng tư
 
-Game không hỏi tài khoản, không dùng cookie. Tiến độ, tên, sân tự xây chỉ nằm trên máy người chơi. Nếu bật đếm lượt chơi, game gửi cho GoatCounter vài chữ cố định (mở trang, vào trận kiểu gì, xong bài học, điểm của đề) và nội dung lỗi nếu có; không gửi tên, mã phòng hay sân. Trình duyệt nào bật "không theo dõi" thì không đếm.
+Game không hỏi tài khoản, không dùng cookie. Tiến độ, tên, sân tự xây chỉ nằm trên máy người chơi; máy cũng giữ một bản game (chưa tới 1 MB) để mở được khi mất mạng. Nếu bật đếm lượt chơi, game gửi cho GoatCounter vài chữ cố định (mở trang, vào trận kiểu gì, xong bài học, điểm của đề) và nội dung lỗi nếu có; không gửi tên, mã phòng hay sân. Trình duyệt nào bật "không theo dõi" thì không đếm.
 
 ## Chi phí
 

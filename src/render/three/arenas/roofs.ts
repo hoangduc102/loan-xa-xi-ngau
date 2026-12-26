@@ -11,7 +11,7 @@ import { createTown } from './roofs-town.ts';
 export function* createBack(): Slow<Piece> {
   const signs = new Signs(1024, 512);
   const town = yield* createTown(signs, paintBoards(signs), false);
-  signs.paint();
+  yield* signs.paint();
   for (const o of town.still) freeze(o);
   return {
     root: town.root,
@@ -30,7 +30,7 @@ export function* create(): Slow<Piece> {
   const houses = yield* createHouses(signs, boards);
   const town = yield* createTown(signs, boards, true);
   root.add(town.root, houses.root);
-  signs.paint();
+  yield* signs.paint();
   for (const o of [...town.still, ...houses.still]) freeze(o);
   return {
     root,

@@ -8,7 +8,7 @@ import { C } from '../../contracts.ts';
 import { mix } from '../../stage/kit.ts';
 import { canvasTexture } from '../kit.ts';
 import { Batch, blank, facing, frameAt, lamps, weld, wind, type V3 } from '../scenery-batch.ts';
-import { Corners, Floats } from '../slices.ts';
+import { Corners, finish, Floats, type Slow } from '../slices.ts';
 import { EYE_Z } from '../world.ts';
 
 export { lamps, wind, type V3 };
@@ -388,10 +388,11 @@ export class Signs {
   }
 
   /** Paints the texture, and once more if the letters were still loading. */
-  paint(): void {
+  *paint(): Slow<void> {
     const g = this.size.getContext('2d')!;
-    const all = () => {
-      for (const c of this.cells) {
+    const { cells, tex } = this;
+    const all = function* (): Slow<void> {
+      for (const c of cells) {
         g.save();
         g.beginPath();
         g.rect(c.x, c.y, c.w, c.h);
@@ -402,12 +403,13 @@ export class Signs {
         g.textBaseline = 'middle';
         c.draw(g);
         g.restore();
+        yield;
       }
-      this.tex.needsUpdate = true;
+      tex.needsUpdate = true;
     };
-    all();
+    yield* all();
     if (FONTS.every((f) => document.fonts.check(f, LETTERS))) return;
-    Promise.all(FONTS.map((f) => document.fonts.load(f, LETTERS))).then(all, () => {});
+    Promise.all(FONTS.map((f) => document.fonts.load(f, LETTERS))).then(() => finish(all()), () => {});
   }
 }
 

@@ -99,8 +99,9 @@ export function build(dt: number, busy: boolean): void {
   if (world.lost) return rescue(dt);
   lostFor = 0;
   rhythm += (clamp(dt, 4, 34) - rhythm) * 0.1;
-  const due = !busy ? 0.75 : state.phase === READY ? 0.6 : covered() ? 0.85 : world.ready(state) ? 0.3 : 0.5;
-  const done = world.build(state, Math.min(busy ? 14 : 20, rhythm * due), !busy);
+  const opening = !busy || state.phase === READY; // nobody is fighting yet
+  const due = opening ? 0.75 : covered() ? 0.85 : world.ready(state) ? 0.3 : 0.5;
+  const done = world.build(state, clamp(rhythm * due, opening ? 9 : 3, opening ? 22 : 16), !busy);
   building = done !== 'nothing';
   if (done === 'wiped') stale = true;
 }
